@@ -53,8 +53,10 @@ empty only when nothing independent is left, and say so. For each feature:
    dead or speculative code. Implementer fixes; repeat until clean.
 4. Run the app on the simulator and exercise the feature, including the
    failure and empty states.
-5. Open a PR, wait for CI, squash-merge, tick the feature in `SPEC.md` and
-   bring its Now block and Open list up to date.
+5. Tick the feature in `SPEC.md` and bring its Now block and Open list up
+   to date in the same branch, open the PR with auto-merge on and move to
+   the next feature without waiting for CI. A red CI comes back to this
+   slot first.
 
 After each feature group, show the user a short demo and get approval before
 the next group. Record scope changes in `SPEC.md` first, then build them.
