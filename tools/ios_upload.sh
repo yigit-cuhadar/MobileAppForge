@@ -6,7 +6,8 @@
 #   e.g. tools/ios_upload.sh apps/get_workout apps/get_workout/ios/Firebase/prod/GoogleService-Info.plist \
 #          --dart-define=REVENUECAT_IOS_KEY="$(tools/secret.sh get REVENUECAT_IOS_KEY)"
 #
-# Bump the build number in pubspec.yaml first. Needs the keychain secrets
+# Run it on main: the build number is main's commit count, so it always
+# rises, needs no commit and names its commit. Needs the keychain secrets
 # ASC_API_KEY_P8 (base64 of the .p8), ASC_KEY_ID and ASC_ISSUER_ID.
 set -euo pipefail
 
@@ -20,7 +21,8 @@ archive=build/ios/archive/Runner.xcarchive
 rm -rf "$archive"
 # Flutter's own export needs an Xcode account session; the archive is all
 # that is used from it.
-flutter build ipa --release --export-method app-store "$@" || [[ -d "$archive" ]]
+flutter build ipa --release --export-method app-store \
+  --build-number="$(git rev-list --count HEAD)" "$@" || [[ -d "$archive" ]]
 
 # Symbols first: a crash report from this build is unreadable without them.
 upload_symbols="$(find build/ios/SourcePackages ios/Pods -type f \

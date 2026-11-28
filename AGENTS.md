@@ -143,8 +143,11 @@ Packages test their widgets' behaviour (gestures, callbacks) with widget tests.
 
 - `gh` CLI for everything on GitHub. The forge and each app are separate
   repos under one owner (`gh repo view` in each names it).
-- Never commit to `main`. One branch and PR per feature; squash-merge when CI
-  is green. Commit messages: imperative, what and why.
+- Never commit to `main`. One branch and PR per feature. Open every PR
+  with auto-merge on (`gh pr merge --squash --auto --delete-branch`): it
+  merges itself when CI is green, and nobody waits for it. A change of only
+  `SPEC.md` or other docs gets no PR of its own; it rides in the next PR of
+  that repo. Commit messages: imperative, what and why.
 - Before every commit: `dart format`, `flutter analyze`, `flutter test` in the
   package or app you touched. CI repeats this on every PR.
 - The two main checkouts, this root and `apps/<name>`, stay on `main`: pull

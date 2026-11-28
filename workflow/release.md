@@ -54,14 +54,16 @@ the splash screen. Check an install with `devicectl device info apps
 
 ## TestFlight
 
-1. Bump the build number in the app's `pubspec.yaml` on `main` (through a PR).
-2. From the forge root, in a checkout of that `main`:
+1. From the forge root, in an up-to-date checkout of the app's `main`:
    `tools/ios_upload.sh <app dir> <app dir>/ios/Firebase/prod/GoogleService-Info.plist <flutter build args>`.
    It archives, sends the dSYMs to Crashlytics and uploads with the App
    Store Connect API key from the Keychain (`ASC_API_KEY_P8`, `ASC_KEY_ID`,
    `ASC_ISSUER_ID`). Flutter's own export failing with "No Accounts" is
-   expected; the script uses the archive.
-3. Processing takes about 15 minutes. Then delete the build files as above.
+   expected; the script uses the archive. The build number is `main`'s
+   commit count (`git rev-list --count`), not `pubspec.yaml`'s, so no PR
+   bumps it and `git rev-list --reverse main | sed -n <build>p` names the
+   build's commit.
+2. Processing takes about 15 minutes. Then delete the build files as above.
 
 Submitting a version for review: price, content rights, review notes and the
 build can be set through the App Store Connect API, but the regulated
