@@ -30,9 +30,9 @@ from this file.
 3. **Design** — `workflow/design.md`. After every feature is ticked; a UX pass
    first when flows need rework.
 4. **Release** — `workflow/release.md`. Credentials, device installs,
-   TestFlight. Store listing, submission and Android are not automated yet:
-   build them with the first app that reaches them, then move them into
-   `tools/`.
+   TestFlight, Google Play uploads. Store listings and submission are not
+   automated yet: build them with the first app that reaches them, then
+   move them into `tools/`.
 
 To resume: read Now and Open in `apps/<name>/SPEC.md`. Now says where the
 app stands and what is next; read only the sections it points to (Decisions
