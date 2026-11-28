@@ -69,3 +69,29 @@ Submitting a version for review: price, content rights, review notes and the
 build can be set through the App Store Connect API, but the regulated
 medical device declaration and attaching an app's first subscriptions to the
 version exist only on the website; the owner does those and submits there.
+
+## Google Play
+
+An app's upload key is made once, straight into the Keychain:
+`ANDROID_UPLOAD_KEYSTORE_<pubspec name>` (base64 of a PKCS12 keystore, alias
+`upload`) and `ANDROID_UPLOAD_KEYSTORE_PASSWORD_<pubspec name>`. The app's
+`android/app/build.gradle.kts` signs release builds from the gitignored
+`android/key.properties` when it exists, else with the debug key. Play App
+Signing holds the key the store signs with; the upload key's SHA is not the
+one Firebase needs for Google sign-in in release: that is the app signing
+key's, under Play Console › Test and release › App integrity.
+
+1. The owner creates the app in Play Console and invites the service
+   account behind `PLAY_SERVICE_ACCOUNT_JSON` under Users and permissions.
+2. From the forge root, on the app's `main`:
+   `tools/android_upload.sh <app dir> none <flutter build args>` builds the
+   first bundle; the owner uploads it to Internal testing, since the API
+   cannot reach an app without one. After that
+   `tools/android_upload.sh <app dir> <track> <flutter build args>` builds
+   and sends it (`internal`, `alpha` for closed testing, `production`).
+   Until the app is first published its releases can only be drafts, which
+   the owner rolls out in Play Console.
+3. Delete the app's `build/`.
+
+Emulator checks run on the Android emulator against `-dev`, one at a time
+like the simulator, with `flutter run --profile`.
