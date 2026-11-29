@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:forge_motion/forge_motion.dart';
+import 'package:forge_motion/src/floor.dart';
 import 'package:test/test.dart';
 import 'package:vector_math/vector_math_64.dart';
 
@@ -30,7 +32,17 @@ void main() {
               .cast<Map<String, Object?>>();
           final bones = rig.bones.length;
           final first = samples.first['gear']! as List<Object?>;
-          expect(motion.jointCount, bones + first.length + 2);
+          final floor = clip['floor'] as Map<String, Object?>?;
+          final marks = floor == null
+              ? null
+              : FloorMarks(
+                  _travel(recipe(name)),
+                  (floor['radius']! as num) * metres,
+                );
+          expect(
+            motion.jointCount,
+            bones + first.length + 2 + _markCount(motion, marks),
+          );
 
           // The mesh holds each piece where the first key puts it; through the
           // golden placement there, its vertices are the unit shape's.
@@ -59,6 +71,24 @@ void main() {
             for (final (k, piece) in gear.indexed) {
               pieces[k].check(out, _rows(piece['matrix']), '${sample['t']}');
             }
+            if (marks != null) {
+              final want = [
+                for (final mark in sample['floor_marks']! as List<Object?>)
+                  [
+                    for (final v in mark! as List<Object?>)
+                      (v! as num).toDouble(),
+                  ],
+              ];
+              expect(marks.count, want.length);
+              final ahead = Float64List(marks.count);
+              final half = Float64List(marks.count);
+              final t = (sample['t']! as num) / (clip['duration']! as num);
+              marks.place(t, ahead, half);
+              for (var i = 0; i < marks.count; i++) {
+                expect(ahead[i] / metres, closeTo(want[i][0], tolerance));
+                expect(half[i] / metres, closeTo(want[i][1], tolerance));
+              }
+            }
           }
         },
       );
@@ -67,6 +97,25 @@ void main() {
 }
 
 const tolerance = 1e-4;
+
+double _travel(Map<String, Object?> recipe) {
+  final [x, y] = [
+    for (final v in recipe['travel']! as List<Object?>) v! as num,
+  ];
+  return math.sqrt(x * x + y * y);
+}
+
+/// The motion's floor marks: as many as [marks] gives for its own disc,
+/// which the golden's fixed disc does not share, so counted from the mesh.
+int _markCount(Motion motion, FloorMarks? marks) {
+  if (marks == null) return 0;
+  final mesh = motion.gear;
+  final part = mesh.partNames.indexOf('floor_mark');
+  return {
+    for (var v = 0; v < mesh.joints.length; v++)
+      if (mesh.vertexParts[v] == part) mesh.joints[v],
+  }.length;
+}
 
 List<double> _rows(Object? matrix) => [
   for (final row in matrix! as List<Object?>)

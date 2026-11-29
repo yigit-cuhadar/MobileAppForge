@@ -15,7 +15,16 @@ final kits = _json('kits.json');
 
 Map<String, Object?> recipe(String name) => _json('recipes/$name.json');
 
-const recipes = ['hang_and_pull', 'lie_and_press', 'stand_and_sit'];
+const recipes = [
+  'hang_and_pull',
+  'lie_and_press',
+  'stand_and_sit',
+  'band_round_thighs',
+  'flip_onto_forearm',
+  'pinch_plate',
+  'turn_round',
+  'walk_forward',
+];
 
 Duration seconds(num value) => Duration(microseconds: (value * 1e6).round());
 
