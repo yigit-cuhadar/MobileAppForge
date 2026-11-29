@@ -129,10 +129,10 @@ class Motion {
       poses: keyPoses,
       // As at its first key, where the floor has moved by then.
       solved: (name) {
+        final k = keyNames.indexOf(name);
+        if (k < 0) bad('a mover measures from $name, which is no key');
         final pose = skeleton.pose(poses(name));
         if (travel != null) {
-          final k = keyNames.indexOf(name);
-          if (k < 0) bad('a mover measures from $name, which is no key');
           final loop = times[k] / times.last;
           pose.shiftFeet(travel.x * loop, travel.y * loop);
         }

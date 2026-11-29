@@ -222,32 +222,40 @@ void main() {
       expect(top.z, greaterThan(0.6));
     });
 
-    test('from a pose the recipe does not have is refused', () {
-      final kitSet = {
-        ..._kits,
-        'lift': {
-          ...?(_kits['lift'] as Map<String, Object?>?),
-          'movers': {
-            'rise': {
-              'follows': {
-                'grips': [0, 0, 0],
+    for (final (what, from) in [
+      ('the recipe does not have', 'side'),
+      ('that is no key of the clip', 'aside'),
+    ]) {
+      test('from a pose $what is refused', () {
+        final kitSet = {
+          ..._kits,
+          'lift': {
+            'movers': {
+              'rise': {
+                'follows': {
+                  'grips': [0, 0, 0],
+                },
+                'axis': [0, 0, 1],
+                'along': [0, 0, 1],
+                'from': from,
               },
-              'axis': [0, 0, 1],
-              'along': [0, 0, 1],
-              'from': 'side',
             },
+            'pieces': (_kits['lift']! as Map<String, Object?>)['pieces'],
           },
-        },
-      };
-      final spec = recipe('lie_and_press')
-        ..['gear'] = [
-          {'kit': 'lift'},
-        ];
-      expect(
-        () => Motion(rig: rig, kits: kitSet, recipe: spec),
-        throwsFormatException,
-      );
-    });
+        };
+        final spec = recipe('lie_and_press')
+          ..['gear'] = [
+            {'kit': 'lift'},
+          ];
+        (spec['poses']! as Map<String, Object?>)['aside'] = {
+          'extends': 'bottom',
+        };
+        expect(
+          () => Motion(rig: rig, kits: kitSet, recipe: spec),
+          throwsFormatException,
+        );
+      });
+    }
   });
 
   group('the thumb', () {
