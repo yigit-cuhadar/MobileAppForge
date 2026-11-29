@@ -1,0 +1,27 @@
+# MobileAppForge
+
+A system for building many **Flutter + Firebase** apps with **AI coding agents**. This repo holds the workflow, the shared packages and the app template; each app lives in its own repo (e.g. [GetWorkout](https://github.com/yigit-cuhadar/get_workout)).
+
+## What's inside
+| Path | Purpose |
+|---|---|
+| `workflow/` | One file per phase: discovery → build → design → release. |
+| `packages/` | 15 shared `forge_*` packages (below). |
+| `template/` | Overlay applied on `flutter create` by `tools/new_app.sh`. |
+| `tools/` | Scripts: new app, Firebase setup, iOS / Android / Google Play uploads, secrets, checks. |
+| `design/studio.html` | Design studio of the shared components. |
+| `widgetbook/` | Widgetbook of the `forge_ui` components. |
+| `.claude/agents/` | Scaffolder, implementer and reviewer agents. |
+
+## Shared packages
+`forge_core` (DI, env) · `forge_ui` · `forge_firebase` · `forge_auth` (email, Google, account linking, email verification) · `forge_purchases` · `forge_notifications` · `forge_messaging` · `forge_remote_config` · `forge_app_gate` (forced update / maintenance) · `forge_review` · `forge_health` · `forge_camera` · `forge_model_viewer` (3D) · `forge_motion` · `forge_live_activity`
+
+Clean architecture per package (data / domain / presentation), Bloc/Cubit state, 80+ test files.
+
+## How agents work here
+- Every app has a `SPEC.md`: decisions, data model, feature notes and a "Now" block, so any agent in any tool can resume without chat history.
+- Costly or irreversible decisions go to the human as a question with options; agents decide the rest and record it in `SPEC.md`.
+- CI checks the packages, scaffolds the template, and builds the Widgetbook on every push.
+
+---
+Yiğit Çuhadar · [LinkedIn](https://www.linkedin.com/in/yigitcuhadar/) · [GitHub](https://github.com/yigit-cuhadar)
