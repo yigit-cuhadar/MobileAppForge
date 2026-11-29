@@ -1,0 +1,23 @@
+name: forge_device
+description: MobileAppForge shared package.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+dependencies:
+  device_info_plus: ^13.3.0
+  flutter:
+    sdk: flutter
+  forge_core:
+    path: ../forge_core
+  get_it: ^9.3.0
+  package_info_plus: ^10.2.2
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  mocktail: ^1.0.5
