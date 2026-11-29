@@ -51,6 +51,19 @@
 /// App Store privacy: declare Advertising Data (Usage Data), linked to the
 /// user, not used for tracking.
 ///
+/// **Paywall moments and the hard paywall.** An offering whose metadata has
+/// `dismissible` false ([dismissibleKey]; a JSON bool or the string) makes
+/// its paywall hard where the app lets the offering decide
+/// ([TrackedPaywallCubit.closable]); RevenueCat's targeting picks who gets
+/// it. [HardPaywallGate] shows such a paywall on every app open until the
+/// user is entitled. [paywallMomentDue] and [paywallDueEvery] decide the
+/// moments the app offers the paywall by itself; [TrackedPaywallCubit]
+/// reports views, purchases and restores for the app to log, and
+/// [TrialCubit] names the trial before the paywall opens. [GetPaywallLayout]
+/// reads this session's [PaywallLayout] from the Remote Config key the app
+/// names (default [paywallLayoutDefault]); an A/B test of the layouts is a
+/// Firebase A/B Testing experiment on that key, set up in the console.
+///
 /// **Server-trusted entitlements.** The client's entitlement is for UI gating
 /// only; it can be tampered with. Anything that costs money or exposes paid
 /// data is enforced by the backend: a RevenueCat webhook (with an
@@ -60,9 +73,14 @@
 library;
 
 export 'src/data/fake_purchases_repository.dart';
+export 'src/domain/paywall_layout.dart';
+export 'src/domain/paywall_moment.dart';
 export 'src/domain/purchases_models.dart';
 export 'src/domain/purchases_repository.dart';
 export 'src/domain/purchases_usecases.dart';
 export 'src/presentation/entitlement_cubit.dart';
+export 'src/presentation/hard_paywall_gate.dart';
 export 'src/presentation/paywall_cubit.dart';
+export 'src/presentation/tracked_paywall_cubit.dart';
+export 'src/presentation/trial_cubit.dart';
 export 'src/purchases_module.dart';
