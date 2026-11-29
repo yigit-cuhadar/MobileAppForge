@@ -126,10 +126,12 @@ pin: test them from one integration branch and land them as one app PR.
 Cloud Functions shared by apps live in `forge_functions`, an npm package
 (TypeScript) that each app's `functions/` configures and exports. Every `v*`
 tag's release carries it as `forge_functions-X.Y.Z.tgz`; apps depend on that
-asset's URL in `functions/package.json` and upgrade by changing it. Developed
-together, the app points at `file:` the local package (built first) with
-`install-links=true` in `functions/.npmrc`, so one copy of `firebase-admin`
-and `firebase-functions` is loaded.
+asset's URL in `functions/package.json`. An upgrade is a new URL and `npm
+install`. Developed together, the app points at `file:` the local package
+(built first) with `install-links=true` in `functions/.npmrc`, so one copy
+of `firebase-admin` and `firebase-functions` is loaded. That pin is in the
+committed `package.json` and lock: before the app PR, set the tag's asset
+URL again and run `npm install` to regenerate the lock.
 
 ## Design
 

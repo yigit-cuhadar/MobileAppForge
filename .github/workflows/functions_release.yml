@@ -32,4 +32,11 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
             gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes ""
-          gh release upload "$GITHUB_REF_NAME" forge_functions-*.tgz --clobber
+          asset=$(ls forge_functions-*.tgz)
+          # A published asset is never replaced: apps pin its contents.
+          if gh release view "$GITHUB_REF_NAME" --json assets \
+            --jq '.assets[].name' | grep -qxF "$asset"; then
+            echo "$asset is already on $GITHUB_REF_NAME; not replaced."
+          else
+            gh release upload "$GITHUB_REF_NAME" "$asset"
+          fi
