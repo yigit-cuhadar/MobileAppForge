@@ -1,5 +1,4 @@
 import 'package:forge_core/forge_core.dart';
-import 'package:forge_remote_config/forge_remote_config.dart';
 
 import 'paywall_layout.dart';
 import 'paywall_moment.dart';
@@ -128,18 +127,17 @@ class GetTrial implements UseCase<OfferPeriod?, NoParams> {
   );
 }
 
-/// This session's paywall layout: Remote Config's value at the app's key,
-/// [PaywallLayout.list] for an unknown or empty one; an override's layout
-/// wins.
+/// This session's paywall layout: the code [read] gives (the app's Remote
+/// Config key), [PaywallLayout.list] for an unknown or empty one; an
+/// override's layout wins.
 class GetPaywallLayout {
-  const GetPaywallLayout(this._config, {required this._key, this._override});
-  final RemoteConfigRepository _config;
-  final String _key;
+  const GetPaywallLayout(this._read, {this._override});
+  final String Function() _read;
   final PaywallLayoutOverride? _override;
 
   PaywallLayout call() {
     if (_override?.layout case final layout?) return layout;
-    final code = _config.getString(_key);
+    final code = _read();
     return PaywallLayout.values.firstWhere(
       (layout) => layout.code == code,
       orElse: () => PaywallLayout.list,
