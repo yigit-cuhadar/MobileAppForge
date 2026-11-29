@@ -7,7 +7,7 @@ class DeleteAccountStrings {
     this.title = 'Delete account',
     this.guestTitle = 'Delete my data',
     this.intro = 'This permanently deletes from our servers, right away:',
-    this.after = "You'll start over as a new guest. This can't be undone.",
+    this.after = "You'll be signed out. This can't be undone.",
     this.almostDone =
         'Almost done: your data is deleted, but your sign-in is not yet. '
         'Try again to finish.',

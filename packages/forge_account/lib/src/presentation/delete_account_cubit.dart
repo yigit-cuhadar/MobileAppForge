@@ -19,7 +19,7 @@ enum DeleteStatus {
   /// offered.
   partlyDeleted,
 
-  /// Deleted and signed out; the app moves on to a new guest by itself.
+  /// Deleted and signed out.
   done,
 }
 

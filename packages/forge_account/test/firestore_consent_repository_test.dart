@@ -1,6 +1,6 @@
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:forge_account/src/data/firestore_consent_repository.dart';
+import 'package:forge_account/forge_account.dart';
 
 void main() {
   late FakeFirebaseFirestore firestore;

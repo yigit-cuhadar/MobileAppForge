@@ -4,7 +4,7 @@ import 'package:widgetbook/widgetbook.dart';
 import 'package:widgetbook_annotation/widgetbook_annotation.dart' as widgetbook;
 
 @widgetbook.UseCase(name: 'Groups of a page', type: SettingsGroup)
-Widget settingsGroup(BuildContext context) => ListView(
+Widget settingsGroups(BuildContext context) => ListView(
   padding: const EdgeInsets.all(Gap.md),
   children: [
     SettingsColumn(
@@ -21,12 +21,32 @@ Widget settingsGroup(BuildContext context) => ListView(
         ),
         SettingsGroup(
           title: 'Section title',
-          notice: const NoticeBanner.line(
-            icon: ForgeIcons.info,
-            message: 'Notice text',
-          ),
           rows: [ListRow(title: 'Item title', onTap: () {})],
         ),
+      ],
+    ),
+  ],
+);
+
+@widgetbook.UseCase(name: 'With a notice', type: SettingsGroup)
+Widget settingsGroupNotice(BuildContext context) => ListView(
+  padding: const EdgeInsets.all(Gap.md),
+  children: [
+    SettingsGroup(
+      title: 'Section title',
+      notice: NoticeBanner(
+        icon: ForgeIcons.warning,
+        title: 'Notice title',
+        message: 'Notice text',
+        action: ForgeButton(
+          label: 'Action',
+          variant: ForgeButtonVariant.secondary,
+          onPressed: () {},
+        ),
+      ),
+      rows: [
+        ListRow(title: 'Item title', value: '[VALUE]', onTap: () {}),
+        ListRow(title: 'Item title', value: '[VALUE]', onTap: () {}),
       ],
     ),
   ],
