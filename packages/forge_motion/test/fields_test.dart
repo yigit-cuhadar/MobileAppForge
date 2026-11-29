@@ -296,8 +296,9 @@ void main() {
   });
 
   group('travel', () {
-    // walk_forward: the left foot stands from 0 to 0.7 s, the right steps.
-    const travel = [0.0, -0.6];
+    // walk_forward: the left foot stands from 0 to 0.7 s of 2.8, the right
+    // steps.
+    const travel = [0.0, -1.3];
     final walks = Motion(rig: rig, kits: kits, recipe: recipe('walk_forward'));
     final duration = walks.duration.inMicroseconds;
     final times = [
@@ -308,7 +309,7 @@ void main() {
       final out = Float32List(walks.jointCount * 12);
       final foot = rig.bones.indexOf('foot_L');
       Vector3? start;
-      for (final f in [0.0, 0.1, 0.25, 0.4, 0.49]) {
+      for (final f in [0.0, 0.05, 0.12, 0.2, 0.24]) {
         walks.sample(Duration(microseconds: (f * duration).round()), out);
         final onFloor =
             moved(out, foot, heads[foot]) +
@@ -343,7 +344,12 @@ void main() {
         'shadow',
       ]);
       final mark = mesh.partNames.indexOf('floor_mark');
-      final first = rig.bones.length + 2;
+      // Just after the floor's and the shadow's.
+      final first =
+          mesh.joints[mesh.vertexParts.indexOf(
+            mesh.partNames.indexOf('floor'),
+          )] +
+          2;
       final marks = <int, List<int>>{};
       for (var v = 0; v < mesh.joints.length; v++) {
         if (mesh.vertexParts[v] == mark) {
