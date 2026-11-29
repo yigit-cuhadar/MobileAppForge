@@ -1,9 +1,11 @@
 /// Pushed messages over FCM topics, one per language, shown in front of the
-/// app through forge_notifications, and the install's push token.
+/// app through forge_notifications, the install's push token, and a record
+/// of the user's devices with it.
 ///
 /// Register `MessagingModule` after the app's `NotificationTaps` and
 /// `Notifications`, and call `TopicRepository.follow` once the device allows
-/// notifications, again on resume after a failure.
+/// notifications, again on resume after a failure. `DevicesModule` goes
+/// after `AuthModule` and needs forge_device's `DeviceModule`.
 ///
 /// ## App setup (firebase_messaging 17)
 ///
@@ -25,7 +27,12 @@
 /// the background modes, and an APNs key uploaded to the Firebase project.
 library;
 
-export 'src/domain/push_token_source.dart';
+export 'src/devices_module.dart';
+export 'src/domain/device.dart';
+export 'src/domain/device_repository.dart';
+export 'src/domain/devices_usecases.dart';
 export 'src/domain/language_topics.dart';
+export 'src/domain/push_token_source.dart';
 export 'src/domain/topic_repository.dart';
 export 'src/messaging_module.dart';
+export 'src/presentation/device_session.dart';
