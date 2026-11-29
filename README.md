@@ -6,7 +6,7 @@ A system for building many **Flutter + Firebase** apps with **AI coding agents**
 | Path | Purpose |
 |---|---|
 | `workflow/` | One file per phase: discovery → build → design → release. |
-| `packages/` | 18 shared `forge_*` packages (below). |
+| `packages/` | 19 shared `forge_*` packages (below). |
 | `template/` | Overlay applied on `flutter create` by `tools/new_app.sh`. |
 | `tools/` | Scripts: new app, Firebase setup, iOS / Android / Google Play uploads, secrets, checks. |
 | `design/studio.html` | Design studio of the shared components. |
@@ -14,7 +14,7 @@ A system for building many **Flutter + Firebase** apps with **AI coding agents**
 | `.claude/agents/` | Scaffolder, implementer and reviewer agents. |
 
 ## Shared packages
-`forge_core` (DI, env) · `forge_device` (app and device details) · `forge_ui` · `forge_firebase` · `forge_auth` (email, Google, account linking, email verification) · `forge_purchases` · `forge_notifications` · `forge_messaging` (push, device registry) · `forge_support` (feedback, support inbox) · `forge_remote_config` · `forge_app_gate` (forced update / maintenance) · `forge_review` · `forge_health` · `forge_camera` · `forge_model_viewer` (3D) · `forge_motion` · `forge_live_activity` · `forge_admin` (Flutter-web admin panel: access gate, menu shell, announcements, users)
+`forge_core` (DI, env) · `forge_device` (app and device details) · `forge_ui` · `forge_firebase` · `forge_auth` (email, Google, account linking, email verification) · `forge_purchases` · `forge_notifications` · `forge_messaging` (push, device registry) · `forge_support` (feedback, support inbox) · `forge_remote_config` · `forge_app_gate` (forced update / maintenance) · `forge_review` · `forge_health` · `forge_camera` · `forge_model_viewer` (3D) · `forge_motion` · `forge_live_activity` · `forge_admin` (Flutter-web admin panel: access gate, menu shell, announcements, users) · `forge_functions` (shared Cloud Functions, TypeScript)
 
 Clean architecture per package (data / domain / presentation), Bloc/Cubit state, 80+ test files.
 
