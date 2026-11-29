@@ -53,6 +53,7 @@ export 'src/widgets/progress.dart';
 export 'src/widgets/radio_mark.dart';
 export 'src/widgets/section_card.dart';
 export 'src/widgets/section_label.dart';
+export 'src/widgets/settings_group.dart';
 export 'src/widgets/sign_in_page.dart';
 export 'src/widgets/sign_in_provider_buttons.dart';
 export 'src/widgets/skeleton.dart';
