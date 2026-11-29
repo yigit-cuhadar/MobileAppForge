@@ -1,0 +1,155 @@
+import 'dart:async';
+
+import 'package:bloc_test/bloc_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:forge_account/forge_account.dart';
+import 'package:forge_auth/forge_auth.dart';
+import 'package:forge_core/forge_core.dart';
+import 'package:forge_ui/forge_ui.dart';
+import 'package:mocktail/mocktail.dart';
+
+class MockAuthCubit extends MockCubit<AuthState> implements AuthCubit {}
+
+class MockDeleteAccountCubit extends MockCubit<DeleteAccountState>
+    implements DeleteAccountCubit {}
+
+void main() {
+  const member = AuthUser(
+    id: 'u1',
+    email: 'a@b.co',
+    signInMethods: {SignInMethod.email},
+  );
+  const guest = AuthUser(id: 'g1', isAnonymous: true);
+
+  late MockDeleteAccountCubit delete;
+  late StreamController<DeleteAccountState> states;
+
+  setUpAll(() => registerFallbackValue(SocialProvider.google));
+
+  setUp(() {
+    delete = MockDeleteAccountCubit();
+    states = StreamController<DeleteAccountState>.broadcast();
+    whenListen(
+      delete,
+      states.stream,
+      initialState: const DeleteAccountState(DeleteStatus.idle),
+    );
+    when(() => delete.delete()).thenAnswer((_) async {});
+    when(() => delete.deleteWithApple()).thenAnswer((_) async {});
+    when(() => delete.confirmPassword(any())).thenAnswer((_) async {});
+    when(() => delete.confirmWithProvider(any())).thenAnswer((_) async {});
+    sl.registerFactory<DeleteAccountCubit>(() => delete);
+  });
+
+  tearDown(() async {
+    await states.close();
+    await sl.reset();
+  });
+
+  Future<void> pump(WidgetTester tester, AuthUser user) {
+    tester.view
+      ..physicalSize = const Size(400, 1200)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final auth = MockAuthCubit();
+    when(() => auth.state).thenReturn(Authenticated(user));
+    when(() => auth.user).thenReturn(user);
+    return tester.pumpWidget(
+      MaterialApp(
+        theme: ForgeTheme.light(),
+        home: BlocProvider<AuthCubit>.value(
+          value: auth,
+          child: DeleteAccountPage(
+            strings: DeleteAccountStrings(
+              removes: (email) => ['[DATA]', if (email != null) '[$email]'],
+              notes: const ['[NOTE]'],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> emit(WidgetTester tester, DeleteAccountState state) async {
+    when(() => delete.state).thenReturn(state);
+    states.add(state);
+    await tester.pump();
+    await tester.pump();
+  }
+
+  testWidgets("lists the app's items, the account's sign-in included", (
+    tester,
+  ) async {
+    await pump(tester, member);
+    expect(find.text('[DATA]'), findsOneWidget);
+    expect(find.text('[a@b.co]'), findsOneWidget);
+    expect(find.text('[NOTE]'), findsOneWidget);
+    expect(find.text('Delete account'), findsNWidgets(2));
+  });
+
+  testWidgets('a guest deletes their data', (tester) async {
+    await pump(tester, guest);
+    expect(find.text('Delete my data'), findsNWidgets(2));
+    expect(find.text('[DATA]'), findsOneWidget);
+    expect(find.textContaining('['), findsNWidgets(2));
+  });
+
+  testWidgets('deletes only once confirmed', (tester) async {
+    await pump(tester, member);
+    await tester.tap(find.widgetWithText(ForgeButton, 'Delete account'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ForgeButton, 'Cancel'));
+    await tester.pumpAndSettle();
+    verifyNever(() => delete.delete());
+    await tester.tap(find.widgetWithText(ForgeButton, 'Delete account'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ForgeButton, 'Delete'));
+    await tester.pumpAndSettle();
+    verify(() => delete.delete()).called(1);
+  });
+
+  testWidgets('a recent sign-in asks for the password, then deletes', (
+    tester,
+  ) async {
+    await pump(tester, member);
+    await emit(tester, const DeleteAccountState(DeleteStatus.needsSignIn));
+    await tester.pumpAndSettle();
+    expect(find.text("Confirm it's you"), findsOneWidget);
+    await tester.enterText(find.byType(EditableText), 'secret');
+    await tester.tap(find.widgetWithText(ForgeButton, 'Delete'));
+    await tester.pumpAndSettle();
+    verify(() => delete.confirmPassword('secret')).called(1);
+  });
+
+  testWidgets('a failure is named', (tester) async {
+    await pump(tester, member);
+    await emit(
+      tester,
+      const DeleteAccountState(
+        DeleteStatus.failed,
+        failure: DeletionUnavailableFailure(),
+      ),
+    );
+    expect(
+      find.text(
+        "Deleting accounts isn't available yet, so nothing was deleted.",
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('with only the sign-in left, only finishing is offered', (
+    tester,
+  ) async {
+    await pump(tester, member);
+    await emit(tester, const DeleteAccountState(DeleteStatus.partlyDeleted));
+    final button = tester.widget<ForgeButton>(
+      find.widgetWithText(ForgeButton, 'Delete account'),
+    );
+    expect(button.onPressed, isNull);
+    await tester.tap(find.widgetWithText(ForgeButton, 'Try again'));
+    verify(() => delete.delete()).called(1);
+  });
+}
