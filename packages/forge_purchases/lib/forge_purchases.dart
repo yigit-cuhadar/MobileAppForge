@@ -60,9 +60,10 @@
 /// moments the app offers the paywall by itself; [TrackedPaywallCubit]
 /// reports views, purchases and restores for the app to log, and
 /// [TrialCubit] names the trial before the paywall opens. [GetPaywallLayout]
-/// reads this session's [PaywallLayout] from the Remote Config key the app
-/// names (default [paywallLayoutDefault]); an A/B test of the layouts is a
-/// Firebase A/B Testing experiment on that key, set up in the console.
+/// reads this session's [PaywallLayout] through the app's reader of its
+/// Remote Config key (default [paywallLayoutDefault]); an A/B test of the
+/// layouts is a Firebase A/B Testing experiment on that key, set up in the
+/// console. Pure-Dart code imports these pieces from `paywall.dart`.
 ///
 /// **Server-trusted entitlements.** The client's entitlement is for UI gating
 /// only; it can be tampered with. Anything that costs money or exposes paid

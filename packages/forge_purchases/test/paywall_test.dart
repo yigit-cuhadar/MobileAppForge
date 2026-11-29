@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_core/forge_core.dart';
 import 'package:forge_purchases/forge_purchases.dart';
-import 'package:forge_remote_config/forge_remote_config.dart';
 
 const monthly = Plan(
   id: 'pro_monthly',
@@ -22,8 +21,6 @@ const yearly = Plan(
   currencyCode: 'USD',
   trial: OfferPeriod(7, PeriodUnit.day),
 );
-
-enum _Tip { onboarding, other }
 
 FakePurchasesRepository fakeStore([
   List<Plan> plans = const [monthly, yearly],
@@ -43,25 +40,13 @@ EntitlementCubit entitlementOn(FakePurchasesRepository store) =>
     );
 
 void main() {
-  group('paywallMomentDue', () {
-    test('only for a user known not to be entitled, with seen known', () {
-      for (final once in [_Tip.onboarding, null]) {
-        expect(paywallMomentDue(once, entitled: false, seen: <_Tip>{}), isTrue);
-        expect(paywallMomentDue(once, entitled: true, seen: <_Tip>{}), isFalse);
-        expect(paywallMomentDue(once, entitled: null, seen: <_Tip>{}), isFalse);
-        expect(paywallMomentDue(once, entitled: false, seen: null), isFalse);
-      }
-    });
-
-    test('a once moment until seen; any other every time', () {
-      const seen = {_Tip.onboarding};
-      expect(
-        paywallMomentDue(_Tip.onboarding, entitled: false, seen: seen),
-        isFalse,
-      );
-      expect(paywallMomentDue(_Tip.other, entitled: false, seen: seen), isTrue);
-      expect(paywallMomentDue<_Tip>(null, entitled: false, seen: seen), isTrue);
-    });
+  test('paywallMomentDue: only for a user known not to be entitled who '
+      'has known not to have had it', () {
+    expect(paywallMomentDue(entitled: false, shown: false), isTrue);
+    expect(paywallMomentDue(entitled: false, shown: true), isFalse);
+    expect(paywallMomentDue(entitled: false, shown: null), isFalse);
+    expect(paywallMomentDue(entitled: true, shown: false), isFalse);
+    expect(paywallMomentDue(entitled: null, shown: false), isFalse);
   });
 
   test('paywallDueEvery: the 1st and every nth after; never unknown', () {
@@ -139,19 +124,16 @@ void main() {
   });
 
   group('GetPaywallLayout', () {
-    const key = 'layout';
-    late FakeRemoteConfigRepository config;
+    late String code;
 
-    setUp(
-      () => config = FakeRemoteConfigRepository({key: paywallLayoutDefault}),
-    );
+    setUp(() => code = paywallLayoutDefault);
 
     test('is the list until the server sends a layout', () {
-      expect(GetPaywallLayout(config, key: key)(), PaywallLayout.list);
+      expect(GetPaywallLayout(() => code)(), PaywallLayout.list);
     });
 
     test("maps the server's code; anything else is the list", () {
-      for (final (code, layout) in [
+      for (final (value, layout) in [
         ('a', PaywallLayout.list),
         ('b', PaywallLayout.cards),
         ('', PaywallLayout.list),
@@ -159,19 +141,22 @@ void main() {
         ('d', PaywallLayout.list),
         ('B', PaywallLayout.list),
       ]) {
-        config.values[key] = code;
-        expect(GetPaywallLayout(config, key: key)(), layout, reason: code);
+        code = value;
+        expect(GetPaywallLayout(() => code)(), layout, reason: value);
       }
     });
 
-    test('an override wins until cleared', () {
-      config.values[key] = 'b';
+    test('reads the code on every call; an override wins until '
+        'cleared', () {
+      code = 'b';
       final override = PaywallLayoutOverride()..layout = PaywallLayout.list;
-      final getLayout = GetPaywallLayout(config, key: key, override: override);
+      final getLayout = GetPaywallLayout(() => code, override: override);
 
       expect(getLayout(), PaywallLayout.list);
       override.layout = null;
       expect(getLayout(), PaywallLayout.cards);
+      code = 'c';
+      expect(getLayout(), PaywallLayout.single);
     });
   });
 

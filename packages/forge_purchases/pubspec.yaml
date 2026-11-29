@@ -13,8 +13,6 @@ dependencies:
   flutter_bloc: ^9.1.1
   forge_core:
     path: ../forge_core
-  forge_remote_config:
-    path: ../forge_remote_config
   get_it: ^9.3.0
   http: ^1.6.0
   purchases_flutter: ^11.0.4
