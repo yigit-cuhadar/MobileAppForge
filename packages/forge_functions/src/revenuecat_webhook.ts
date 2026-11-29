@@ -311,8 +311,8 @@ export function targetUid(event: RevenueCatEvent): string | undefined {
 
 /**
  * Whether [event] is about Premium, the entitlement [entitlement].
- * TEMPORARY_ENTITLEMENT_GRANT names no entitlement; the app has only
- * Premium, so it is.
+ * TEMPORARY_ENTITLEMENT_GRANT names no entitlement; it counts as Premium,
+ * as the package supports one entitlement per RevenueCat project.
  */
 const isPremiumEvent = (event: RevenueCatEvent, entitlement: string) =>
   event.type === "TEMPORARY_ENTITLEMENT_GRANT" ||

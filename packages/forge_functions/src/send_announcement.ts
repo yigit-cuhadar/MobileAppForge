@@ -12,8 +12,7 @@ import { logger } from "firebase-functions/v2";
 /**
  * Who an announcement goes to. The app follows `<topicPrefix>_<locale>`
  * and the topic of its Premium state, `<topicPrefix>_<locale>_free` or
- * `_premium`; everyone stays on the plain topic, which app versions before
- * the split also follow.
+ * `_premium`; everyone goes to the plain topic.
  */
 export const AUDIENCES = ["everyone", "free", "premium"] as const;
 export type Audience = (typeof AUDIENCES)[number];
