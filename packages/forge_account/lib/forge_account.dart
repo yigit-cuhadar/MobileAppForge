@@ -4,6 +4,7 @@
 library;
 
 export 'src/account_module.dart';
+export 'src/data/firestore_consent_repository.dart';
 export 'src/domain/account_repository.dart';
 export 'src/domain/account_usecases.dart';
 export 'src/domain/consent_repository.dart';
