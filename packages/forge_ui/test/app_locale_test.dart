@@ -10,9 +10,21 @@ void main() {
   const supported = [Locale('en'), Locale('tr'), Locale('pt')];
 
   test('automatic leaves the choice to the phone; a chosen one is set', () {
-    expect(chosenLocale(null), isNull);
-    expect(chosenLocale('en'), const Locale('en'));
-    expect(chosenLocale('ko'), const Locale('ko'));
+    expect(chosenLocale(null, supported), isNull);
+    expect(chosenLocale('en', supported), const Locale('en'));
+    expect(chosenLocale('tr', supported), const Locale('tr'));
+  });
+
+  test('a chosen language resolves to the supported one, as MaterialApp '
+      'does', () {
+    const regional = [Locale('en', 'US'), Locale('pt', 'BR')];
+    expect(chosenLocale('pt', regional), const Locale('pt', 'BR'));
+    expect(resolvedLocale('pt', regional), const Locale('pt', 'BR'));
+  });
+
+  test('a chosen language not supported gets the first one', () {
+    expect(chosenLocale('ko', supported), const Locale('en'));
+    expect(resolvedLocale('ko', supported), const Locale('en'));
   });
 
   test('automatic is the phone\'s first language the app has', () {
