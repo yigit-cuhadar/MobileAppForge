@@ -1,5 +1,7 @@
 /// Local notifications scheduled on the device: now, once, weekly and every
-/// few weeks, with tap payloads for navigation.
+/// few weeks, with tap payloads for navigation; and the permission flow:
+/// asked in the app first, then the system, the app's notification
+/// settings after a refusal.
 ///
 /// ## App setup (flutter_local_notifications 23)
 ///
@@ -59,13 +61,19 @@
 /// ## App lifecycle
 ///
 /// At start: `init`, then re-apply every repeating schedule. On resume:
-/// `refreshTimeZone`, and re-apply repeating schedules if it changed.
+/// `refreshTimeZone`, and re-apply repeating schedules if it changed. At
+/// start and on resume: `NotificationAccessCubit.check`.
 library;
 
 export 'package:flutter_local_notifications/flutter_local_notifications.dart'
     show Importance;
 
 export 'src/local_notifications.dart';
+export 'src/notification_access_cubit.dart';
+export 'src/notification_access_repository.dart';
+export 'src/notification_access_usecases.dart';
+export 'src/notification_permission.dart';
 export 'src/notification_taps.dart';
 export 'src/notifications.dart';
+export 'src/notifications_asked_marker.dart';
 export 'src/schedule.dart' show ClockTime, iosPendingLimit, seriesLength;

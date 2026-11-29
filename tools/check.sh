@@ -1,15 +1,26 @@
 #!/usr/bin/env bash
-# Format check, analyze and test the shared packages.
-# Usage: tools/check.sh [package ...]   (default: all)
+# Format check, analyze and test the shared packages; an npm package
+# (forge_functions) is linted, built and tested.
+# Usage: tools/check.sh [package ...]   (default: every Dart package; CI's
+# functions job checks forge_functions)
 set -euo pipefail
 cd "$(dirname "$0")/../packages"
 
-[ $# -gt 0 ] || set -- */
+if [ $# -eq 0 ]; then
+  for d in */; do
+    if [ -f "$d/pubspec.yaml" ]; then set -- "$@" "$d"; fi
+  done
+fi
 for p in "$@"; do
   p="${p%/}"
   echo "== $p"
   (
     cd "$p"
+    if [ -f package.json ]; then
+      npm ci
+      npm test
+      exit
+    fi
     if grep -q 'sdk: flutter' pubspec.yaml; then tool=flutter; else tool=dart; fi
     $tool pub get >/dev/null
     dart format --output=none --set-exit-if-changed lib $([ -d test ] && echo test)

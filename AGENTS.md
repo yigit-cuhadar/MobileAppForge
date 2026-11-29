@@ -123,6 +123,16 @@ a `path` to `packages/<name>`); merge and tag the package before the app PR
 that needs it. When several app features change Forge at once they share that
 pin: test them from one integration branch and land them as one app PR.
 
+Cloud Functions shared by apps live in `forge_functions`, an npm package
+(TypeScript) that each app's `functions/` configures and exports. Every `v*`
+tag's release carries it as `forge_functions-X.Y.Z.tgz`; apps depend on that
+asset's URL in `functions/package.json`. An upgrade is a new URL and `npm
+install`. Developed together, the app points at `file:` the local package
+(built first) with `install-links=true` in `functions/.npmrc`, so one copy
+of `firebase-admin` and `firebase-functions` is loaded. That pin is in the
+committed `package.json` and lock: before the app PR, set the tag's asset
+URL again and run `npm install` to regenerate the lock.
+
 ## Design
 
 The studio pages are the only design source: `design/studio.html` here for
@@ -164,8 +174,8 @@ Packages test their widgets' behaviour (gestures, callbacks) with widget tests.
   kind runs on Android (emulator or device) until an app's Android release
   is being prepared.
 - No Firebase Emulator. Develop against the app's `-dev` project.
-- Run independent work in parallel: at most three sub-agents at once, each on
-  its own branch, and in its own git worktree when two share a repo. Work is
+- Run independent work in parallel, each sub-agent on its own branch, and in
+  its own git worktree when two share a repo. Work is
   independent when it touches different files and neither needs the other's
   result.
 - Never two Flutter builds or simulator runs at once: sub-agents only format,

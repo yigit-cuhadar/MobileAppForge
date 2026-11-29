@@ -1,0 +1,42 @@
+# Attaches forge_functions as an npm tarball to the GitHub Release of each
+# `v*` tag; apps depend on that asset's URL.
+name: Functions release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: packages/forge_functions
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: packages/forge_functions/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Pack as the tag's version
+        run: |
+          npm version --no-git-tag-version "${GITHUB_REF_NAME#v}"
+          npm pack
+      - name: Attach to the tag's release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes ""
+          asset=$(ls forge_functions-*.tgz)
+          # A published asset is never replaced: apps pin its contents.
+          if gh release view "$GITHUB_REF_NAME" --json assets \
+            --jq '.assets[].name' | grep -qxF "$asset"; then
+            echo "$asset is already on $GITHUB_REF_NAME; not replaced."
+          else
+            gh release upload "$GITHUB_REF_NAME" "$asset"
+          fi

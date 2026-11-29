@@ -1,0 +1,51 @@
+import { logger } from "firebase-functions/v2";
+import { defineSecret } from "firebase-functions/params";
+import { onCall } from "firebase-functions/v2/https";
+import { onSchedule } from "firebase-functions/v2/scheduler";
+
+import { requireAdmin } from "../admin";
+import { rangeReportOf } from "./dashboard_range";
+import { DashboardConfig, liveDeps, refreshDashboard } from "./run";
+
+/** Every morning at `schedule`, after the night's Analytics export. */
+export function dashboardNightlyFunction(config: DashboardConfig) {
+  const apiKey = defineSecret(config.revenueCat.apiKeySecret);
+  return onSchedule(
+    {
+      region: config.region,
+      schedule: config.schedule,
+      timeZone: config.timeZone,
+      secrets: [apiKey],
+      timeoutSeconds: 540,
+    },
+    async () => {
+      const status = await refreshDashboard(
+        liveDeps(config, () => apiKey.value()),
+      );
+      logger.info("dashboard refreshed", status);
+    },
+  );
+}
+
+/** The report of an admin's range of days, queried now. */
+export const dashboardRangeFunction = (config: DashboardConfig) =>
+  onCall({ region: config.region, timeoutSeconds: 300 }, (request) =>
+    rangeReportOf(
+      request.auth,
+      request.data,
+      // A range reads no RevenueCat overview, so it has no key.
+      liveDeps(config, null),
+    ),
+  );
+
+/** The nightly refresh on an admin's demand; answers with its status. */
+export function dashboardRefreshFunction(config: DashboardConfig) {
+  const apiKey = defineSecret(config.revenueCat.apiKeySecret);
+  return onCall(
+    { region: config.region, secrets: [apiKey], timeoutSeconds: 540 },
+    async (request) => {
+      requireAdmin(request.auth);
+      return refreshDashboard(liveDeps(config, () => apiKey.value()));
+    },
+  );
+}
