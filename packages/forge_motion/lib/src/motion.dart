@@ -179,9 +179,9 @@ class Motion {
   Duration get duration => Duration(microseconds: _durationMicros);
 
   /// Body bones first (rig order), then one joint per gear piece, then the
-  /// floor's and the shadow's, then the floor marks' of a recipe that
+  /// floor's and the shadow's, then one per floor mark of a recipe that
   /// travels.
-  int get jointCount => _floor + (_marks == null ? 2 : 3);
+  int get jointCount => _floor + 2 + (_marks?.count ?? 0);
 
   int get _floor => _skeleton.bones.length + _gear.pieces.length;
 
@@ -233,15 +233,8 @@ class Motion {
       joint: _floor,
     );
     if (_travel case final travel?) {
-      _marks = _Marks(travel, metres)
-        ..addTo(
-          mesh,
-          x: x,
-          z: z,
-          radius: radius,
-          part: colours.length + 1,
-          joint: _floor + 2,
-        );
+      _marks = _Marks(travel, metres, x, z, radius)
+        ..addTo(mesh, part: colours.length + 1, joint: _floor + 2);
     }
     mesh.addDisc(
       x: 0,
@@ -465,62 +458,80 @@ Map<String, Object?> Function(String) _posesOf(
   return pose;
 }
 
-/// How far apart the floor marks are, and how wide, in metres.
+/// About how far apart the floor marks are, and how wide, in metres.
 const _markSpacing = 0.5;
 const _markWidth = 0.012;
 
 /// The floor marks of a recipe that travels (recipe.py's `floor_marks`):
-/// strips across the direction of travel, one every [_markSpacing] from the
-/// floor disc's centre and clipped to the disc, on one joint that moves them
-/// back with the floor, modulo the spacing.
+/// strips across the direction of travel, a whole number of them per loop's
+/// travel so the loop has no seam, one on the disc's centre at the start.
+/// Each has a joint that slides it back with the floor and shortens it to
+/// the disc's chord where it is; it wraps past the disc's edge, where its
+/// chord is nothing.
 class _Marks {
-  _Marks(Vector2 travel, this._metres)
+  _Marks(Vector2 travel, this._metres, this._x, this._z, this._radius)
     : dx = travel.x / travel.length,
       dz = -travel.y / travel.length,
-      _distance = travel.length;
+      _distance = travel.length / _metres,
+      _step =
+          travel.length /
+          math.max(1, (travel.length / _markSpacing).round()) /
+          _metres {
+    // Marks from -half to half spacings off the centre, so a mark wraps
+    // only once it is off the disc.
+    _half = math.max(0, (_radius / _step - 0.5).ceil());
+  }
 
   /// The direction of travel on the floor, in file space.
   final double dx, dz;
-  final double _metres, _distance;
+  final double _metres, _x, _z, _radius, _distance, _step;
+  late final int _half;
 
-  /// Adds the marks on the disc of [radius] round ([x], [z]), file space.
-  void addTo(
-    MeshBuilder mesh, {
-    required double x,
-    required double z,
-    required double radius,
-    required int part,
-    required int joint,
-  }) {
-    final step = _markSpacing / _metres;
-    for (var k = -(radius / step).floor(); k * step < radius; k++) {
-      final u = k * step, half = math.sqrt(radius * radius - u * u);
-      if (half <= 0) continue;
+  int get count => 2 * _half + 1;
+
+  /// Adds the marks, each stored across the disc's centre at full length.
+  void addTo(MeshBuilder mesh, {required int part, required int joint}) {
+    for (var i = 0; i < count; i++) {
       mesh.addStrip(
-        x: x + dx * u,
+        x: _x,
         y: 0.0005 / _metres,
-        z: z + dz * u,
+        z: _z,
         alongX: -dz,
         alongZ: dx,
-        length: 2 * half,
+        length: 2 * _radius,
         width: _markWidth / _metres,
         part: part,
-        joint: joint,
+        joint: joint + i,
       );
     }
   }
 
-  /// Writes the marks' matrix into [out] at [joint], [loop] of the way
-  /// through the clip.
+  /// Writes the marks' matrices from [joint] on, [loop] of the way through
+  /// the clip.
   void write(Float32List out, int joint, double loop) {
-    final back = (_distance * loop) % _markSpacing / _metres;
-    final o = joint * 12;
-    out
-      ..fillRange(o, o + 12, 0)
-      ..[o] = 1
-      ..[o + 3] = -dx * back
-      ..[o + 5] = 1
-      ..[o + 10] = 1
-      ..[o + 11] = -dz * back;
+    final span = count * _step;
+    final ex = -dz, ez = dx;
+    final centre = ex * _x + ez * _z;
+    for (var i = 0; i < count; i++) {
+      final u =
+          ((i - _half) * _step - _distance * loop + span / 2) % span - span / 2;
+      final chord = _radius * _radius - u * u;
+      // How much shorter than the disc's diameter the mark is.
+      final k = (chord > 0 ? math.sqrt(chord) / _radius : 0) - 1;
+      final o = (joint + i) * 12;
+      out
+        ..[o] = 1 + k * ex * ex
+        ..[o + 1] = 0
+        ..[o + 2] = k * ex * ez
+        ..[o + 3] = dx * u - k * centre * ex
+        ..[o + 4] = 0
+        ..[o + 5] = 1
+        ..[o + 6] = 0
+        ..[o + 7] = 0
+        ..[o + 8] = k * ez * ex
+        ..[o + 9] = 0
+        ..[o + 10] = 1 + k * ez * ez
+        ..[o + 11] = dz * u - k * centre * ez;
+    }
   }
 }

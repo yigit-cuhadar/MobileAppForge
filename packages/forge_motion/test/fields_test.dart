@@ -333,8 +333,7 @@ void main() {
       }
     });
 
-    test('adds floor marks on a joint of their own', () {
-      expect(walks.jointCount, still.jointCount + 1);
+    test('adds floor marks, each on a joint of its own', () {
       final mesh = walks.gear;
       expect(mesh.partNames.sublist(mesh.partNames.length - 3), [
         'floor',
@@ -342,37 +341,78 @@ void main() {
         'shadow',
       ]);
       final mark = mesh.partNames.indexOf('floor_mark');
+      final first = still.jointCount;
+      final marks = <int, List<int>>{};
+      for (var v = 0; v < mesh.joints.length; v++) {
+        if (mesh.vertexParts[v] == mark) {
+          (marks[mesh.joints[v]] ??= []).add(v);
+        }
+      }
+      expect(marks.keys.toList()..sort(), [
+        for (var j = first; j < walks.jointCount; j++) j,
+      ]);
+
       final b = walks.bounds;
-      final centre = Vector2((b[0] + b[3]) / 2, (b[2] + b[5]) / 2);
-      final radius = 0.48 * math.max(b[3] - b[0], b[5] - b[2]);
-      final marks = [
-        for (var v = 0; v < mesh.joints.length; v++)
-          if (mesh.vertexParts[v] == mark) v,
-      ];
-      expect(marks, isNotEmpty);
+      // In metres on the floor, from the disc's centre: along the travel and
+      // across it.
+      final centre = Vector2((b[0] + b[3]) / 2, -(b[2] + b[5]) / 2) * metres;
+      final radius = 0.48 * math.max(b[3] - b[0], b[5] - b[2]) * metres;
       final along = Vector2(travel[0], travel[1]).normalized();
-      for (final v in marks) {
-        expect(mesh.joints[v], walks.jointCount - 1);
-        final p = Vector2(mesh.positions[3 * v], -mesh.positions[3 * v + 2]);
-        final offset = p - Vector2(centre.x, -centre.y);
-        expect(offset.length, lessThan(radius + 0.007 / metres));
-        // Every 0.5 m from the centre along the travel, 1.2 cm wide.
-        final step = offset.dot(along) * metres / 0.5;
-        expect((step - step.round()).abs() * 0.5, lessThan(0.0061));
+      final distance = Vector2(travel[0], travel[1]).length;
+      // A whole number of spacings near 0.5 m per loop.
+      final spacing = distance / math.max(1, (distance / 0.5).round());
+
+      /// Per mark on the disc: where it is along the travel and how long.
+      List<(double, double)> placed(int micros) {
+        final out = Float32List(walks.jointCount * 12);
+        walks.sample(Duration(microseconds: micros), out);
+        return [
+          for (final MapEntry(key: joint, value: vertices) in marks.entries)
+            () {
+              final points = [
+                for (final v in vertices)
+                  () {
+                    final p = moved(
+                      out,
+                      joint,
+                      Vector3.array(mesh.positions, 3 * v),
+                    );
+                    final floor = Vector2(p.x, -p.z) * metres - centre;
+                    return (floor.dot(along), floor.cross(along));
+                  }(),
+              ];
+              final u =
+                  points.map((p) => p.$1).reduce((a, b) => a + b) /
+                  points.length;
+              for (final p in points) {
+                expect((p.$1 - u).abs(), lessThan(0.0061));
+              }
+              final across = points.map((p) => p.$2.abs()).reduce(math.max);
+              return (u, 2 * across);
+            }(),
+        ]..retainWhere((m) => m.$2 > 1e-6);
       }
 
-      final out = Float32List(walks.jointCount * 12);
       for (final micros in times) {
-        walks.sample(Duration(microseconds: micros.round()), out);
-        final back =
-            (Vector2(travel[0], travel[1]).length * micros / duration) % 0.5;
-        final shift = inFile(Vector3(-along.x * back, -along.y * back, 0));
-        final o = (walks.jointCount - 1) * 12;
-        expect(out.sublist(o, o + 12), [
-          1, 0, 0, closeTo(shift.x, 1e-6), //
-          0, 1, 0, 0,
-          0, 0, 1, closeTo(shift.z, 1e-6),
-        ]);
+        final loop = micros / duration;
+        final shown = placed(micros.round());
+        expect(shown, isNotEmpty);
+        for (final (u, length) in shown) {
+          // On the floor's lattice, moved back with it, cut to the disc.
+          final step = (u + distance * loop) / spacing;
+          expect((step - step.round()).abs() * spacing, lessThan(1e-6));
+          expect(length, closeTo(2 * math.sqrt(radius * radius - u * u), 1e-6));
+        }
+        expect(shown.length, greaterThanOrEqualTo(2 * radius ~/ spacing - 1));
+      }
+
+      // The loop ends with the marks where it starts.
+      final start = placed(0)..sort((a, b) => a.$1.compareTo(b.$1));
+      final end = placed(duration - 1)..sort((a, b) => a.$1.compareTo(b.$1));
+      expect(end.length, start.length);
+      for (var i = 0; i < start.length; i++) {
+        expect(end[i].$1, closeTo(start[i].$1, 1e-5));
+        expect(end[i].$2, closeTo(start[i].$2, 1e-4));
       }
     });
   });
