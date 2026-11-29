@@ -16,11 +16,7 @@ void main() {
       Duration(microseconds: (motion.duration.inMicroseconds * f).round()),
   ];
 
-  final clips = {
-    for (final name in recipes) name: recipe(name),
-    'stand_and_sit travelling': recipe('stand_and_sit')
-      ..['travel'] = [0.02, -0.12],
-  };
+  final clips = {for (final name in recipes) name: recipe(name)};
   for (final MapEntry(key: name, value: spec) in clips.entries) {
     group(name, () {
       final motion = Motion(rig: rig, kits: kits, recipe: spec);

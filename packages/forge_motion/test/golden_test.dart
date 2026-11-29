@@ -88,6 +88,7 @@ void main() {
                 expect(ahead[i] / metres, closeTo(want[i][0], tolerance));
                 expect(half[i] / metres, closeTo(want[i][1], tolerance));
               }
+              _checkMarks(motion, out, floor!, want, '${sample['t']}');
             }
           }
         },
@@ -195,4 +196,66 @@ class _Piece {
       );
     }
   }
+}
+
+/// Each mark joint of [motion] slides its mark along the golden's `ahead`
+/// by the golden distance of the same mark, counted from the centre, and
+/// cuts it to the chord of the motion's own disc there.
+void _checkMarks(
+  Motion motion,
+  Float32List out,
+  Map<String, Object?> floor,
+  List<List<double>> want,
+  String at,
+) {
+  final ahead = Vector3.array([
+    for (final v in floor['ahead']! as List<Object?>) (v! as num).toDouble(),
+  ]);
+  final b = motion.bounds;
+  final radius = 0.48 * math.max(b[3] - b[0], b[5] - b[2]);
+  final centre = Vector3((b[0] + b[3]) / 2, 0, (b[2] + b[5]) / 2);
+  // Across the travel, a quarter turn from ahead seen from above.
+  final across = Vector3(-ahead.z, 0, ahead.x);
+  final count = motion.jointCount - _floorJoint(motion) - 2;
+  final half = count ~/ 2, wantHalf = want.length ~/ 2;
+  Vector3 at3(Vector3 p, int joint) =>
+      _matrix(out.sublist(joint * 12, joint * 12 + 12)).transformed3(p.clone());
+  for (var i = 0; i < count; i++) {
+    final joint = _floorJoint(motion) + 2 + i;
+    final slide = at3(centre, joint)
+      ..sub(centre)
+      ..y = 0;
+    final distance = slide.dot(ahead);
+    expect(
+      (slide - ahead * distance).length,
+      lessThan(tolerance),
+      reason: 'mark $i slides off the travel at $at',
+    );
+    final j = i - half + wantHalf;
+    if (j >= 0 && j < want.length) {
+      expect(
+        distance,
+        closeTo(want[j][0], tolerance),
+        reason: 'mark $i at $at',
+      );
+    }
+    final end = at3(centre + across * radius, joint)
+      ..sub(at3(centre, joint))
+      ..y = 0;
+    expect(
+      end.length,
+      closeTo(
+        math.sqrt(math.max(radius * radius - distance * distance, 0)),
+        tolerance,
+      ),
+      reason: 'mark $i length at $at',
+    );
+  }
+}
+
+/// The floor's joint: the one its vertices are bound to.
+int _floorJoint(Motion motion) {
+  final mesh = motion.gear;
+  final floor = mesh.partNames.indexOf('floor');
+  return mesh.joints[mesh.vertexParts.indexOf(floor)];
 }

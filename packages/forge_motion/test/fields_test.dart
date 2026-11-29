@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:forge_motion/forge_motion.dart';
+import 'package:forge_motion/src/floor.dart';
 import 'package:test/test.dart';
 import 'package:vector_math/vector_math_64.dart';
 
@@ -295,42 +296,43 @@ void main() {
   });
 
   group('travel', () {
-    // Little enough that the standing feet still reach.
-    const travel = [0.02, -0.12];
-    Motion walking([List<Object?>? travelled = travel]) {
-      final spec = recipe('stand_and_sit');
-      if (travelled != null) spec['travel'] = travelled;
-      return Motion(rig: rig, kits: kits, recipe: spec);
-    }
-
-    final still = walking(null), walks = walking();
+    // walk_forward: the left foot stands from 0 to 0.7 s, the right steps.
+    const travel = [0.0, -0.6];
+    final walks = Motion(rig: rig, kits: kits, recipe: recipe('walk_forward'));
     final duration = walks.duration.inMicroseconds;
     final times = [
       for (final f in [0.0, 0.2, 0.45, 0.8]) f * duration,
     ];
 
-    test('a standing foot moves back with the floor', () {
-      final a = Float32List(still.jointCount * 12);
-      final b = Float32List(walks.jointCount * 12);
-      for (final micros in times) {
-        final time = Duration(microseconds: micros.round());
-        still.sample(time, a);
-        walks.sample(time, b);
-        final loop = micros / duration;
-        final back = inFile(Vector3(-travel[0] * loop, -travel[1] * loop, 0));
-        for (final name in ['foot_L', 'foot_R']) {
-          final foot = rig.bones.indexOf(name);
-          expect(
-            moved(b, foot, heads[foot]),
-            _near(moved(a, foot, heads[foot]) + back, 1e-5 / metres),
-          );
-        }
-        final pelvis = rig.bones.indexOf('pelvis');
-        expect(
-          moved(b, pelvis, heads[pelvis]),
-          _near(moved(a, pelvis, heads[pelvis]), 1e-9),
-        );
+    test('a standing foot stays put on the floor', () {
+      final out = Float32List(walks.jointCount * 12);
+      final foot = rig.bones.indexOf('foot_L');
+      Vector3? start;
+      for (final f in [0.0, 0.1, 0.25, 0.4, 0.49]) {
+        walks.sample(Duration(microseconds: (f * duration).round()), out);
+        final onFloor =
+            moved(out, foot, heads[foot]) +
+            inFile(Vector3(travel[0] * f, travel[1] * f, 0));
+        start ??= onFloor;
+        expect(onFloor, _near(start, 1e-5 / metres));
       }
+    });
+
+    test('is at least 0.25 m a loop', () {
+      expect(
+        () => Motion(
+          rig: rig,
+          kits: kits,
+          recipe: recipe('walk_forward')..['travel'] = [0.1, -0.2],
+        ),
+        throwsA(
+          isFormatException.having(
+            (e) => e.message,
+            'message',
+            'travel must be at least 0.25 m a loop',
+          ),
+        ),
+      );
     });
 
     test('adds floor marks, each on a joint of its own', () {
@@ -341,7 +343,7 @@ void main() {
         'shadow',
       ]);
       final mark = mesh.partNames.indexOf('floor_mark');
-      final first = still.jointCount;
+      final first = rig.bones.length + 2;
       final marks = <int, List<int>>{};
       for (var v = 0; v < mesh.joints.length; v++) {
         if (mesh.vertexParts[v] == mark) {
@@ -396,24 +398,66 @@ void main() {
       for (final micros in times) {
         final loop = micros / duration;
         final shown = placed(micros.round());
-        expect(shown, isNotEmpty);
         for (final (u, length) in shown) {
           // On the floor's lattice, moved back with it, cut to the disc.
           final step = (u + distance * loop) / spacing;
           expect((step - step.round()).abs() * spacing, lessThan(1e-6));
           expect(length, closeTo(2 * math.sqrt(radius * radius - u * u), 1e-6));
         }
-        expect(shown.length, greaterThanOrEqualTo(2 * radius ~/ spacing - 1));
       }
 
       // The loop ends with the marks where it starts.
-      final start = placed(0)..sort((a, b) => a.$1.compareTo(b.$1));
+      final start = placed(0);
+      expect(start, isNotEmpty);
+      start.sort((a, b) => a.$1.compareTo(b.$1));
       final end = placed(duration - 1)..sort((a, b) => a.$1.compareTo(b.$1));
       expect(end.length, start.length);
       for (var i = 0; i < start.length; i++) {
         expect(end[i].$1, closeTo(start[i].$1, 1e-5));
         expect(end[i].$2, closeTo(start[i].$2, 1e-4));
       }
+    });
+  });
+
+  group('floor marks', () {
+    (Float64List, Float64List) placed(FloorMarks marks, double loop) {
+      final ahead = Float64List(marks.count), half = Float64List(marks.count);
+      marks.place(loop, ahead, half);
+      return (ahead, half);
+    }
+
+    test('are a whole number per loop, moving back n times a loop', () {
+      // 1.3 m a loop: 3 marks a loop, 1.3 / 3 apart; 3 + 1 each side of
+      // the centre on a disc of 1 m.
+      final marks = FloorMarks(1.3, 1);
+      const step = 1.3 / 3;
+      expect(marks.count, 7);
+      for (final (loop, shift) in [
+        (0.0, 0.0),
+        (0.1, 0.3 * step),
+        (0.5, 0.5 * step),
+        (1 / 3, 0.0),
+        (0.9, 0.7 * step),
+      ]) {
+        final (ahead, half) = placed(marks, loop);
+        for (var i = 0; i < 7; i++) {
+          final d = (i - 3) * step - shift;
+          expect(ahead[i], closeTo(d, 1e-9), reason: 'mark $i at $loop');
+          expect(half[i], closeTo(math.sqrt(math.max(1 - d * d, 0)), 1e-9));
+        }
+      }
+    });
+
+    test('round the marks a loop half up', () {
+      double step(double travel) {
+        final (ahead, _) = placed(FloorMarks(travel, 1), 0);
+        return ahead[1] - ahead[0];
+      }
+
+      expect(step(0.74), closeTo(0.74, 1e-9));
+      expect(step(0.75), closeTo(0.375, 1e-9));
+      expect(step(1.25), closeTo(1.25 / 3, 1e-9));
+      expect(step(0.3), closeTo(0.3, 1e-9));
     });
   });
 }

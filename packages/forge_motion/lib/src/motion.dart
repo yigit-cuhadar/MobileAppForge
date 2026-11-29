@@ -117,7 +117,10 @@ class Motion {
       null => null,
       final json => Vector2.array(numbers(json, 2, 'travel')),
     };
-    if (travel != null && travel.length == 0) bad('travel must move');
+    // Shorter, the marks cannot come back to their start each loop.
+    if (travel != null && travel.length < 0.25) {
+      bad('travel must be at least 0.25 m a loop');
+    }
     final gear = Gear(
       skeleton,
       first,
@@ -208,6 +211,8 @@ class Motion {
     for (var k = 0; k < _gear.pieces.length; k++) {
       final piece = _gear.pieces[k];
       final linear = Matrix3.zero(), offset = Vector3.zero();
+      // Stored where the first key puts it, so a piece of no size there
+      // never shows (validate.py refuses one).
       piece.place(_gear, linear, offset);
       if (!colours.contains(piece.colour)) colours.add(piece.colour);
       mesh.addPiece(
