@@ -1,0 +1,39 @@
+{
+  "name": "forge_functions",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Shared Cloud Functions of MobileAppForge apps; each app configures and exports them.",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "files": [
+    "lib",
+    "!lib/**/*.test.*",
+    "!lib/**/*.samples.*"
+  ],
+  "engines": {
+    "node": "24"
+  },
+  "scripts": {
+    "build": "tsc",
+    "lint": "eslint src",
+    "test": "npm run lint && npm run build && node --test \"lib/**/*.test.js\""
+  },
+  "dependencies": {
+    "@google-cloud/bigquery": "^9.6.1",
+    "nodemailer": "^10.6.1"
+  },
+  "peerDependencies": {
+    "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.4.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.2",
+    "@types/nodemailer": "^8.0.2",
+    "eslint": "^10.15.0",
+    "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.4.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.73.0"
+  }
+}
