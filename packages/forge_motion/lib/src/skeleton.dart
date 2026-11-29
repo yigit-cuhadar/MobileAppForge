@@ -20,7 +20,7 @@ const _limbs = [
 // Where each field sits in a pose's values. Angles are in degrees.
 const _pelvisRot = 3;
 const _sideStart = 18;
-const _sideSize = 27;
+const _sideSize = 29;
 const _clavicle = 0;
 const _handPos = 2;
 const _fingers = 5;
@@ -34,6 +34,7 @@ const _floor = 20;
 const _knee = 21;
 const _hold = 24;
 const _roll = 26;
+const _thumb = 27; // roll, swing
 
 /// A pose with both sides spelled out, as numbers that interpolate and a
 /// structure that comes from the earlier key (see `lerp` in pose.py).
@@ -55,6 +56,9 @@ class Pose {
   /// (`Skeleton.measure`): where a foot that steps travels from or to.
   final ankle = [Vector3.zero(), Vector3.zero()];
 
+  /// The kit values the pose sets (its `values`), blended by the gear.
+  final kitValues = <String, double>{};
+
   /// Whether a clip may ease from this pose to [next].
   bool leadsTo(Pose next) {
     for (var s = 0; s < 2; s++) {
@@ -75,6 +79,17 @@ class Pose {
         stands[s] &&
             (values[at] != next.values[at] ||
                 values[at + 1] != next.values[at + 1]);
+  }
+
+  /// Moves every foot given in the world back by ([x], [y]): the floor's
+  /// frame of a recipe that travels, drawn in the body's.
+  void shiftFeet(double x, double y) {
+    for (var s = 0; s < 2; s++) {
+      if (footRel[s] >= 0) continue;
+      final foot = _sideStart + s * _sideSize + _footPos;
+      values[foot] -= x;
+      values[foot + 1] -= y;
+    }
   }
 
   void setLerp(Pose a, Pose b, double t) {
@@ -263,6 +278,12 @@ class Skeleton {
     }
 
     put(0, numbers(json['pelvis'], 3, 'pelvis'));
+    for (final MapEntry(:key, :value) in object(
+      json['values'] ?? const <String, Object?>{},
+      'values',
+    ).entries) {
+      out.kitValues[key] = number(value, 'value $key');
+    }
     put(_pelvisRot, numbers(json['pelvis_rot'] ?? [0, 0, 0], 3, 'pelvis_rot'));
     for (var j = 1; j < _trunk.length; j++) {
       final angles = json[_trunk[j]] ?? 0;
@@ -311,6 +332,13 @@ class Skeleton {
       v[o + _hold] = hold[0];
       v[o + _hold + 1] = hold[1];
       out.handRel[s] = rel(hand['rel']);
+      final thumb = numbers(
+        hand['thumb'] ?? [1.2 * v[o + _curl], 0],
+        2,
+        'thumb',
+      );
+      v[o + _thumb] = thumb[0];
+      v[o + _thumb + 1] = thumb[1];
 
       final (elbow, mirrorElbow) = field('elbow');
       put(
@@ -493,9 +521,14 @@ class Skeleton {
         ..add(_end)
         ..scale(0.5);
       p[hand].setFrom(_end);
-      // The thumb closes round the fingers' direction, toward the palm.
-      setRotationAxis(r[thumb], _fingerDir, sign * curl * 1.2);
-      r[thumb].multiply(r[hand]);
+      // The thumb rolls round the fingers' direction, toward the palm, then
+      // swings about the palm's normal, toward the little finger.
+      _d.setValues(_hand.entry(0, 1), _hand.entry(1, 1), _hand.entry(2, 1));
+      setRotationAxis(r[thumb], _d, radians(-sign * v[o + _thumb + 1]));
+      setRotationAxis(_m, _fingerDir, radians(sign * v[o + _thumb]));
+      r[thumb]
+        ..multiply(_m)
+        ..multiply(r[hand]);
       _place(s, fingers, hand);
       _place(s, fingertips, fingers);
       _place(s, thumb, hand);
@@ -588,11 +621,10 @@ class Skeleton {
     }
   }
 
-  /// The point [at] from ankle [side] in the foot's own frame.
-  void footPoint(Solved s, int side, Vector3 at, Vector3 out) {
-    final foot = _bones[side].foot;
-    s.r[foot].transformed(at, out);
-    out.add(s.p[foot]);
+  /// The point [at] from the head of [bone] in the bone's own frame.
+  void bonePoint(Solved s, int bone, Vector3 at, Vector3 out) {
+    s.r[bone].transformed(at, out);
+    out.add(s.p[bone]);
   }
 
   /// Where hand [side] holds: the point the pose's hand pos asked for, or

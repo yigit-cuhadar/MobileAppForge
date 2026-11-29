@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:forge_motion/forge_motion.dart';
+import 'package:forge_motion/src/floor.dart';
 import 'package:test/test.dart';
 import 'package:vector_math/vector_math_64.dart';
 
@@ -30,7 +32,17 @@ void main() {
               .cast<Map<String, Object?>>();
           final bones = rig.bones.length;
           final first = samples.first['gear']! as List<Object?>;
-          expect(motion.jointCount, bones + first.length + 2);
+          final floor = clip['floor'] as Map<String, Object?>?;
+          final marks = floor == null
+              ? null
+              : FloorMarks(
+                  _travel(recipe(name)),
+                  (floor['radius']! as num) * metres,
+                );
+          expect(
+            motion.jointCount,
+            bones + first.length + 2 + _markCount(motion, marks),
+          );
 
           // The mesh holds each piece where the first key puts it; through the
           // golden placement there, its vertices are the unit shape's.
@@ -59,6 +71,25 @@ void main() {
             for (final (k, piece) in gear.indexed) {
               pieces[k].check(out, _rows(piece['matrix']), '${sample['t']}');
             }
+            if (marks != null) {
+              final want = [
+                for (final mark in sample['floor_marks']! as List<Object?>)
+                  [
+                    for (final v in mark! as List<Object?>)
+                      (v! as num).toDouble(),
+                  ],
+              ];
+              expect(marks.count, want.length);
+              final ahead = Float64List(marks.count);
+              final half = Float64List(marks.count);
+              final t = (sample['t']! as num) / (clip['duration']! as num);
+              marks.place(t, ahead, half);
+              for (var i = 0; i < marks.count; i++) {
+                expect(ahead[i] / metres, closeTo(want[i][0], tolerance));
+                expect(half[i] / metres, closeTo(want[i][1], tolerance));
+              }
+              _checkMarks(motion, out, floor!, want, '${sample['t']}');
+            }
           }
         },
       );
@@ -67,6 +98,25 @@ void main() {
 }
 
 const tolerance = 1e-4;
+
+double _travel(Map<String, Object?> recipe) {
+  final [x, y] = [
+    for (final v in recipe['travel']! as List<Object?>) v! as num,
+  ];
+  return math.sqrt(x * x + y * y);
+}
+
+/// The motion's floor marks: as many as [marks] gives for its own disc,
+/// which the golden's fixed disc does not share, so counted from the mesh.
+int _markCount(Motion motion, FloorMarks? marks) {
+  if (marks == null) return 0;
+  final mesh = motion.gear;
+  final part = mesh.partNames.indexOf('floor_mark');
+  return {
+    for (var v = 0; v < mesh.joints.length; v++)
+      if (mesh.vertexParts[v] == part) mesh.joints[v],
+  }.length;
+}
 
 List<double> _rows(Object? matrix) => [
   for (final row in matrix! as List<Object?>)
@@ -146,4 +196,66 @@ class _Piece {
       );
     }
   }
+}
+
+/// Each mark joint of [motion] slides its mark along the golden's `ahead`
+/// by the golden distance of the same mark, counted from the centre, and
+/// cuts it to the chord of the motion's own disc there.
+void _checkMarks(
+  Motion motion,
+  Float32List out,
+  Map<String, Object?> floor,
+  List<List<double>> want,
+  String at,
+) {
+  final ahead = Vector3.array([
+    for (final v in floor['ahead']! as List<Object?>) (v! as num).toDouble(),
+  ]);
+  final b = motion.bounds;
+  final radius = 0.48 * math.max(b[3] - b[0], b[5] - b[2]);
+  final centre = Vector3((b[0] + b[3]) / 2, 0, (b[2] + b[5]) / 2);
+  // Across the travel, a quarter turn from ahead seen from above.
+  final across = Vector3(-ahead.z, 0, ahead.x);
+  final count = motion.jointCount - _floorJoint(motion) - 2;
+  final half = count ~/ 2, wantHalf = want.length ~/ 2;
+  Vector3 at3(Vector3 p, int joint) =>
+      _matrix(out.sublist(joint * 12, joint * 12 + 12)).transformed3(p.clone());
+  for (var i = 0; i < count; i++) {
+    final joint = _floorJoint(motion) + 2 + i;
+    final slide = at3(centre, joint)
+      ..sub(centre)
+      ..y = 0;
+    final distance = slide.dot(ahead);
+    expect(
+      (slide - ahead * distance).length,
+      lessThan(tolerance),
+      reason: 'mark $i slides off the travel at $at',
+    );
+    final j = i - half + wantHalf;
+    if (j >= 0 && j < want.length) {
+      expect(
+        distance,
+        closeTo(want[j][0], tolerance),
+        reason: 'mark $i at $at',
+      );
+    }
+    final end = at3(centre + across * radius, joint)
+      ..sub(at3(centre, joint))
+      ..y = 0;
+    expect(
+      end.length,
+      closeTo(
+        math.sqrt(math.max(radius * radius - distance * distance, 0)),
+        tolerance,
+      ),
+      reason: 'mark $i length at $at',
+    );
+  }
+}
+
+/// The floor's joint: the one its vertices are bound to.
+int _floorJoint(Motion motion) {
+  final mesh = motion.gear;
+  final floor = mesh.partNames.indexOf('floor');
+  return mesh.joints[mesh.vertexParts.indexOf(floor)];
 }
