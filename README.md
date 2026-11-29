@@ -14,7 +14,7 @@ A system for building many **Flutter + Firebase** apps with **AI coding agents**
 | `.claude/agents/` | Scaffolder, implementer and reviewer agents. |
 
 ## Shared packages
-`forge_core` (DI, env) · `forge_ui` · `forge_firebase` · `forge_auth` (email, Google, account linking, email verification) · `forge_purchases` · `forge_notifications` · `forge_messaging` · `forge_remote_config` · `forge_app_gate` (forced update / maintenance) · `forge_review` · `forge_health` · `forge_camera` · `forge_model_viewer` (3D) · `forge_motion` · `forge_live_activity`
+`forge_core` (DI, env) · `forge_ui` · `forge_firebase` · `forge_auth` (email, Google, account linking, email verification) · `forge_purchases` · `forge_notifications` · `forge_messaging` · `forge_remote_config` · `forge_app_gate` (forced update / maintenance) · `forge_review` · `forge_health` · `forge_camera` · `forge_model_viewer` (3D) · `forge_motion` · `forge_live_activity` · `forge_admin` (Flutter-web admin panel: access gate, menu shell, announcements, users)
 
 Clean architecture per package (data / domain / presentation), Bloc/Cubit state, 80+ test files.
 
