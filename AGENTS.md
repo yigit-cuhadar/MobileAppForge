@@ -164,8 +164,8 @@ Packages test their widgets' behaviour (gestures, callbacks) with widget tests.
   kind runs on Android (emulator or device) until an app's Android release
   is being prepared.
 - No Firebase Emulator. Develop against the app's `-dev` project.
-- Run independent work in parallel: at most three sub-agents at once, each on
-  its own branch, and in its own git worktree when two share a repo. Work is
+- Run independent work in parallel, each sub-agent on its own branch, and in
+  its own git worktree when two share a repo. Work is
   independent when it touches different files and neither needs the other's
   result.
 - Never two Flutter builds or simulator runs at once: sub-agents only format,

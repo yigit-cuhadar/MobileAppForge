@@ -30,15 +30,14 @@
 This loop is for code features. A feature whose notes in `SPEC.md` define
 their own procedure (content batches, for example) follows that procedure.
 
-Take the first unticked feature in `SPEC.md`, plus up to two more unticked
-ones that are independent of it and of each other, and run this loop for each
-in parallel. Merge each as soon as its review and CI pass; the user approves
+Take the first unticked feature in `SPEC.md`, plus every later unticked one
+that is independent of it and of the others, and run this loop for each in
+parallel. Merge each as soon as its review and CI pass; the user approves
 at feature-group demos, not per PR.
 
 Keep the slots full: the moment a feature's implementer finishes, start the
 next independent unticked feature in the freed slot, without waiting for the
-other tracks or for the finished one's review and merge. Reviews and review
-fixes run in the same slot budget. When the next features in order all depend
+other tracks or for the finished one's review and merge. When the next features in order all depend
 on unmerged work, pull forward any later feature that is independent (pure
 calculators, tooling, a package) rather than leaving a slot idle; leave a slot
 empty only when nothing independent is left, and say so. For each feature:
