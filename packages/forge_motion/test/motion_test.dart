@@ -8,42 +8,28 @@ import 'package:vector_math/vector_math_64.dart';
 import 'fixtures.dart';
 
 const cell = 0.09;
+const _ground = {'floor', 'floor_mark', 'shadow'};
 
 void main() {
-  final metres = (rigJson['metres']! as num).toDouble();
-  // Bone heads in file space: y up, facing +z, the file's unit.
-  final heads = [
-    for (final head in rigJson['bone_heads']! as List<Object?>)
-      Vector3.array([
-        for (final v in head! as List<Object?>) (v! as num).toDouble() / metres,
-      ]),
-  ].map((h) => Vector3(h.x, h.z, -h.y)).toList();
-
-  Vector3 moved(Float32List out, int joint, Vector3 p) => Vector3(
-    out[joint * 12] * p.x +
-        out[joint * 12 + 1] * p.y +
-        out[joint * 12 + 2] * p.z +
-        out[joint * 12 + 3],
-    out[joint * 12 + 4] * p.x +
-        out[joint * 12 + 5] * p.y +
-        out[joint * 12 + 6] * p.z +
-        out[joint * 12 + 7],
-    out[joint * 12 + 8] * p.x +
-        out[joint * 12 + 9] * p.y +
-        out[joint * 12 + 10] * p.z +
-        out[joint * 12 + 11],
-  );
-
   List<Duration> times(Motion motion) => [
     for (final f in [0.0, 0.13, 0.37, 0.5, 0.71, 0.94])
       Duration(microseconds: (motion.duration.inMicroseconds * f).round()),
   ];
 
-  for (final name in recipes) {
+  final clips = {
+    for (final name in recipes) name: recipe(name),
+    'stand_and_sit travelling': recipe('stand_and_sit')
+      ..['travel'] = [0.02, -0.12],
+  };
+  for (final MapEntry(key: name, value: spec) in clips.entries) {
     group(name, () {
-      final motion = Motion(rig: rig, kits: kits, recipe: recipe(name));
+      final motion = Motion(rig: rig, kits: kits, recipe: spec);
       final bones = rig.bones.length;
       final mesh = motion.gear;
+      String part(int v) => mesh.partNames[mesh.vertexParts[v]];
+      int jointOf(String name) =>
+          mesh.joints[[for (var v = 0; v < mesh.joints.length; v++) v]
+              .firstWhere((v) => part(v) == name)];
 
       test('loops: a time past the duration wraps', () {
         final a = Float32List(motion.jointCount * 12);
@@ -74,7 +60,7 @@ void main() {
             within(moved(out, b, heads[b]));
           }
           for (var v = 0; v < mesh.joints.length; v++) {
-            if (mesh.joints[v] >= motion.jointCount - 2) continue;
+            if (_ground.contains(part(v))) continue;
             within(
               moved(out, mesh.joints[v], Vector3.array(mesh.positions, 3 * v)),
             );
@@ -84,7 +70,7 @@ void main() {
 
       test('the floor stays put and the shadow under the pelvis', () {
         final out = Float32List(motion.jointCount * 12);
-        final floor = motion.jointCount - 2, shadow = motion.jointCount - 1;
+        final floor = jointOf('floor'), shadow = jointOf('shadow');
         for (final t in times(motion)) {
           motion.sample(t, out);
           expect(out.sublist(floor * 12, floor * 12 + 12), [
@@ -110,7 +96,7 @@ void main() {
         }
         final floorVertices = [
           for (var v = 0; v < mesh.joints.length; v++)
-            if (mesh.partNames[mesh.vertexParts[v]] == 'floor') v,
+            if (part(v) == 'floor') v,
         ];
         expect(floorVertices.map((v) => mesh.joints[v]), everyElement(floor));
         expect(

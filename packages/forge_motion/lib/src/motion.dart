@@ -59,6 +59,7 @@ class Motion {
     this._gear,
     this._ring,
     this.view,
+    this._travel,
   ) : _durationMicros = (_times.last * 1e6).round(),
       _now = Solved(_skeleton.bones.length);
 
@@ -87,12 +88,14 @@ class Motion {
     final poses = _posesOf(recipe, fault);
     final normalized = <String, Pose>{};
     final times = <double>[];
+    final keyNames = <String>[];
     final keyPoses = <Pose>[];
     for (final keyJson in array(fault?['keys'] ?? recipe['keys'], 'keys')) {
       final key = array(keyJson, 'key');
       if (key.length != 2) bad('a key is [seconds, pose name]');
       final name = text(key[1], 'pose name');
       times.add(number(key[0], 'key time'));
+      keyNames.add(name);
       keyPoses.add(normalized[name] ??= skeleton.pose(poses(name)));
     }
     final first = Solved(skeleton.bones.length);
@@ -109,16 +112,42 @@ class Motion {
 
     skeleton.solve(keyPoses.first, first);
     final view = numbers(recipe['view'], 2, 'view');
+    final travel = switch (recipe['travel']) {
+      null => null,
+      final json => Vector2.array(numbers(json, 2, 'travel')),
+    };
+    if (travel != null && travel.length == 0) bad('travel must move');
+    final gear = Gear(
+      skeleton,
+      first,
+      fault?['gear'] ?? recipe['gear'],
+      kits,
+      poses: keyPoses,
+      // As at its first key, where the floor has moved by then.
+      solved: (name) {
+        final pose = skeleton.pose(poses(name));
+        if (travel != null) {
+          final k = keyNames.indexOf(name);
+          if (k < 0) bad('a mover measures from $name, which is no key');
+          final loop = times[k] / times.last;
+          pose.shiftFeet(travel.x * loop, travel.y * loop);
+        }
+        final solved = Solved(skeleton.bones.length);
+        skeleton.solve(pose, solved);
+        return solved;
+      },
+    )..blend(keyPoses.first, keyPoses.first, 0);
     final motion = Motion._(
       skeleton,
       Float64List.fromList(times),
       keyPoses,
-      Gear(skeleton, first, recipe['gear'], kits),
+      gear,
       [
         for (final bone in array(fault?['ring'] ?? const [], 'ring'))
           skeleton.index[text(bone, 'ring')] ?? bad('unknown ring bone $bone'),
       ],
       (view[0], view[1]),
+      travel,
     );
     motion._build();
     return motion;
@@ -130,6 +159,10 @@ class Motion {
   final Gear _gear;
   final List<int> _ring;
   final int _durationMicros;
+
+  /// The recipe's `travel`: metres per loop on the floor, forward is -y.
+  final Vector2? _travel;
+  _Marks? _marks;
 
   /// The recipe's `view`: the camera's yaw and pitch in degrees.
   final (double, double) view;
@@ -146,8 +179,11 @@ class Motion {
   Duration get duration => Duration(microseconds: _durationMicros);
 
   /// Body bones first (rig order), then one joint per gear piece, then the
-  /// floor's and the shadow's.
-  int get jointCount => _skeleton.bones.length + _gear.pieces.length + 2;
+  /// floor's and the shadow's, then the floor marks' of a recipe that
+  /// travels.
+  int get jointCount => _floor + (_marks == null ? 2 : 3);
+
+  int get _floor => _skeleton.bones.length + _gear.pieces.length;
 
   int get markerCount => _ring.length;
 
@@ -183,29 +219,46 @@ class Motion {
       _firstInverse.add(linear..invert());
       _firstOffset.add(offset);
     }
-    if (jointCount > 256) bad('too many gear pieces');
-
     _measure(mesh);
     final metres = _skeleton.metres;
     final width = bounds[3] - bounds[0], depth = bounds[5] - bounds[2];
+    final x = (bounds[0] + bounds[3]) / 2, z = (bounds[2] + bounds[5]) / 2;
+    final radius = 0.48 * math.max(width, depth);
     mesh.addDisc(
-      x: (bounds[0] + bounds[3]) / 2,
+      x: x,
       y: 0,
-      z: (bounds[2] + bounds[5]) / 2,
-      radius: 0.48 * math.max(width, depth),
+      z: z,
+      radius: radius,
       part: colours.length,
-      joint: jointCount - 2,
+      joint: _floor,
     );
+    if (_travel case final travel?) {
+      _marks = _Marks(travel, metres)
+        ..addTo(
+          mesh,
+          x: x,
+          z: z,
+          radius: radius,
+          part: colours.length + 1,
+          joint: _floor + 2,
+        );
+    }
     mesh.addDisc(
       x: 0,
       y: 0.001 / metres,
       z: 0,
       radius: 0.35 / metres,
-      part: colours.length + 1,
-      joint: jointCount - 1,
+      part: colours.length + (_travel == null ? 1 : 2),
+      joint: _floor + 1,
     );
+    if (jointCount > 256) bad('too many gear pieces');
     if (mesh.vertexCount > 65536) bad('the gear has too many vertices');
-    _mesh = MotionMesh._(mesh, [...colours, 'floor', 'shadow']);
+    _mesh = MotionMesh._(mesh, [
+      ...colours,
+      'floor',
+      if (_travel != null) 'floor_mark',
+      'shadow',
+    ]);
   }
 
   /// Fills [bounds] from the joints and the gear, sampled at every key and
@@ -302,6 +355,11 @@ class Motion {
     }
     final t = (eased - _times[k]) / (_times[k + 1] - _times[k]);
     _pose.setLerp(_poses[k], _poses[k + 1], t);
+    if (_travel case final travel?) {
+      final loop = micros / _durationMicros;
+      _pose.shiftFeet(travel.x * loop, travel.y * loop);
+    }
+    _gear.blend(_poses[k], _poses[k + 1], t);
     _skeleton.solve(_pose, _now);
     _solvedAt = micros;
   }
@@ -329,10 +387,15 @@ class Motion {
     }
     _linear.setIdentity();
     _offset.setZero();
-    _write(out, jointCount - 2, _linear, _offset);
+    _write(out, _floor, _linear, _offset);
     final pelvis = _now.p[_skeleton.pelvis];
     _offset.setValues(pelvis.x, pelvis.y, 0);
-    _write(out, jointCount - 1, _linear, _offset);
+    _write(out, _floor + 1, _linear, _offset);
+    _marks?.write(
+      out,
+      _floor + 2,
+      time.inMicroseconds % _durationMicros / _durationMicros,
+    );
   }
 
   /// Writes the position of every bone to mark for the mistake, three values
@@ -400,4 +463,64 @@ Map<String, Object?> Function(String) _posesOf(
   }
 
   return pose;
+}
+
+/// How far apart the floor marks are, and how wide, in metres.
+const _markSpacing = 0.5;
+const _markWidth = 0.012;
+
+/// The floor marks of a recipe that travels (recipe.py's `floor_marks`):
+/// strips across the direction of travel, one every [_markSpacing] from the
+/// floor disc's centre and clipped to the disc, on one joint that moves them
+/// back with the floor, modulo the spacing.
+class _Marks {
+  _Marks(Vector2 travel, this._metres)
+    : dx = travel.x / travel.length,
+      dz = -travel.y / travel.length,
+      _distance = travel.length;
+
+  /// The direction of travel on the floor, in file space.
+  final double dx, dz;
+  final double _metres, _distance;
+
+  /// Adds the marks on the disc of [radius] round ([x], [z]), file space.
+  void addTo(
+    MeshBuilder mesh, {
+    required double x,
+    required double z,
+    required double radius,
+    required int part,
+    required int joint,
+  }) {
+    final step = _markSpacing / _metres;
+    for (var k = -(radius / step).floor(); k * step < radius; k++) {
+      final u = k * step, half = math.sqrt(radius * radius - u * u);
+      if (half <= 0) continue;
+      mesh.addStrip(
+        x: x + dx * u,
+        y: 0.0005 / _metres,
+        z: z + dz * u,
+        alongX: -dz,
+        alongZ: dx,
+        length: 2 * half,
+        width: _markWidth / _metres,
+        part: part,
+        joint: joint,
+      );
+    }
+  }
+
+  /// Writes the marks' matrix into [out] at [joint], [loop] of the way
+  /// through the clip.
+  void write(Float32List out, int joint, double loop) {
+    final back = (_distance * loop) % _markSpacing / _metres;
+    final o = joint * 12;
+    out
+      ..fillRange(o, o + 12, 0)
+      ..[o] = 1
+      ..[o + 3] = -dx * back
+      ..[o + 5] = 1
+      ..[o + 10] = 1
+      ..[o + 11] = -dz * back;
+  }
 }

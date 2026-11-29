@@ -148,6 +148,44 @@ class MeshBuilder {
     _cap(start, around, rings, flip: false);
   }
 
+  /// A flat strip facing up at height [y] (file space), centred on ([x],
+  /// [z]): [length] along the direction ([alongX], [alongZ]) and [width]
+  /// across it, cut into cells no longer than [cell].
+  void addStrip({
+    required double x,
+    required double y,
+    required double z,
+    required double alongX,
+    required double alongZ,
+    required double length,
+    required double width,
+    required int part,
+    required int joint,
+  }) {
+    final columns = math.max(1, (length * metres / cell).ceil());
+    final rows = math.max(1, (width * metres / cell).ceil());
+    final start = vertexCount;
+    for (var j = 0; j <= rows; j++) {
+      for (var i = 0; i <= columns; i++) {
+        final along = length * (i / columns - 0.5);
+        final across = width * (j / rows - 0.5);
+        // Across is along turned a quarter to the right, seen from above,
+        // so the cells face up.
+        _add(
+          x + along * alongX + across * alongZ,
+          y,
+          z + along * alongZ - across * alongX,
+          0,
+          1,
+          0,
+        );
+        parts.add(part);
+        joints.add(joint);
+      }
+    }
+    _quads(start, columns, rows);
+  }
+
   void _add(double x, double y, double z, double nx, double ny, double nz) {
     positions.addAll([x, y, z]);
     normals.addAll([nx, ny, nz]);
