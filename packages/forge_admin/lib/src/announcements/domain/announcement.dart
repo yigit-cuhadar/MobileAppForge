@@ -27,7 +27,7 @@ enum AnnouncementAudience { everyone, free, premium }
 /// `_premium` topic), now or at [scheduleAt].
 class AnnouncementDraft extends Equatable {
   const AnnouncementDraft({
-    this.locale = 'en',
+    required this.locale,
     this.title = '',
     this.body = '',
     this.audience = AnnouncementAudience.everyone,

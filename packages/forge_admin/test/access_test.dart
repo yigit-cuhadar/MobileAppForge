@@ -4,7 +4,10 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_auth/forge_auth.dart';
 import 'package:forge_core/forge_core.dart';
-import 'package:forge_admin/forge_admin.dart';
+import 'package:forge_admin/src/access/domain/access_usecases.dart';
+import 'package:forge_admin/src/access/domain/admin_access_repository.dart';
+import 'package:forge_admin/src/access/presentation/access_cubit.dart';
+import 'package:forge_admin/src/shell/admin_panel.dart';
 import 'package:mocktail/mocktail.dart';
 
 class MockAuthRepository extends Mock implements AuthRepository {}

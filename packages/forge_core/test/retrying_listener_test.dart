@@ -7,7 +7,7 @@ void main() {
   test('listens again after an error and reports the failure', () async {
     var watches = 0;
     final failures = <Failure>[];
-    final values = <int>[];
+    final value = Completer<int>();
     final listener = RetryingListener<int>(
       watch: () {
         watches++;
@@ -15,13 +15,13 @@ void main() {
             ? Stream.error(const NetworkFailure())
             : Stream.value(watches);
       },
-      onData: values.add,
+      onData: value.complete,
       onFailure: failures.add,
       firstRetryDelay: const Duration(milliseconds: 10),
     );
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    // However slow the machine, the retry comes; only a hang fails.
+    expect(await value.future.timeout(const Duration(seconds: 30)), 2);
     expect(failures, [const NetworkFailure()]);
-    expect(values, [2]);
     await listener.cancel();
   });
 

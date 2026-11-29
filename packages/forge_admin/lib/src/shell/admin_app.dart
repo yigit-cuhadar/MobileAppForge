@@ -36,18 +36,22 @@ class _AdminAppState extends State<AdminApp> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider.value(
-      value: sl<AccessCubit>(),
-      child: MaterialApp.router(
-        title: '${widget.panel.name} admin (${widget.projectId})',
-        theme: ForgeTheme.light(),
-        darkTheme: ForgeTheme.dark(),
-        routerConfig: _router,
-        builder: (context, child) => Column(
-          children: [
-            EnvBanner(env: widget.env, projectId: widget.projectId),
-            Expanded(child: child!),
-          ],
+    return RepositoryProvider.value(
+      // The panel, for the pages that name the app.
+      value: widget.panel,
+      child: BlocProvider.value(
+        value: sl<AccessCubit>(),
+        child: MaterialApp.router(
+          title: '${widget.panel.name} admin (${widget.projectId})',
+          theme: ForgeTheme.light(),
+          darkTheme: ForgeTheme.dark(),
+          routerConfig: _router,
+          builder: (context, child) => Column(
+            children: [
+              EnvBanner(env: widget.env, projectId: widget.projectId),
+              Expanded(child: child!),
+            ],
+          ),
         ),
       ),
     );

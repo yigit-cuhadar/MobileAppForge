@@ -14,8 +14,8 @@ abstract final class AdminGateRoutes {
   static const access = '/access';
 }
 
-/// What an app's admin panel is: its [name] in the titles ("GetWorkout"
-/// reads "GetWorkout admin"), what grants the admin claim ([grantedBy], as
+/// What an app's admin panel is: its [name] in the titles ("[name] admin"),
+/// what grants the admin claim ([grantedBy], as
 /// the access page names it), the [home] path an admin lands on and the
 /// menu's [sections], in order.
 class AdminPanel {

@@ -7,20 +7,23 @@ import 'package:intl/intl.dart';
 import '../../shell/admin_text.dart';
 import '../../shell/page_header.dart';
 import '../announcements_setup.dart';
+import '../../shell/admin_panel.dart';
 import '../domain/announcement.dart';
 import 'announcement_text.dart';
 import 'announcements_cubit.dart';
 import 'send_confirm_dialog.dart';
 
-/// The widest the page grows on a desktop screen, as the Dashboard.
+/// The widest the page grows on a desktop screen.
 const _maxPageWidth = 1280.0;
 
-/// The form's width beside the history (A1 board).
+/// The form's width beside the history.
 const _formWidth = 460.0;
 
 /// From this width the form and the history sit side by side.
 const _twoColumnWidth = 840.0;
 
+/// Needs `AdminApp` above it, for the app's name.
+///
 /// Writes a push announcement for an audience, sends it now or at a time
 /// after a confirmation, or as a test to the admin's own devices, and lists
 /// the scheduled and sent ones: the form on the left, the history on the
@@ -169,7 +172,7 @@ _Outcome _failure(
 /// What the panel says about the last test send.
 _Outcome? _testOutcome(
   AnnouncementsState state,
-  AnnouncementsSetup setup,
+  String appName,
   ForgePalette p,
 ) => switch (state) {
   AnnouncementsState(
@@ -188,7 +191,7 @@ _Outcome? _testOutcome(
     title: 'No device to test on',
     message:
         'None of your devices takes notifications: allow them for '
-        '${setup.appName} and open the app once signed in to this '
+        '$appName and open the app once signed in to this '
         'account.',
     role: p.danger,
   ),
@@ -283,7 +286,11 @@ class _Form extends StatelessWidget {
     final testing = state.testStatus == AnnouncementTestStatus.sending;
     final scheduleAt = draft.scheduleAt;
     final outcome = _outcome(state, setup, colors, DateTime.now());
-    final testOutcome = _testOutcome(state, setup, colors);
+    final testOutcome = _testOutcome(
+      state,
+      context.read<AdminPanel>().name,
+      colors,
+    );
     Widget label(String value) => Text(value, style: text.titleSmall);
     return SectionCard.plain(
       title: 'New announcement',

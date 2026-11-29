@@ -475,7 +475,7 @@ class _ActionsPanel extends StatelessWidget {
   }
 }
 
-/// U3 A: the durations, each with its end date, then Grant Premium.
+/// The durations, each with its end date, then Grant Premium.
 class _GrantDialog extends StatefulWidget {
   const _GrantDialog({required this.who});
 
@@ -521,7 +521,7 @@ class _GrantDialogState extends State<_GrantDialog> {
   }
 }
 
-/// U4 B: deleting is confirmed by ticking "I understand".
+/// Deleting is confirmed by ticking "I understand".
 class _DeleteDialog extends StatefulWidget {
   const _DeleteDialog({required this.deletes});
 

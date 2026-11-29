@@ -5,7 +5,6 @@ class AnnouncementsSetup {
     required this.sendFunction,
     required this.cancelFunction,
     required this.languages,
-    required this.appName,
     required this.opens,
   });
 
@@ -21,9 +20,6 @@ class AnnouncementsSetup {
   /// The app languages an announcement can go to; the first is the
   /// form's start.
   final Set<String> languages;
-
-  /// The app's name as its users see it.
-  final String appName;
 
   /// The screen tapping an announcement opens, as the form names it.
   final String opens;

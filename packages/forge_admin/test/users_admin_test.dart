@@ -3,8 +3,14 @@ import 'package:cloud_functions/cloud_functions.dart' hide Result;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_auth/forge_auth.dart';
 import 'package:forge_core/forge_core.dart';
-import 'package:forge_admin/forge_admin.dart';
 import 'package:forge_admin/src/users/data/callable_admin_user_repository.dart';
+import 'package:forge_admin/src/users/domain/admin_user.dart';
+import 'package:forge_admin/src/users/domain/admin_user_repository.dart';
+import 'package:forge_admin/src/users/domain/user_admin_usecases.dart';
+import 'package:forge_admin/src/users/presentation/user_cubit.dart';
+import 'package:forge_admin/src/users/presentation/users_cubit.dart';
+import 'package:forge_admin/src/users/presentation/users_section.dart';
+import 'package:forge_admin/src/users/users_setup.dart';
 import 'package:mocktail/mocktail.dart';
 
 class MockFunctions extends Mock implements FirebaseFunctions {}

@@ -38,8 +38,8 @@ String? scheduleProblemAt(DateTime at, DateTime now) {
 class AnnouncementsState extends Equatable {
   const AnnouncementsState({
     required this.languages,
+    required this.draft,
     this.lastAttempt,
-    this.draft = const AnnouncementDraft(),
     this.status = AnnouncementSendStatus.editing,
     this.failure,
     this.accessRefreshed = false,
@@ -190,7 +190,12 @@ class AnnouncementsCubit extends Cubit<AnnouncementsState> {
     required Set<String> languages,
     this._now = DateTime.now,
     Duration firstRetryDelay = const Duration(seconds: 1),
-  }) : super(
+  }) : assert(
+         languages.isNotEmpty,
+         'AnnouncementsSetup.languages is empty: an announcement goes to '
+         'one of the app languages.',
+       ),
+       super(
          AnnouncementsState(
            languages: languages,
            draft: AnnouncementDraft(locale: languages.first),

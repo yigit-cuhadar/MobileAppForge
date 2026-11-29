@@ -2,7 +2,11 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_core/forge_core.dart';
-import 'package:forge_admin/forge_admin.dart';
+import 'package:forge_admin/src/access/domain/access_usecases.dart';
+import 'package:forge_admin/src/announcements/domain/admin_announcement_repository.dart';
+import 'package:forge_admin/src/announcements/domain/announcement.dart';
+import 'package:forge_admin/src/announcements/domain/announcement_admin_usecases.dart';
+import 'package:forge_admin/src/announcements/presentation/announcements_cubit.dart';
 import 'package:mocktail/mocktail.dart';
 
 class MockRepository extends Mock implements AdminAnnouncementRepository {}
@@ -32,8 +36,11 @@ void main() {
   final now = DateTime(2026, 11, 24, 10, 30);
 
   setUpAll(() {
-    registerFallbackValue((id: 'x', draft: const AnnouncementDraft()));
-    registerFallbackValue(const AnnouncementDraft());
+    registerFallbackValue((
+      id: 'x',
+      draft: const AnnouncementDraft(locale: 'en'),
+    ));
+    registerFallbackValue(const AnnouncementDraft(locale: 'en'));
   });
 
   setUp(() async {
@@ -100,12 +107,16 @@ void main() {
     expect(request.id, matches(RegExp(r'^[A-Za-z0-9]{20}$')));
     expect(
       request.draft,
-      const AnnouncementDraft(title: 'New programs', body: 'Three are live.'),
+      const AnnouncementDraft(
+        locale: 'en',
+        title: 'New programs',
+        body: 'Three are live.',
+      ),
     );
     final state = cubit.state;
     expect(state.status, AnnouncementSendStatus.sent);
     expect(state.sent, sent);
-    expect(state.draft, const AnnouncementDraft());
+    expect(state.draft, const AnnouncementDraft(locale: 'en'));
     expect(state.lastAttempt, isNull);
     expect(state.formVersion, 1);
   });

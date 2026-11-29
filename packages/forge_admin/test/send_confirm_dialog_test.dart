@@ -1,10 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_ui/forge_ui.dart';
-import 'package:forge_admin/forge_admin.dart';
+import 'package:forge_admin/src/announcements/domain/announcement.dart';
+import 'package:forge_admin/src/announcements/presentation/send_confirm_dialog.dart';
 
 void main() {
-  const draft = AnnouncementDraft(title: 'New programs', body: 'Three.');
+  const draft = AnnouncementDraft(
+    locale: 'en',
+    title: 'New programs',
+    body: 'Three.',
+  );
 
   /// Opens the dialog; [answer] gets what it pops.
   Future<void> open(
@@ -71,6 +76,7 @@ void main() {
       tester,
       answer,
       draft: AnnouncementDraft(
+        locale: 'en',
         title: 'New programs',
         body: 'Three.',
         audience: AnnouncementAudience.premium,

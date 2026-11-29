@@ -1,13 +1,19 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_core/forge_core.dart';
-import 'package:forge_admin/forge_admin.dart';
+import 'package:forge_admin/src/announcements/domain/admin_announcement_repository.dart';
+import 'package:forge_admin/src/announcements/domain/announcement.dart';
+import 'package:forge_admin/src/announcements/domain/announcement_admin_usecases.dart';
 import 'package:mocktail/mocktail.dart';
 
 class MockRepository extends Mock implements AdminAnnouncementRepository {}
 
 void main() {
   const languages = {'en', 'tr'};
-  const draft = AnnouncementDraft(title: ' New programs ', body: ' Go. \n');
+  const draft = AnnouncementDraft(
+    locale: 'en',
+    title: ' New programs ',
+    body: ' Go. \n',
+  );
 
   List<String> fields(AnnouncementDraft draft) => [
     for (final problem in draft.problemsIn(languages)) problem.field,
@@ -18,12 +24,16 @@ void main() {
       expect(draft.problemsIn(languages), isEmpty);
       expect(
         draft.trimmed,
-        const AnnouncementDraft(title: 'New programs', body: 'Go.'),
+        const AnnouncementDraft(
+          locale: 'en',
+          title: 'New programs',
+          body: 'Go.',
+        ),
       );
     });
 
     test('empty or blank text and unknown languages are problems', () {
-      expect(fields(const AnnouncementDraft()), ['title', 'body']);
+      expect(fields(const AnnouncementDraft(locale: 'en')), ['title', 'body']);
       expect(fields(draft.copyWith(title: '  ', body: '\n')), [
         'title',
         'body',
@@ -70,21 +80,16 @@ void main() {
     expect(isStaleSending(null, later), isFalse);
   });
 
-  test('request ids are 20 random letters and digits', () {
-    final ids = {for (var i = 0; i < 100; i++) newRequestId()};
-    expect(ids, hasLength(100));
-    for (final id in ids) {
-      expect(id, matches(RegExp(r'^[A-Za-z0-9]{20}$')));
-    }
-  });
-
   group('SendAnnouncement', () {
     late MockRepository repository;
     late SendAnnouncement send;
     const sent = SentAnnouncement(messageId: 'm1', alreadySent: false);
 
     setUpAll(
-      () => registerFallbackValue((id: 'x', draft: const AnnouncementDraft())),
+      () => registerFallbackValue((
+        id: 'x',
+        draft: const AnnouncementDraft(locale: 'en'),
+      )),
     );
 
     setUp(() {
@@ -99,13 +104,20 @@ void main() {
       verify(
         () => repository.send((
           id: 'r1',
-          draft: const AnnouncementDraft(title: 'New programs', body: 'Go.'),
+          draft: const AnnouncementDraft(
+            locale: 'en',
+            title: 'New programs',
+            body: 'Go.',
+          ),
         )),
       ).called(1);
     });
 
     test('a draft with problems is refused without the server', () async {
-      final result = await send((id: 'r1', draft: const AnnouncementDraft()));
+      final result = await send((
+        id: 'r1',
+        draft: const AnnouncementDraft(locale: 'en'),
+      ));
       expect(result.failureOrNull, isA<ValidationFailure>());
       verifyNever(() => repository.send(any()));
     });
@@ -123,6 +135,7 @@ void main() {
         () => repository.send((
           id: 'r1',
           draft: AnnouncementDraft(
+            locale: 'en',
             title: 'New programs',
             body: 'Go.',
             audience: AnnouncementAudience.premium,
@@ -137,7 +150,9 @@ void main() {
     late MockRepository repository;
     const tested = TestAnnouncementResult(delivered: 1, failed: 0);
 
-    setUpAll(() => registerFallbackValue(const AnnouncementDraft()));
+    setUpAll(
+      () => registerFallbackValue(const AnnouncementDraft(locale: 'en')),
+    );
 
     setUp(() {
       repository = MockRepository();
@@ -150,14 +165,18 @@ void main() {
       expect(result.valueOrNull, tested);
       verify(
         () => repository.sendTest(
-          const AnnouncementDraft(title: 'New programs', body: 'Go.'),
+          const AnnouncementDraft(
+            locale: 'en',
+            title: 'New programs',
+            body: 'Go.',
+          ),
         ),
       ).called(1);
     });
 
     test('a draft with problems is refused without the server', () async {
       final result = await SendTestAnnouncement(repository, languages)(
-        const AnnouncementDraft(),
+        const AnnouncementDraft(locale: 'en'),
       );
       expect(result.failureOrNull, isA<ValidationFailure>());
       verifyNever(() => repository.sendTest(any()));

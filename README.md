@@ -6,7 +6,7 @@ A system for building many **Flutter + Firebase** apps with **AI coding agents**
 | Path | Purpose |
 |---|---|
 | `workflow/` | One file per phase: discovery → build → design → release. |
-| `packages/` | 15 shared `forge_*` packages (below). |
+| `packages/` | 16 shared `forge_*` packages (below). |
 | `template/` | Overlay applied on `flutter create` by `tools/new_app.sh`. |
 | `tools/` | Scripts: new app, Firebase setup, iOS / Android / Google Play uploads, secrets, checks. |
 | `design/studio.html` | Design studio of the shared components. |

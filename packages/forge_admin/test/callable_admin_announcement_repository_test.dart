@@ -3,8 +3,8 @@ import 'package:cloud_functions/cloud_functions.dart' hide Result;
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_core/forge_core.dart';
-import 'package:forge_admin/forge_admin.dart';
 import 'package:forge_admin/src/announcements/data/callable_admin_announcement_repository.dart';
+import 'package:forge_admin/src/announcements/domain/announcement.dart';
 import 'package:mocktail/mocktail.dart';
 
 class MockFunctions extends Mock implements FirebaseFunctions {}
@@ -31,7 +31,7 @@ void main() {
 
   const request = (
     id: 'req1234567890abcdefg',
-    draft: AnnouncementDraft(title: 'New programs', body: 'Go.'),
+    draft: AnnouncementDraft(locale: 'en', title: 'New programs', body: 'Go.'),
   );
 
   setUp(() {
