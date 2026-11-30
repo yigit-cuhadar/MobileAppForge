@@ -27,7 +27,9 @@ jobs:
       - name: Docs match the repo
         run: python3 tools/docs_check.py
       - name: Packages
-        run: tools/check.sh
+        run: |
+          python3 -m pip install --user --break-system-packages numpy
+          tools/check.sh
       - name: Template scaffolds and analyzes
         run: |
           git config --global user.name ci

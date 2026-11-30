@@ -10,8 +10,8 @@ import 'math.dart';
 import 'shape.dart';
 import 'skeleton.dart';
 
-/// The body's joints: from the rig JSON (bone names, heads, tails, palms in
-/// metres, and `metres` per unit of the body file).
+/// The joints of one body file, from the rig JSON the library documentation
+/// describes under Format › Rig.
 class MotionRig {
   MotionRig._(this._skeleton);
 
@@ -65,7 +65,8 @@ class Motion {
       _now = Solved(_skeleton.bones.length);
 
   /// The correct form when [mistake] is null, else mistake number [mistake]
-  /// of the recipe's `mistakes`. Throws [ArgumentError] for a mistake that is
+  /// of the recipe's `mistakes`. [kits] and [recipe] are the JSON the
+  /// library documentation describes under Format. Throws [ArgumentError] for a mistake that is
   /// not shown and [FormatException] for what the recipe format does not allow.
   factory Motion({
     required MotionRig rig,
