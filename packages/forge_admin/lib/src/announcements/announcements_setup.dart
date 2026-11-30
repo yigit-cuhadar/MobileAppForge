@@ -34,7 +34,7 @@ class AnnouncementsSetup {
   final List<AnnouncementDestination> destinations;
 }
 
-/// Something an [AnnouncementDestination] opens, such as one exercise: its
+/// Something an [AnnouncementDestination] opens, such as one product: its
 /// [id] in the link, its [label] (and a [detail]) in the form.
 class AnnouncementItem extends Equatable {
   const AnnouncementItem({required this.id, required this.label, this.detail});
@@ -74,7 +74,7 @@ class AnnouncementDestination {
 
   final String label;
 
-  /// What the item picker is called, such as "Exercise"; null for a fixed
+  /// What the item picker is called, such as "Product"; null for a fixed
   /// screen.
   final String? itemLabel;
 

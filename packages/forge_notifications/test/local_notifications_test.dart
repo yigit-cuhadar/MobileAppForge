@@ -79,7 +79,7 @@ void main() {
   const channel = NotificationChannel(
     id: 'reminders',
     name: 'Reminders',
-    description: 'Workout reminders',
+    description: 'Daily reminders',
     importance: Importance.high,
   );
   const countdownChannel = NotificationChannel(
@@ -166,7 +166,7 @@ void main() {
       final args = created.arguments as Map;
       expect(args['id'], 'reminders');
       expect(args['name'], 'Reminders');
-      expect(args['description'], 'Workout reminders');
+      expect(args['description'], 'Daily reminders');
       expect(args['importance'], Importance.high.value);
       expect(args['playSound'], isTrue);
       expect(native.named('requestNotificationsPermission'), isEmpty);
@@ -193,14 +193,14 @@ void main() {
 
     test('a failed channel creation is logged, not a failed init', () async {
       native.failing = 'createNotificationChannel';
-      native.launch = launchedBy('workout/1');
+      native.launch = launchedBy('item/1');
 
       final result = await init();
       final shown = await notifications.show(1, title: 'T', body: 'B');
 
       expect(result.isOk, isTrue);
       expect(shown.isOk, isTrue);
-      expect(taps, ['workout/1']);
+      expect(taps, ['item/1']);
     });
 
     test('creates no channel on iOS', () async {
@@ -224,18 +224,18 @@ void main() {
     });
 
     test('reports the launching tap once, then every later tap', () async {
-      native.launch = launchedBy('workout/1');
+      native.launch = launchedBy('item/1');
 
       await init();
       await tap('rest');
       await tap('');
       await init();
 
-      expect(taps, ['workout/1', 'rest', null]);
+      expect(taps, ['item/1', 'rest', null]);
     });
 
     test('a throwing onTap does not fail init', () async {
-      native.launch = launchedBy('workout/1');
+      native.launch = launchedBy('item/1');
 
       final result = await notifications.init(
         onTap: (_) => throw StateError('app bug'),
@@ -300,7 +300,7 @@ void main() {
     final details = args['platformSpecifics'] as Map;
     expect(details['channelId'], 'reminders');
     expect(details['channelName'], 'Reminders');
-    expect(details['channelDescription'], 'Workout reminders');
+    expect(details['channelDescription'], 'Daily reminders');
     expect(details['importance'], Importance.high.value);
   });
 
@@ -767,7 +767,7 @@ void main() {
         2,
         endsAt: endsAt,
         title: 'Rest',
-        body: 'Next: squat',
+        body: 'Next: step 2',
         payload: 'timer',
       ),
     );
@@ -783,7 +783,7 @@ void main() {
         final args = native.named('show').single.arguments as Map;
         expect(
           [args['id'], args['title'], args['body'], args['payload']],
-          [2, 'Rest', 'Next: squat', 'timer'],
+          [2, 'Rest', 'Next: step 2', 'timer'],
         );
         final details = args['platformSpecifics'] as Map;
         expect(details['channelId'], 'timer');
@@ -850,7 +850,7 @@ void main() {
     void expectStopwatch(Map<Object?, Object?> args) {
       expect(
         [args['id'], args['title'], args['body'], args['payload']],
-        [3, 'Legs', 'Squat', 'open'],
+        [3, 'Session', 'Step 1', 'open'],
       );
       final details = args['platformSpecifics'] as Map;
       expect(details['channelId'], 'timer');
@@ -872,8 +872,8 @@ void main() {
         () => notifications.showStopwatch(
           3,
           since: since,
-          title: 'Legs',
-          body: 'Squat',
+          title: 'Session',
+          body: 'Step 1',
           payload: 'open',
         ),
       );
@@ -887,8 +887,8 @@ void main() {
         3,
         when,
         since: since,
-        title: 'Legs',
-        body: 'Squat',
+        title: 'Session',
+        body: 'Step 1',
         payload: 'open',
       ),
     );
@@ -943,7 +943,7 @@ void main() {
         await init();
 
         final shown = await at(
-          () => notifications.showStopwatch(3, since: since, title: 'Legs'),
+          () => notifications.showStopwatch(3, since: since, title: 'Session'),
         );
         final scheduled = await schedule(now.add(const Duration(minutes: 1)));
 
@@ -985,12 +985,12 @@ void main() {
     OneOffNotification notice(
       int id, {
       int day = 13,
-      String body = 'Upper',
+      String body = 'First',
       String? payload = 'reminder',
     }) => OneOffNotification(
       id,
       DateTime.utc(2026, 11, day, 7),
-      title: 'Workout today',
+      title: 'Due today',
       body: body,
       payload: payload,
     );
@@ -1009,7 +1009,7 @@ void main() {
         final args = native.named('zonedSchedule').single.arguments as Map;
         expect(
           [args['id'], args['title'], args['body'], args['scheduledDateTime']],
-          [105, 'Workout today', 'Upper', '2026-11-13T08:00:00'],
+          [105, 'Due today', 'First', '2026-11-13T08:00:00'],
         );
         expect(
           args['platformSpecifics']['scheduleMode'],
@@ -1049,7 +1049,7 @@ void main() {
       final result = await sync([
         notice(105),
         notice(106, day: 14),
-        notice(107, body: 'Lower'),
+        notice(107, body: 'Second'),
         notice(108, payload: 'b'),
       ]);
 

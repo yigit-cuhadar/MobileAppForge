@@ -3,7 +3,7 @@
 # a Google Play track.
 #
 #   tools/android_upload.sh <app dir> <track|none> [flutter build args...]
-#   e.g. tools/android_upload.sh apps/get_workout internal \
+#   e.g. tools/android_upload.sh apps/<name> internal \
 #          --dart-define=REVENUECAT_ANDROID_KEY="$(tools/secret.sh get REVENUECAT_ANDROID_KEY)"
 #
 # <track> is internal, alpha (closed testing), beta or production; none only

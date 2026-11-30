@@ -43,7 +43,7 @@ void main() {
             children: [
               for (final size in ForgeButtonSize.values)
                 ForgeButton(
-                  label: 'Log workout',
+                  label: 'Add new item',
                   leadingIcon: ForgeIcons.add,
                   size: size,
                   onPressed: () {},
@@ -54,7 +54,7 @@ void main() {
                     child: ForgeButton(label: 'Change days', onPressed: () {}),
                   ),
                   Expanded(
-                    child: ForgeButton(label: 'Log workout', onPressed: () {}),
+                    child: ForgeButton(label: 'Add new item', onPressed: () {}),
                   ),
                 ],
               ),

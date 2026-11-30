@@ -11,7 +11,7 @@ class ReviewHistory extends Equatable {
     this.askedVersion,
   });
 
-  /// The events counted so far, such as finished workouts.
+  /// The events counted so far, such as finished tasks.
   final int events;
 
   /// The last event counted, so the same one never counts twice.

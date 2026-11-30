@@ -7,7 +7,7 @@ void main() {
       '/',
       '/programs',
       '/programs/catalogue/p%201',
-      '/exercises/list?muscle=chest',
+      '/items/list?tag=red',
       '/programs/catalogue/%E0%A4%A4',
       '/a' * (maxAppLinkLength ~/ 2),
     ]) {

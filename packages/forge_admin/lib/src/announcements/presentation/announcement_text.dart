@@ -27,7 +27,7 @@ String scheduleLabel(DateTime at) {
 }
 
 /// Where [opens] leads, as the form and its confirmation name it: the
-/// default screen, a destination, its item ("Exercise: Bench Press") or the
+/// default screen, a destination, its item ("Product: Notebook") or the
 /// typed path.
 String opensLabel(AnnouncementOpens opens, AnnouncementsSetup setup) =>
     switch (opens) {

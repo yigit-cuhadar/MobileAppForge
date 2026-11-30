@@ -3,7 +3,7 @@
 ///
 /// Register `ReviewModule(rules: ReviewRules(...))`. Where the app may ask,
 /// provide `sl<ReviewPromptCubit>()` and call `moment(...)` at an event
-/// (such as a finished workout) or `opened(...)` when the app is opened,
+/// (such as a finished task) or `opened(...)` when the app is opened,
 /// and when its state turns to `ask`, show
 /// `showReviewPrompt` with the app's strings: on `liked` call `rate()`,
 /// on `writeToUs` open the app's feedback form. The history lives on the

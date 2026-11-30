@@ -21,16 +21,16 @@ class MockRepository extends Mock implements AdminAnnouncementRepository {}
 class MockCheckAdminAccess extends Mock implements CheckAdminAccess {}
 
 void main() {
-  const bench = AnnouncementItem(id: 'ex_bench', label: 'Bench Press');
+  const notebook = AnnouncementItem(id: 'notebook', label: 'Notebook');
   final queries = <String>[];
-  final exercise = AnnouncementDestination.item(
-    'An exercise',
-    itemLabel: 'Exercise',
+  final product = AnnouncementDestination.item(
+    'A product',
+    itemLabel: 'Product',
     search: (query) async {
       queries.add(query);
-      return const Ok([bench]);
+      return const Ok([notebook]);
     },
-    path: (id) => '/exercises/$id',
+    path: (id) => '/products/$id',
   );
   final setup = AnnouncementsSetup(
     functionsRegion: 'r',
@@ -40,7 +40,7 @@ void main() {
     opens: 'Today',
     destinations: [
       const AnnouncementDestination('Programs', '/programs'),
-      exercise,
+      product,
     ],
   );
   late AnnouncementsCubit cubit;
@@ -97,28 +97,28 @@ void main() {
 
   testWidgets('an item is searched for and picked', (tester) async {
     await pump(tester);
-    await choose(tester, 'An exercise');
-    expect(find.text('Pick the exercise'), findsOneWidget);
+    await choose(tester, 'A product');
+    expect(find.text('Pick the product'), findsOneWidget);
 
     await tester.tap(
-      find.ancestor(of: find.text('Exercise'), matching: find.byType(InkWell)),
+      find.ancestor(of: find.text('Product'), matching: find.byType(InkWell)),
     );
     await tester.pumpAndSettle();
     expect(queries, ['']);
-    await tester.tap(find.text('Bench Press'));
+    await tester.tap(find.text('Notebook'));
     await tester.pumpAndSettle();
 
-    expect(cubit.state.opens, OpensDestination(exercise, item: bench));
-    expect(cubit.state.draft.link, '/exercises/ex_bench');
-    expect(find.text('Bench Press'), findsOneWidget);
+    expect(cubit.state.opens, OpensDestination(product, item: notebook));
+    expect(cubit.state.draft.link, '/products/notebook');
+    expect(find.text('Notebook'), findsOneWidget);
   });
 
   testWidgets('a custom path is typed', (tester) async {
     await pump(tester);
     await choose(tester, 'Custom path…');
-    await tester.enterText(find.byType(TextFormField), '/progress/body');
+    await tester.enterText(find.byType(TextFormField), '/settings/profile');
     await tester.pump();
-    expect(cubit.state.draft.link, '/progress/body');
+    expect(cubit.state.draft.link, '/settings/profile');
     expect(cubit.state.opens.problem, isNull);
   });
 
@@ -131,7 +131,7 @@ void main() {
         home: BlocProvider(
           create: (_) =>
               ItemSearchCubit((_) async => const Err(NetworkFailure())),
-          child: const ItemSearchDialog(title: 'Exercise'),
+          child: const ItemSearchDialog(title: 'Product'),
         ),
       ),
     );

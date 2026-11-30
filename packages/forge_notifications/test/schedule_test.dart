@@ -305,7 +305,7 @@ void main() {
     });
 
     test('come off again, and only a signature does', () {
-      expect(unsignPayload(sign('reminder:workout')), 'reminder:workout');
+      expect(unsignPayload(sign('reminder:daily')), 'reminder:daily');
       expect(unsignPayload(sign(null)), '');
       expect(unsignPayload('plain'), 'plain');
       expect(unsignPayload('a\u001Fnot-hex!'), 'a\u001Fnot-hex!');

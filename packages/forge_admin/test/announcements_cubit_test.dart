@@ -317,13 +317,13 @@ void main() {
     Future<Result<List<AnnouncementItem>>> search(String query) async =>
         const Ok([]);
     final programs = const AnnouncementDestination('Programs', '/programs');
-    final exercise = AnnouncementDestination.item(
-      'An exercise',
-      itemLabel: 'Exercise',
+    final product = AnnouncementDestination.item(
+      'A product',
+      itemLabel: 'Product',
       search: search,
-      path: (id) => '/exercises/$id',
+      path: (id) => '/products/$id',
     );
-    const bench = AnnouncementItem(id: 'ex_bench', label: 'Bench Press');
+    const notebook = AnnouncementItem(id: 'notebook', label: 'Notebook');
 
     test('the default screen sends no link', () async {
       fill();
@@ -347,16 +347,16 @@ void main() {
 
     test('one that needs an item waits for it', () async {
       fill();
-      cubit.setOpens(OpensDestination(exercise));
+      cubit.setOpens(OpensDestination(product));
       expect(cubit.state.draft.link, isNull);
-      expect(cubit.state.opens.problem, 'Pick the exercise');
+      expect(cubit.state.opens.problem, 'Pick the product');
       expect(cubit.state.canSend, isFalse);
       expect(cubit.state.canTest, isFalse);
       await cubit.send();
       verifyNever(() => repository.send(any()));
 
-      cubit.setOpens(OpensDestination(exercise, item: bench));
-      expect(cubit.state.draft.link, '/exercises/ex_bench');
+      cubit.setOpens(OpensDestination(product, item: notebook));
+      expect(cubit.state.draft.link, '/products/notebook');
       expect(cubit.state.canSend, isTrue);
     });
 
@@ -367,8 +367,8 @@ void main() {
       cubit.setOpens(const OpensPath('https://evil.com'));
       expect(cubit.state.opens.problem, isNotNull);
       expect(cubit.state.canSend, isFalse);
-      cubit.setOpens(const OpensPath(' /progress/body '));
-      expect(cubit.state.draft.link, '/progress/body');
+      cubit.setOpens(const OpensPath(' /settings/profile '));
+      expect(cubit.state.draft.link, '/settings/profile');
       expect(cubit.state.canSend, isTrue);
     });
 

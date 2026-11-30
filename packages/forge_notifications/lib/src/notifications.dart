@@ -270,7 +270,7 @@ abstract interface class Notifications {
   });
 
   /// Like [showCountdown], but the chronometer counts up from [since], e.g.
-  /// the time a workout has run, and the notification stays until
+  /// the time a session has run, and the notification stays until
   /// cancelled.
   Future<Result<void>> showStopwatch(
     int id, {
