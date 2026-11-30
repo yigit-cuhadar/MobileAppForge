@@ -152,7 +152,9 @@ The machine is in `LOCAL.md`.
 
 - One simulator at a time. Device checks run on iOS; an Android check runs
   only on the emulator, after the iOS check, never beside a simulator.
-- No Firebase Emulator. Develop against the app's `-dev` project.
+- No Firebase Emulator on this machine: develop against the app's `-dev`
+  project. The emulator runs only in CI, where it tests the app's
+  security rules (`rules_test/`).
 - Run independent work in parallel, each sub-agent on its own branch, and in
   its own git worktree when two share a repo. Work is
   independent when it touches different files and neither needs the other's
