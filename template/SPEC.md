@@ -40,7 +40,7 @@ Reference: read only what the work at hand needs.
 - `users/{uid}/feedback/{id}`: forge_support's message; owner creates only. -->
 
 ## Design
-<!-- The studio links, then one table row per decision batch: date, topic, picks, canvas link. Never how things look. -->
+<!-- The studio links and the rules the studio does not show. Each batch's picks go in design/decisions.md (workflow/design.md). Never how things look. -->
 
 ## Feature notes
 <!-- How each feature behaves where the code does not make it obvious, one `###` area per feature group; keep it true when the feature changes. -->
