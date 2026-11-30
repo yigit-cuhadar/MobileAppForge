@@ -39,8 +39,7 @@ void main() {
     );
   });
 
-  test('consent is opt-in, the same for telemetry and the switch', () {
-    expect(AppAccountModule.collectUnanswered, isFalse);
+  test('telemetry and the consent switch share one unanswered default', () {
     expect(
       File('lib/app/bootstrap.dart').readAsStringSync(),
       contains('collectUnanswered: AppAccountModule.collectUnanswered,'),

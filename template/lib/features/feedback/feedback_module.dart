@@ -6,7 +6,7 @@ import 'package:get_it/get_it.dart';
 
 /// Registers forge_support's feedback form, with messages in [path].
 /// Needs `AuthModule` for the current user, forge_device's `DeviceModule`
-/// and the [Telemetry] `AppAccountModule` registers.
+/// and the [Telemetry] `bootstrap` registers.
 class FeedbackModule implements FeatureModule {
   const FeedbackModule();
 

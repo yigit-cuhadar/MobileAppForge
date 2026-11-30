@@ -9,12 +9,15 @@ import 'data/telemetry_account_events.dart';
 // functions:end
 
 /// Registers `forge_account` over `settings.analyticsConsent` of
-/// `users/{uid}` and the callable `deleteAccount`, with the [telemetry]
-/// that `forge_firebase`'s `initFirebase` returned. Needs `AuthModule`.
+// functions:start
+/// `users/{uid}` and the callable `deleteAccount`. Needs `AuthModule` and
+// functions:end
+// no-functions:start
+/// `users/{uid}`. Needs `AuthModule` and
+// no-functions:end
+/// the [Telemetry] `bootstrap` registers.
 class AppAccountModule implements FeatureModule {
-  const AppAccountModule({required this.telemetry});
-
-  final Telemetry telemetry;
+  const AppAccountModule();
 
   /// Where each user's analytics consent is stored; it must match
   /// `match /users/{uid}` in `firestore.rules`. Other features add their
@@ -26,14 +29,18 @@ class AppAccountModule implements FeatureModule {
   /// consent switch shows off. `initFirebase` gets the same value.
   static const collectUnanswered = false;
 
-  /// The callable that deletes an account, exported by
-  /// `functions/src/index.ts` when the app has Cloud Functions.
+  // functions:start
+  /// The callable that deletes an account (`functions/src/index.ts`).
+  // functions:end
+  // no-functions:start
+  /// Unused: this app has no Cloud Functions, but `AccountModule` requires
+  /// a name for its callable.
+  // no-functions:end
   static const deleteFunction = 'deleteAccount';
 
   @override
   void register(GetIt sl) {
-    AccountModule(
-      telemetry: telemetry,
+    const AccountModule(
       consentCollection: consentCollection,
       consentField: consentField,
       deleteFunction: deleteFunction,

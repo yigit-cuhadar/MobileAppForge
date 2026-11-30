@@ -25,13 +25,11 @@
      - The App ID's capability: the template's `Runner.entitlements`
        asks for it, and the first device build registers it
        (`xcodebuild … -allowProvisioningUpdates`, `workflow/release.md`).
-     - The Firebase Auth provider: `firebase.json` cannot enable Apple.
-       With a token from `tools/google_token.sh`, `POST
-       https://identitytoolkit.googleapis.com/admin/v2/projects/<id>/defaultSupportedIdpConfigs?idpId=apple.com`
-       with `{"enabled": true}` (iOS only: no Services ID or key). Not yet
-       tried here; if the project refuses it, the owner enables Apple by
-       hand in the console (Authentication › Sign-in method › Apple, no
-       fields), and this step is updated with what worked.
+     - The Firebase Auth provider, by hand: the one console step of the
+       scaffold, as `firebase.json` cannot enable Apple and the API that
+       could needs billing. The owner opens Authentication › Sign-in method
+       › Add new provider › Apple in both projects and saves it with every
+       field empty (iOS only: no Services ID or key).
    - Cloud Functions, unless scaffolded with `--no-functions`: they need the
      Blaze plan, so ask the user to enable it on both projects first (a paid
      service). Set `REGION` in `functions/src/config.ts` and
@@ -49,16 +47,35 @@
        never enters the chat or a repo), then delete the downloaded file.
      - `firebase deploy --only functions --project <id>`. Until then Delete
        account reports that deleting is not available.
-4. If the spec has no accounts, scaffold with `--no-functions` and remove
-   `forge_auth` and `forge_account` from `pubspec.yaml`, `bootstrap.dart`,
-   `app.dart`, `router.dart` and Settings, and `Runner.entitlements` with
-   its `CODE_SIGN_ENTITLEMENTS`; the app then applies the consent answer
-   itself. Either way Analytics and Crashlytics
-   collect nothing until the app applies an answer through the `Telemetry`
-   that `initFirebase` returns (keyed by user id, or one fixed key without
-   accounts). `AppAccountModule.collectUnanswered` picks opt-in (false, the
-   template's) or opt-out (true) for a user who never answered, as the spec
-   says; it goes to both `initFirebase` and forge_account.
+4. If the spec has no accounts, scaffold with `--no-functions`, then remove
+   everything that hangs on a signed-in user:
+   - `pubspec.yaml`: `forge_auth`, `forge_account`, `forge_support` and
+     `forge_device` (the feedback form writes under `users/{uid}` and needs
+     the current user).
+   - `bootstrap.dart`: `AuthModule`, `DeviceModule`, `AppAccountModule` and
+     `FeedbackModule`; `lib/features/account/`, `lib/features/feedback/`
+     and their tests in `test/`.
+   - `app.dart`: the `AuthCubit` and `ConsentCubit` providers. `router.dart`:
+     the splash and auth routes, the redirect, and the Settings and
+     feedback routes with their rows (Settings keeps only what the spec
+     asks for). Home's sign-out button.
+   - `firestore.rules`: the `users/{uid}` and feedback rules and their
+     expected-results tables, back to deny-all.
+   - `ios/Runner/Runner.entitlements` and the `CODE_SIGN_ENTITLEMENTS`
+     lines in `ios/Runner.xcodeproj/project.pbxproj`.
+
+   Consent is then the app's own: it keeps the answer on the device and
+   uses one fixed key in place of a uid: `telemetry.restore(<key>)` and
+   `telemetry.follow(<key>)` at start, and `telemetry.apply(<key>, answer)`
+   whenever the user answers. The `collectUnanswered` constant moves into
+   `bootstrap.dart`.
+
+   Either way Analytics and Crashlytics collect nothing until the app
+   applies an answer through the `Telemetry` that `initFirebase` returns,
+   which `bootstrap.dart` registers. `AppAccountModule.collectUnanswered`
+   picks opt-in (false, the template's) or opt-out (true) for a user who
+   never answered, as the spec says; it goes to both `initFirebase` and
+   forge_account.
 5. `flutter run` on the iOS simulator; confirm sign-up (email and Apple), sending feedback
    and, once functions are deployed, deleting an account work end to end.
    Commit, push, tick nothing yet.

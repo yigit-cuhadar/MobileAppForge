@@ -11,7 +11,10 @@ Open, then only the sections they point to.
 
 ## Decisions
 <!-- App-wide only, one line each with its reason: platforms, auth methods, monetization, languages, offline, Cloud Functions (yes/no + why). -->
-<!-- The template starts with: email sign-in, Sign in with Apple on iOS only (Android would need a Services ID); Settings with Help & feedback, analytics consent (opt-in) and, with functions/, Delete account through the deleteAccount callable; guests unused 90 days deleted nightly. Keep, change or drop each line here. -->
+<!-- The template starts with: email sign-in, Sign in with Apple on iOS only (Android would need a Services ID); Settings with Help & feedback and analytics consent (opt-in). Keep, change or drop each line here. -->
+<!-- functions:start -->
+<!-- And with Cloud Functions (Blaze plan): Delete account through the deleteAccount callable; guests unused 90 days deleted nightly. -->
+<!-- functions:end -->
 
 ## Features
 <!-- Ordered. Tick when merged to main. Open ones: name — screens — acceptance in one line. A finished group shrinks to one line. -->

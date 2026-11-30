@@ -19,12 +19,14 @@ Future<void> bootstrap(AppEnv env, FirebaseOptions options) async {
   );
   // Collection stays off until the app applies an answer through telemetry.
   await telemetry.restore(null);
-  sl.registerSingleton<AppEnv>(env);
-  registerModules([
-    const AuthModule(),
-    const DeviceModule(),
-    AppAccountModule(telemetry: telemetry),
-    const FeedbackModule(),
+  sl
+    ..registerSingleton<AppEnv>(env)
+    ..registerSingleton<Telemetry>(telemetry);
+  registerModules(const [
+    AuthModule(),
+    DeviceModule(),
+    AppAccountModule(),
+    FeedbackModule(),
   ]);
   runApp(const App());
 }

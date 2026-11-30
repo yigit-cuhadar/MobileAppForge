@@ -28,17 +28,41 @@ forge="$(cd "$(dirname "$0")/.." && pwd)"
 app="$forge/apps/$name"
 [ -e "$app" ] && { echo "$app already exists" >&2; exit 1; }
 
+# Without --local, the packages come from the latest tag. Checked before
+# anything is created: a shallow clone (CI) has no tags, and a new tag's
+# forge_functions asset appears only once functions_release has run.
+if ! $local; then
+  tag="$(git -C "$forge" describe --tags --abbrev=0)" ||
+    { echo "no forge tag found; fetch the tags or use --local" >&2; exit 1; }
+  # Pin the commit of the latest tag, not the tag name: the packages depend on
+  # each other by path, which pub resolves to this commit, and both must match.
+  ref="$(git -C "$forge" rev-list -n1 "$tag")"
+  url="https://github.com/yigit-cuhadar/MobileAppForge.git"
+  asset="https://github.com/yigit-cuhadar/MobileAppForge/releases/download/$tag/forge_functions-${tag#v}.tgz"
+  if $functions && ! curl -fsIL -o /dev/null "$asset"; then
+    echo "tag $tag has no forge_functions asset yet ($asset); wait for the" \
+      "functions_release workflow or use --local" >&2
+    exit 1
+  fi
+fi
+
 flutter create --org "$org" --project-name "$name" --platforms ios,android "$app" >/dev/null
+# From here a failure leaves a partial app: say where, and that it must go.
+set -E
+trap 'echo "new_app.sh failed at line $LINENO ($BASH_COMMAND); delete $app before trying again" >&2' ERR
 cd "$app"
 rm -f lib/main.dart test/widget_test.dart README.md
 cp -R "$forge/template/." .
-# Code between `functions:start` and `functions:end` lines (comments) exists
-# only with functions/: the markers go, and without it the code too.
-marked="$(grep -rl 'functions:start' lib test .github)"
+# Lines between `functions:start` and `functions:end` comments exist only
+# with functions/, those between `no-functions:start` and `no-functions:end`
+# only without; the marker lines always go.
+marked="$(grep -rlE ' (no-)?functions:start' lib test .github AGENTS.md SPEC.md firestore.rules)"
 if $functions; then
-  sed -i.bak '/functions:start/d; /functions:end/d' $marked
+  sed -i.bak -e '/ no-functions:start/,/ no-functions:end/d' \
+    -e '/ functions:start/d' -e '/ functions:end/d' $marked
 else
-  sed -i.bak '/functions:start/,/functions:end/d' $marked
+  sed -i.bak -e '/ functions:start/,/ functions:end/d' \
+    -e '/ no-functions:start/d' -e '/ no-functions:end/d' $marked
   rm -rf functions lib/features/account/data \
     lib/features/account/presentation/delete_account.dart
   printf '{\n  "firestore": {\n    "rules": "firestore.rules"\n  }\n}\n' > firebase.json
@@ -106,14 +130,9 @@ fi
 packages=(forge_core forge_ui forge_firebase forge_auth forge_account forge_support
   forge_device)
 deps=()
-tag="$(git -C "$forge" describe --tags --abbrev=0)"
 if $local; then
   for p in "${packages[@]}"; do deps+=("$p:{\"path\":\"../../packages/$p\"}"); done
 else
-  # Pin the commit of the latest tag, not the tag name: the packages depend on
-  # each other by path, which pub resolves to this commit, and both must match.
-  ref="$(git -C "$forge" rev-list -n1 "$tag")"
-  url="https://github.com/yigit-cuhadar/MobileAppForge.git"
   for p in "${packages[@]}"; do
     deps+=("$p:{\"git\":{\"url\":\"$url\",\"ref\":\"$ref\",\"path\":\"packages/$p\"}}")
   done
@@ -127,11 +146,11 @@ flutter pub add "${deps[@]}" firebase_core flutter_bloc get_it go_router materia
 # firebase-functions is loaded.
 if $functions; then
   if $local; then
-    (cd "$forge/packages/forge_functions" && npm ci --silent && npm run build --silent)
+    (cd "$forge/packages/forge_functions" && npm ci && npm run build)
     functions_dep="file:../../../packages/forge_functions"
     printf 'install-links=true\n' > functions/.npmrc
   else
-    functions_dep="https://github.com/yigit-cuhadar/MobileAppForge/releases/download/$tag/forge_functions-${tag#v}.tgz"
+    functions_dep="$asset"
   fi
   sed -i.bak -e "s/{{APP_SLUG}}/${name//_/-}/" -e "s#{{FORGE_FUNCTIONS}}#$functions_dep#" \
     functions/package.json
@@ -140,7 +159,7 @@ if $functions; then
     ios/Runner.xcodeproj/project.pbxproj | head -1)"
   sed -i.bak "s/{{BUNDLE_ID}}/$ios_bundle/" functions/src/config.ts
   rm functions/package.json.bak functions/src/config.ts.bak
-  (cd functions && npm install --silent)
+  (cd functions && npm install)
 fi
 
 # The app's Widgetbook: the template's catalog files over a web scaffold.

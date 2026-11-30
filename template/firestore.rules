@@ -15,8 +15,13 @@ rules_version = '2';
 // | create/update: settings a map holding only analyticsConsent,   | allow  |
 // | a boolean (forge_account's consent)                            |        |
 // | any other field, or analyticsConsent not a boolean             | deny   |
+// functions:start
 // | delete (only the deleteAccount function, through the Admin     | deny   |
 // | SDK)                                                           |        |
+// functions:end
+// no-functions:start
+// | delete                                                         | deny   |
+// no-functions:end
 // | any request for another user's document, or signed out         | deny   |
 //
 // users/{uid}/feedback/{id}, as the signed-in user `uid`, guests included
