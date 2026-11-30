@@ -70,6 +70,23 @@ build can be set through the App Store Connect API, but the regulated
 medical device declaration and attaching an app's first subscriptions to the
 version exist only on the website; the owner does those and submits there.
 
+Changing the build of a version still waiting for review goes through the
+API (an ES256 JWT, audience `appstoreconnect-v1`, from the same Keychain
+key), and the queue starts again:
+
+1. Read the waiting `reviewSubmissions` of the app and its items with
+   `include=appStoreVersion,subscriptionVersion,subscriptionGroupVersion`;
+   note every item's id. First subscriptions are not items of their own:
+   they are a `subscriptionGroupVersion` and one `subscriptionVersion` each.
+2. Cancel it (`PATCH reviewSubmissions/<id>`, `canceled: true`) and wait for
+   `COMPLETE`; the version turns `DEVELOPER_REJECTED`.
+3. Set the new build (`PATCH appStoreVersions/<id>/relationships/build`); it
+   must be `VALID` with its encryption answer set.
+4. Create a `reviewSubmission` for the app, add one `reviewSubmissionItem`
+   per noted item (the version, the group version, each subscription
+   version), then `PATCH` it with `submitted: true`. A
+   `subscriptionSubmissions` POST fails here with "no pending version".
+
 ## Google Play
 
 An app's upload key is made once, straight into the Keychain:
