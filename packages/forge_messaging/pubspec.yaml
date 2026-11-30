@@ -1,5 +1,5 @@
 name: forge_messaging
-description: MobileAppForge shared package.
+description: FCM topic push shown through forge_notifications, push tokens and a registry of the user's devices.
 version: 0.1.0
 publish_to: none
 

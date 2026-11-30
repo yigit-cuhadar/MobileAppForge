@@ -1,5 +1,5 @@
 name: forge_purchases
-description: MobileAppForge shared package.
+description: Subscriptions and entitlements through RevenueCat, an in-memory fake or no store.
 version: 0.1.0
 publish_to: none
 

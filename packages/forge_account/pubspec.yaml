@@ -1,5 +1,5 @@
 name: forge_account
-description: MobileAppForge shared package.
+description: Account deletion through a callable Cloud Function, analytics consent and sync status for MobileAppForge apps.
 version: 0.1.0
 publish_to: none
 

@@ -1,5 +1,5 @@
 name: forge_admin
-description: MobileAppForge shared package.
+description: "Flutter-web admin panel behind an admin claim: menu shell, dashboard, announcements, users and app settings."
 version: 0.1.0
 publish_to: none
 

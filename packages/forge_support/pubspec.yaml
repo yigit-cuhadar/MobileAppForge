@@ -1,5 +1,5 @@
 name: forge_support
-description: MobileAppForge shared package.
+description: User feedback form sent with device details, and the support inbox that answers it.
 version: 0.1.0
 publish_to: none
 

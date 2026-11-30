@@ -1,5 +1,5 @@
 name: forge_auth
-description: MobileAppForge shared package.
+description: "Ready-made authentication: email, Google and Apple sign-in, guests and email verification."
 version: 0.1.0
 publish_to: none
 

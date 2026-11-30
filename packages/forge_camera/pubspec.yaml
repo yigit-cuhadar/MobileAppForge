@@ -1,5 +1,5 @@
 name: forge_camera
-description: MobileAppForge shared package.
+description: Portrait camera preview with an earlier picture laid faintly over it.
 version: 0.1.0
 publish_to: none
 

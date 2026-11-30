@@ -1,5 +1,5 @@
 name: forge_device
-description: MobileAppForge shared package.
+description: The app version, platform, OS, device model and locale the app runs on.
 version: 0.1.0
 publish_to: none
 
