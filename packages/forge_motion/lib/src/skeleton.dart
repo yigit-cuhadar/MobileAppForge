@@ -373,6 +373,7 @@ class Skeleton {
   }
 
   // Scratch for solve.
+  final _shifted = Pose();
   final _m = Matrix3.zero();
   final _hand = Matrix3.zero();
   final _curlTurn = Matrix3.zero();
@@ -611,13 +612,20 @@ class Skeleton {
     s.p[helper].setFrom(s.p[below]);
   }
 
-  /// Solves [pose] into [s] and notes in the pose what a clip needs between
-  /// keys: each arm's stretch and each ankle.
-  void measure(Pose pose, Solved s) {
-    solve(pose, s);
+  /// Solves [pose] into [s] with the floor moved back under the body by
+  /// ([x], [y]), as at its first key (`Pose.shiftFeet`), and notes in the
+  /// pose what a clip needs between keys: each arm's stretch and each ankle,
+  /// in the floor's frame its feet are given in.
+  void measure(Pose pose, Solved s, double x, double y) {
+    _shifted
+      ..setLerp(pose, pose, 0) // a copy
+      ..shiftFeet(x, y);
+    solve(_shifted, s);
     for (var side = 0; side < 2; side++) {
       pose.reach[side] = s.reach[side];
-      pose.ankle[side].setFrom(s.p[_bones[side].foot]);
+      final ankle = pose.ankle[side]..setFrom(s.p[_bones[side].foot]);
+      ankle.x += x;
+      ankle.y += y;
     }
   }
 

@@ -99,11 +99,28 @@ class Motion {
       keyNames.add(name);
       keyPoses.add(normalized[name] ??= skeleton.pose(poses(name)));
     }
-    final first = Solved(skeleton.bones.length);
-    for (final pose in normalized.values) {
-      skeleton.measure(pose, first);
-    }
     if (times.length < 2) bad('a clip needs two keys');
+    final travel = switch (recipe['travel']) {
+      null => null,
+      final json => Vector2.array(numbers(json, 2, 'travel')),
+    };
+    // Shorter, the marks cannot come back to their start each loop.
+    if (travel != null && travel.length < 0.25) {
+      bad('travel must be at least 0.25 m a loop');
+    }
+    // Each pose at its first key, where the floor has moved by then.
+    final first = Solved(skeleton.bones.length);
+    final measured = <Pose>{};
+    for (var k = 0; k < keyPoses.length; k++) {
+      if (!measured.add(keyPoses[k])) continue;
+      final loop = times[k] / times.last;
+      skeleton.measure(
+        keyPoses[k],
+        first,
+        (travel?.x ?? 0) * loop,
+        (travel?.y ?? 0) * loop,
+      );
+    }
     for (var k = 1; k < times.length; k++) {
       if (times[k] <= times[k - 1]) bad('key times must rise');
       if (!keyPoses[k - 1].leadsTo(keyPoses[k])) {
@@ -113,14 +130,6 @@ class Motion {
 
     skeleton.solve(keyPoses.first, first);
     final view = numbers(recipe['view'], 2, 'view');
-    final travel = switch (recipe['travel']) {
-      null => null,
-      final json => Vector2.array(numbers(json, 2, 'travel')),
-    };
-    // Shorter, the marks cannot come back to their start each loop.
-    if (travel != null && travel.length < 0.25) {
-      bad('travel must be at least 0.25 m a loop');
-    }
     final gear = Gear(
       skeleton,
       first,
