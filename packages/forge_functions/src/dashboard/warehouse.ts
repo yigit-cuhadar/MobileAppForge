@@ -3,11 +3,13 @@ import { FieldPath, Firestore } from "firebase-admin/firestore";
 
 import { addDays, DayRange, suffixOf } from "./dates";
 import {
+  ArmRow,
   CohortRow,
   CrashCounts,
   DayRow,
   Funnel,
   FunnelStep,
+  PaywallTest,
   ReportSource,
   RevenueEventRow,
 } from "./report";
@@ -63,6 +65,23 @@ const checked = (steps: FunnelStep[]) => {
   }
   return steps;
 };
+
+/** A string event parameter of a row of the events table, by `@` [key]. */
+const param = (key: string) =>
+  `(SELECT value.string_value FROM UNNEST(event_params) WHERE key = @${key})`;
+
+/** The query parameters of [sql]'s `paywallArms`, with their array types. */
+export const paywallParams = (test: PaywallTest) => ({
+  params: {
+    viewEvent: test.viewEvent,
+    purchaseEvent: test.purchaseEvent,
+    armParam: test.armParam,
+    planParam: test.planParam,
+    arms: test.arms,
+    plans: test.plans,
+  },
+  types: { arms: ["STRING"], plans: ["STRING"] },
+});
 
 /** The SQL of every report query; `@` names are query parameters. */
 export const sql = (project: string, analytics: string, funnel: FunnelStep[]) => {
@@ -158,6 +177,30 @@ export const sql = (project: string, analytics: string, funnel: FunnelStep[]) =>
           ORDER BY users DESC, title
           LIMIT 3
         ) AS topIssues`,
+    /**
+     * Views and purchases per arm (`@arms`), and purchases of each of
+     * [plans] plans (`@plans`) as `plan_<i>`; every name is a parameter
+     * ([paywallParams]).
+     */
+    paywallArms: (plans: number) => `
+      WITH shown AS (
+        SELECT event_name,
+          ${param("armParam")} AS arm,
+          ${param("planParam")} AS plan
+        FROM ${events}
+        WHERE ${inRange}
+          AND event_name IN (@viewEvent, @purchaseEvent)
+      )
+      SELECT arm,
+        COUNTIF(event_name = @viewEvent) AS views,${Array.from(
+          { length: plans },
+          (_, i) => `
+        COUNTIF(event_name = @purchaseEvent AND plan = @plans[OFFSET(${i})]) AS plan_${i},`,
+        ).join("")}
+        COUNTIF(event_name = @purchaseEvent) AS purchases
+      FROM shown
+      WHERE arm IN UNNEST(@arms)
+      GROUP BY arm`,
   };
 };
 
@@ -318,6 +361,24 @@ export function warehouseSource(
       // Ascending on purpose: a descending id query needs an index.
       const mrr = snapshot.docs.at(-1)?.get("mrr");
       return typeof mrr === "number" ? mrr : null;
+    },
+    async paywallArms(range, test) {
+      const { params, types } = paywallParams(test);
+      const rows = await run<Record<string, number> & { arm: string }>(
+        queries.paywallArms(test.plans.length),
+        { ...suffixes(range), ...params },
+        types,
+      );
+      return rows.map(
+        (row): ArmRow => ({
+          arm: row.arm,
+          views: row.views,
+          purchases: row.purchases,
+          plans: Object.fromEntries(
+            test.plans.map((plan, i) => [plan, row[`plan_${i}`]]),
+          ),
+        }),
+      );
     },
   };
 }

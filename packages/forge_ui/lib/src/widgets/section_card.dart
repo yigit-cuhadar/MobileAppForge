@@ -168,7 +168,6 @@ class SectionCard extends StatelessWidget {
       ),
       _State.empty || _State.locked => Text(message!, style: text.bodySmall),
     };
-    final action = actionLabel == null ? null : TapBandLink();
     Widget card = Padding(
       padding: const EdgeInsets.all(Gap.md),
       child: Column(
@@ -227,8 +226,7 @@ class SectionCard extends StatelessWidget {
                   ),
                 ?tag,
                 if (actionLabel case final label?)
-                  TapBandTarget(
-                    link: action!,
+                  TapBand(
                     child: Semantics(
                       button: true,
                       child: GestureDetector(
@@ -271,7 +269,7 @@ class SectionCard extends StatelessWidget {
         ],
       ),
     );
-    if (action != null) card = TapBandArea(links: [action], child: card);
+    if (actionLabel != null) card = TapBandArea(child: card);
     return CardFrame(
       tint: warning ? colors.warning : null,
       child: onTap == null ? card : InkWell(onTap: onTap, child: card),

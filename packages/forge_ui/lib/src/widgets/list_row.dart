@@ -353,12 +353,12 @@ class ListRow extends StatelessWidget {
         : colors.inkMuted;
     final line = error ?? detail;
     final note = error == null ? detailNote : null;
-    final info = onInfo == null ? null : TapBandLink();
-    final handle = this.leading is ListRowDragHandle ? TapBandLink() : null;
+    final info = onInfo != null;
+    final handle = this.leading is ListRowDragHandle;
     final leading = checked != null && !check
         ? _Checkbox(checked: on)
-        : handle != null
-        ? TapBandTarget(link: handle, child: this.leading!)
+        : handle
+        ? TapBand(child: this.leading!)
         : this.leading;
 
     final prominent = this.leading is ListRowDateBox || onInfo != null;
@@ -379,8 +379,7 @@ class ListRow extends StatelessWidget {
         spacing: Gap.xs,
         children: [
           Flexible(child: title),
-          TapBandTarget(
-            link: info!,
+          TapBand(
             child: Semantics(
               container: true,
               button: true,
@@ -488,9 +487,9 @@ class ListRow extends StatelessWidget {
             : check
             ? () => onChanged(!on)
             : onTap,
-        child: info == null && handle == null
-            ? _frame(row, fit)
-            : TapBandArea(links: [?info, ?handle], child: _frame(row, fit)),
+        child: info || handle
+            ? TapBandArea(child: _frame(row, fit))
+            : _frame(row, fit),
       ),
     );
     if (checked != null || disabled) {

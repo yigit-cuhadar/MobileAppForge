@@ -5,7 +5,13 @@ import { HttpsError } from "firebase-functions/v2/https";
 
 import { parseRange, rangeReportOf } from "./dashboard_range";
 import { ReportSource } from "./report";
-import { DashboardDeps, Reason, refreshDashboard } from "./run";
+import {
+  DashboardConfig,
+  DashboardDeps,
+  Reason,
+  refreshDashboard,
+  reportContext,
+} from "./run";
 
 const emptySource: ReportSource = {
   daily: async () => [],
@@ -20,6 +26,7 @@ const emptySource: ReportSource = {
   cohorts: async () => [],
   revenueEvents: async () => [],
   mrrOn: async () => null,
+  paywallArms: async () => [],
 };
 
 const snapshot = {
@@ -65,7 +72,65 @@ function fakeDeps(changes: Partial<DashboardDeps> = {}) {
   return { deps, written };
 }
 
+const paywallTest = {
+  viewEvent: "paywall_view",
+  purchaseEvent: "paywall_purchase",
+  armParam: "layout",
+  planParam: "plan",
+  arms: ["a"],
+  plans: ["yearly"],
+};
+
+describe("reportContext", () => {
+  const config = {
+    timeZone: "Europe/Istanbul",
+    funnel: [],
+  } as unknown as DashboardConfig;
+
+  test("carries the config's paywall test", () => {
+    assert.deepEqual(
+      reportContext({ ...config, paywallTest }, ["PRODUCTION"]),
+      {
+        environments: ["PRODUCTION"],
+        timeZone: "Europe/Istanbul",
+        funnel: [],
+        paywallTest,
+      },
+    );
+  });
+
+  test("has none without one", () => {
+    assert.equal("paywallTest" in reportContext(config, []), false);
+  });
+});
+
 describe("refreshDashboard", () => {
+  test("a context's paywall test reaches every stored report", async () => {
+    const base = fakeDeps().deps;
+    const { deps, written } = fakeDeps({
+      context: { ...base.context, paywallTest },
+    });
+    await refreshDashboard(deps);
+    for (const preset of ["p7", "p30", "p90"]) {
+      assert.deepEqual(
+        (written.get(`dashboard/${preset}`) as { paywallTest: unknown })
+          .paywallTest,
+        {
+          arms: [
+            {
+              arm: "a",
+              views: 0,
+              purchases: 0,
+              conversion: null,
+              plans: { yearly: 0 },
+            },
+          ],
+        },
+        preset,
+      );
+    }
+  });
+
   test("writes revenue, the presets, retention and an ok status", async () => {
     const { deps, written } = fakeDeps();
     const status = await refreshDashboard(deps);

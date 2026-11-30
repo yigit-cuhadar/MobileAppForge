@@ -25,7 +25,7 @@ void main() {
             onPressed: () async => answer.add(
               await showDialog<bool>(
                 context: context,
-                builder: (_) => SendConfirmDialog(draft: draft),
+                builder: (_) => SendConfirmDialog(draft: draft, opens: 'Today'),
               ),
             ),
             child: const Text('Open'),
@@ -45,6 +45,7 @@ void main() {
     expect(find.text('Send to every user now?'), findsOneWidget);
     expect(find.text('New programs'), findsOneWidget);
     expect(find.text('Three.'), findsOneWidget);
+    expect(find.text('Tapping it opens Today.'), findsOneWidget);
 
     await tester.tap(find.text('Send now'));
     await tester.pumpAndSettle();
@@ -91,5 +92,23 @@ void main() {
     await tester.tap(find.text('Schedule'));
     await tester.pumpAndSettle();
     expect(answer, [true]);
+  });
+
+  testWidgets('names where a link opens, with its path', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ForgeTheme.light(),
+        home: SendConfirmDialog(
+          draft: draft.copyWith(link: () => '/exercises/ex_bench'),
+          opens: 'Exercise: Bench Press',
+        ),
+      ),
+    );
+    expect(
+      find.text(
+        'Tapping it opens Exercise: Bench Press (/exercises/ex_bench).',
+      ),
+      findsOneWidget,
+    );
   });
 }

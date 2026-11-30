@@ -199,6 +199,43 @@ void main() {
     expect(tapped, ['news', 'news']);
   });
 
+  test('a message with a link reports the link instead', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    when(
+      () => messaging.getInitialMessage(),
+    ).thenAnswer((_) async => const RemoteMessage(data: {'link': '/programs'}));
+
+    await repository.follow('en');
+    opened
+      ..add(const RemoteMessage(data: {'link': '/progress'}))
+      ..add(const RemoteMessage(data: {'link': ''}));
+    await pumpEventQueue();
+
+    expect(tapped, ['/programs', '/progress', 'news']);
+  });
+
+  test('shown in front, it carries the link as its payload', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    await repository.follow('en');
+
+    messages.add(
+      const RemoteMessage(
+        notification: RemoteNotification(title: 'New', body: 'Items'),
+        data: {'link': '/programs'},
+      ),
+    );
+    await pumpEventQueue();
+
+    verify(
+      () => notifications.show(
+        7,
+        title: 'New',
+        body: 'Items',
+        payload: '/programs',
+      ),
+    ).called(1);
+  });
+
   test('listens once however often it follows', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
 

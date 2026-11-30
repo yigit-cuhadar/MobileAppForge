@@ -39,6 +39,35 @@ export interface Funnel {
   paid: number;
 }
 
+/**
+ * A paywall A/B test read from Analytics: [viewEvent] and [purchaseEvent]
+ * carry the arm in [armParam]; a purchase carries its plan in
+ * [planParam]. [arms] are the arm codes, in the order shown; purchases
+ * of each of [plans] are counted apart too.
+ */
+export interface PaywallTest {
+  viewEvent: string;
+  purchaseEvent: string;
+  armParam: string;
+  planParam: string;
+  arms: string[];
+  plans: string[];
+}
+
+/** How often an arm's events fired in a range; [plans] by plan code. */
+export interface ArmRow {
+  arm: string;
+  views: number;
+  purchases: number;
+  plans: { [plan: string]: number };
+}
+
+/** An arm of the report's paywall test. */
+export interface PaywallArm extends ArmRow {
+  /** Purchases per view; null without views. */
+  conversion: number | null;
+}
+
 export interface Issue {
   title: string;
   users: number;
@@ -93,6 +122,8 @@ export interface ReportSource {
   revenueEvents(): Promise<RevenueEventRow[]>;
   /** MRR of the latest revenue snapshot in the week up to [day], else null. */
   mrrOn(day: string): Promise<number | null>;
+  /** The arms of [test] that fired in [range]; an arm without events may be missing. */
+  paywallArms(range: DayRange, test: PaywallTest): Promise<ArmRow[]>;
 }
 
 /** What the reports need to know about the project and its data. */
@@ -106,6 +137,8 @@ export interface ReportContext {
   timeZone: string;
   /** The funnel's steps, in order. */
   funnel: FunnelStep[];
+  /** The paywall test whose arms a report counts; none without. */
+  paywallTest?: PaywallTest;
 }
 
 export interface Tile {
@@ -155,6 +188,8 @@ export interface Report {
   tiles: { [name: string]: Tile };
   growth: DayRow[];
   funnel: Funnel;
+  /** With a [ReportContext.paywallTest]: its arms in the range alone. */
+  paywallTest?: { arms: PaywallArm[] };
   quality: {
     crashFreeUsers: number | null;
     handledErrors: number | null;
@@ -248,7 +283,8 @@ export async function buildReport<M>(
     };
   };
 
-  const [now, before, mau, mauBefore, mrr, mrrBefore] =
+  const test = context.paywallTest;
+  const [now, before, mau, mauBefore, mrr, mrrBefore, armRows] =
     await Promise.all([
       measure(range),
       known ? measure(previous) : null,
@@ -259,6 +295,7 @@ export async function buildReport<M>(
       // A snapshot is taken the morning after the day it describes.
       source.mrrOn(addDays(range.to, 1)),
       source.mrrOn(addDays(previous.to, 1)),
+      test ? source.paywallArms(range, test) : null,
     ]);
 
   const tile = (
@@ -301,6 +338,9 @@ export async function buildReport<M>(
     growth: now.growth,
     funnel: now.funnel,
     ...app.sections,
+    ...(test && armRows
+      ? { paywallTest: { arms: paywallArms(test, armRows) } }
+      : {}),
     quality: {
       crashFreeUsers: now.crashFree,
       handledErrors: now.crashes?.handledErrors ?? null,
@@ -308,6 +348,23 @@ export async function buildReport<M>(
     },
   };
 }
+
+/** Every arm of [test] in its order, zero where [rows] have none. */
+const paywallArms = (test: PaywallTest, rows: ArmRow[]): PaywallArm[] =>
+  test.arms.map((arm) => {
+    const row = rows.find((r) => r.arm === arm);
+    const views = row?.views ?? 0;
+    const purchases = row?.purchases ?? 0;
+    return {
+      arm,
+      views,
+      purchases,
+      conversion: share(purchases, views),
+      plans: Object.fromEntries(
+        test.plans.map((plan) => [plan, row?.plans[plan] ?? 0]),
+      ),
+    };
+  });
 
 /**
  * The last [COHORT_WEEKS] complete install weeks up to [last]; a day-N

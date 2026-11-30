@@ -97,7 +97,6 @@ class BeforeAfterSlider extends StatefulWidget {
 
 class _BeforeAfterSliderState extends State<BeforeAfterSlider> {
   int _view = 0;
-  final _laterDate = TapBandLink();
 
   /// The later photo's share, from 0 to 1.
   double _blend = 1;
@@ -116,7 +115,6 @@ class _BeforeAfterSliderState extends State<BeforeAfterSlider> {
     final views = widget.views;
     return CardFrame(
       child: TapBandArea(
-        links: [_laterDate],
         child: Padding(
           padding: const EdgeInsets.all(Gap.md),
           child: Column(
@@ -165,8 +163,7 @@ class _BeforeAfterSliderState extends State<BeforeAfterSlider> {
               textBaseline: TextBaseline.alphabetic,
               children: [
                 Flexible(child: _line('${view.beforeDate} → ', muted)),
-                TapBandTarget(
-                  link: _laterDate,
+                TapBand(
                   child: Semantics(
                     button: true,
                     child: GestureDetector(

@@ -6,6 +6,8 @@ import 'package:forge_admin/src/access/domain/access_usecases.dart';
 import 'package:forge_admin/src/announcements/domain/admin_announcement_repository.dart';
 import 'package:forge_admin/src/announcements/domain/announcement.dart';
 import 'package:forge_admin/src/announcements/domain/announcement_admin_usecases.dart';
+import 'package:forge_admin/src/announcements/announcements_setup.dart';
+import 'package:forge_admin/src/announcements/presentation/announcement_opens.dart';
 import 'package:forge_admin/src/announcements/presentation/announcements_cubit.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -308,6 +310,85 @@ void main() {
         cubit.state.cancelFailure,
         isA<AnnouncementNotCancellableFailure>(),
       );
+    });
+  });
+
+  group('opens', () {
+    Future<Result<List<AnnouncementItem>>> search(String query) async =>
+        const Ok([]);
+    final programs = const AnnouncementDestination('Programs', '/programs');
+    final exercise = AnnouncementDestination.item(
+      'An exercise',
+      itemLabel: 'Exercise',
+      search: search,
+      path: (id) => '/exercises/$id',
+    );
+    const bench = AnnouncementItem(id: 'ex_bench', label: 'Bench Press');
+
+    test('the default screen sends no link', () async {
+      fill();
+      expect(cubit.state.opens, const OpensDefault());
+      await cubit.send();
+      expect(requests().single.draft.link, isNull);
+    });
+
+    test('a destination sends its link, and a test carries it', () async {
+      fill();
+      cubit.setOpens(OpensDestination(programs));
+      expect(cubit.state.draft.link, '/programs');
+      await cubit.sendTest();
+      final tested =
+          verify(() => repository.sendTest(captureAny())).captured.single
+              as AnnouncementDraft;
+      expect(tested.link, '/programs');
+      await cubit.send();
+      expect(requests().single.draft.link, '/programs');
+    });
+
+    test('one that needs an item waits for it', () async {
+      fill();
+      cubit.setOpens(OpensDestination(exercise));
+      expect(cubit.state.draft.link, isNull);
+      expect(cubit.state.opens.problem, 'Pick the exercise');
+      expect(cubit.state.canSend, isFalse);
+      expect(cubit.state.canTest, isFalse);
+      await cubit.send();
+      verifyNever(() => repository.send(any()));
+
+      cubit.setOpens(OpensDestination(exercise, item: bench));
+      expect(cubit.state.draft.link, '/exercises/ex_bench');
+      expect(cubit.state.canSend, isTrue);
+    });
+
+    test('a custom path is sent trimmed, and only a path in the app', () {
+      fill();
+      cubit.setOpens(const OpensPath());
+      expect(cubit.state.canSend, isFalse);
+      cubit.setOpens(const OpensPath('https://evil.com'));
+      expect(cubit.state.opens.problem, isNotNull);
+      expect(cubit.state.canSend, isFalse);
+      cubit.setOpens(const OpensPath(' /progress/body '));
+      expect(cubit.state.draft.link, '/progress/body');
+      expect(cubit.state.canSend, isTrue);
+    });
+
+    test('another link is another request', () async {
+      when(() => repository.send(any()))
+          .thenAnswer((_) async => const Err(NetworkFailure()));
+      fill();
+      await cubit.send();
+      cubit.setOpens(OpensDestination(programs));
+      await cubit.send();
+      final [first, second] = requests();
+      expect(second.id, isNot(first.id));
+    });
+
+    test('after a send the form opens the default screen again', () async {
+      fill();
+      cubit.setOpens(OpensDestination(programs));
+      await cubit.send();
+      expect(cubit.state.opens, const OpensDefault());
+      expect(cubit.state.draft.link, isNull);
     });
   });
 }
