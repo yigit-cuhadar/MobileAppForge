@@ -123,13 +123,14 @@ void main() {
 
   tearDown(() => directory.deleteSync(recursive: true));
 
-  FirebaseTelemetry telemetry() => FirebaseTelemetry(
-    allowed: true,
-    collectUnanswered: true,
-    directory: () async => directory,
-    analytics: analytics,
-    crashlytics: crashlytics,
-  );
+  FirebaseTelemetry telemetry({bool collectUnanswered = true}) =>
+      FirebaseTelemetry(
+        allowed: true,
+        collectUnanswered: collectUnanswered,
+        directory: () async => directory,
+        analytics: analytics,
+        crashlytics: crashlytics,
+      );
 
   /// The telemetry the cubit drives.
   late TrackedTelemetry subject;
@@ -138,7 +139,7 @@ void main() {
   late ValueNotifier<bool> deleting;
   setUp(() => deleting = ValueNotifier(false));
 
-  ConsentCubit build() => ConsentCubit(
+  ConsentCubit build({bool collectUnanswered = true}) => ConsentCubit(
     watchAuthUser: WatchAuthUser(auth),
     getCurrentUser: GetCurrentUser(auth),
     deletionUnderway: deleting,
@@ -146,6 +147,7 @@ void main() {
     saveConsent: SaveAnalyticsConsent(consents),
     followUser: FollowAnalyticsUser(subject),
     applyConsent: ApplyAnalyticsConsent(subject),
+    collectUnanswered: collectUnanswered,
   );
 
   /// Lets the cubit see the events, then waits until every change it asked
@@ -190,6 +192,20 @@ void main() {
       await cubit.close();
     },
   );
+
+  test('opting in, a user who never answered is not collected, and shown as '
+      'not sharing', () async {
+    subject = TrackedTelemetry(telemetry(collectUnanswered: false));
+    final cubit = build(collectUnanswered: false);
+    await signIn(guestA);
+    await answer('a', null);
+    expect(collecting, isFalse);
+    expect(cubit.state.sharing, isFalse);
+    await answer('a', true);
+    expect(collecting, isTrue);
+    expect(cubit.state.sharing, isTrue);
+    await cubit.close();
+  });
 
   test('a no stops collection for that user', () async {
     final cubit = build();
@@ -281,7 +297,7 @@ void main() {
 
     deleting.value = true;
     await settle();
-    expect(cubit.state, const ConsentState());
+    expect(cubit.state, const ConsentState(collectUnanswered: true));
     // The server deleted A's document.
     await answer('a', null);
     expect(cubit.state.loaded, isFalse);
@@ -291,7 +307,7 @@ void main() {
     when(() => auth.currentUser).thenReturn(null);
     deleting.value = false;
     await settle();
-    expect(cubit.state, const ConsentState());
+    expect(cubit.state, const ConsentState(collectUnanswered: true));
 
     await signIn(guestB);
     await answer('b', null);
@@ -421,7 +437,11 @@ void main() {
       await cubit.answer(true);
     },
     expect: () => [
-      const ConsentState(uid: 'a', stored: (consent: false, fromServer: true)),
+      const ConsentState(
+        collectUnanswered: true,
+        uid: 'a',
+        stored: (consent: false, fromServer: true),
+      ),
       isA<ConsentState>()
           .having((s) => s.sharing, 'sharing', false)
           .having((s) => s.failure, 'failure', isA<NetworkFailure>()),

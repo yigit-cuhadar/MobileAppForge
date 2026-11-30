@@ -51,7 +51,7 @@ void main() {
   testWidgets('the app rows come first, then the switch and the policy', (
     tester,
   ) async {
-    await pump(tester, const ConsentState());
+    await pump(tester, const ConsentState(collectUnanswered: true));
     final top = tester.getTopLeft(find.text('[LEADING]')).dy;
     expect(
       tester.getTopLeft(find.text('Share usage data')).dy,
@@ -62,7 +62,7 @@ void main() {
   });
 
   testWidgets('the switch waits for the answer to be read', (tester) async {
-    await pump(tester, const ConsentState());
+    await pump(tester, const ConsentState(collectUnanswered: true));
     expect(shareSwitch(tester).onChanged, isNull);
   });
 
@@ -71,21 +71,42 @@ void main() {
   ) async {
     await pump(
       tester,
-      const ConsentState(uid: 'u1', stored: (consent: null, fromServer: true)),
+      const ConsentState(
+        collectUnanswered: true,
+        uid: 'u1',
+        stored: (consent: null, fromServer: true),
+      ),
     );
     expect(shareSwitch(tester).value, isTrue);
     shareSwitch(tester).onChanged!(false);
     verify(() => consent.answer(false)).called(1);
   });
 
+  testWidgets('opting in, an unanswered user does not share; turning it on '
+      'answers yes', (tester) async {
+    await pump(
+      tester,
+      const ConsentState(
+        collectUnanswered: false,
+        uid: 'u1',
+        stored: (consent: null, fromServer: true),
+      ),
+    );
+    expect(shareSwitch(tester).value, isFalse);
+    shareSwitch(tester).onChanged!(true);
+    verify(() => consent.answer(true)).called(1);
+  });
+
   testWidgets('an answer not saved shows a snackbar', (tester) async {
     const loaded = ConsentState(
+      collectUnanswered: true,
       uid: 'u1',
       stored: (consent: false, fromServer: true),
     );
     await pump(tester, loaded);
     states.add(
       const ConsentState(
+        collectUnanswered: true,
         uid: 'u1',
         stored: (consent: false, fromServer: true),
         failure: NetworkFailure(),

@@ -20,7 +20,9 @@ import 'presentation/sync_status_cubit.dart';
 ///
 /// Consent is the boolean at the dotted [consentField] of
 /// `{consentCollection}/{uid}`. Deletion calls the callable [deleteFunction]
-/// in [functionsRegion] (see [CallableAccountRepository]). Needs
+/// in [functionsRegion] (see [CallableAccountRepository]).
+/// [collectUnanswered] is the value the app gave `initFirebase`, so the
+/// consent switch shows what applies to a user who never answered. Needs
 /// `AuthModule`, and the app's [LocalAccountData] and [AccountEvents].
 class AccountModule implements FeatureModule {
   const AccountModule({
@@ -29,6 +31,7 @@ class AccountModule implements FeatureModule {
     required this.consentField,
     required this.deleteFunction,
     required this.functionsRegion,
+    required this.collectUnanswered,
   });
 
   final Telemetry telemetry;
@@ -36,6 +39,7 @@ class AccountModule implements FeatureModule {
   final String consentField;
   final String deleteFunction;
   final String functionsRegion;
+  final bool collectUnanswered;
 
   @override
   void register(GetIt sl) {
@@ -76,6 +80,7 @@ class AccountModule implements FeatureModule {
           saveConsent: sl(),
           followUser: sl(),
           applyConsent: sl(),
+          collectUnanswered: collectUnanswered,
         ),
       )
       ..registerFactory(

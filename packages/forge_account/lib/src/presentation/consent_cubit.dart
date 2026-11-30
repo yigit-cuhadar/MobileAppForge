@@ -9,7 +9,16 @@ import '../domain/account_usecases.dart';
 import '../domain/consent_repository.dart';
 
 class ConsentState extends Equatable {
-  const ConsentState({this.uid, this.stored, this.failure});
+  const ConsentState({
+    required this.collectUnanswered,
+    this.uid,
+    this.stored,
+    this.failure,
+  });
+
+  /// Whether a user who never answered is collected for: the app's
+  /// `collectUnanswered`, as given to `initFirebase`.
+  final bool collectUnanswered;
 
   /// Whose answer [stored] is; null until read.
   final String? uid;
@@ -22,15 +31,17 @@ class ConsentState extends Equatable {
 
   bool get loaded => stored != null;
 
-  /// Whether the user shares usage data: on unless they said no.
-  bool get sharing => stored?.consent ?? true;
+  /// Whether the user shares usage data: their answer, or
+  /// [collectUnanswered] when they never gave one.
+  bool get sharing => stored?.consent ?? collectUnanswered;
 
   @override
-  List<Object?> get props => [uid, stored, failure];
+  List<Object?> get props => [collectUnanswered, uid, stored, failure];
 }
 
 /// App-wide: follows the signed-in user's analytics consent, guests
-/// included, and applies it to collection; no answer collects. Collection
+/// included, and applies it to collection; a user who never answered shows
+/// and is collected as [collectUnanswered] says. Collection
 /// is per user: from a user change until the new user's answer is read it
 /// is off, and it stays off when that read fails. While an account is being
 /// deleted its consent is not followed: the server deleting the user's
@@ -45,7 +56,8 @@ class ConsentCubit extends Cubit<ConsentState> {
     required this._saveConsent,
     required this._followUser,
     required this._applyConsent,
-  }) : super(const ConsentState()) {
+    required this._collectUnanswered,
+  }) : super(ConsentState(collectUnanswered: _collectUnanswered)) {
     _userSubscription = watchAuthUser()
         .map((user) => user?.id)
         .distinct()
@@ -59,6 +71,7 @@ class ConsentCubit extends Cubit<ConsentState> {
   final SaveAnalyticsConsent _saveConsent;
   final FollowAnalyticsUser _followUser;
   final ApplyAnalyticsConsent _applyConsent;
+  final bool _collectUnanswered;
   late final StreamSubscription<String?> _userSubscription;
   StreamSubscription<StoredConsent>? _consentSubscription;
   String? _uid;
@@ -81,7 +94,8 @@ class ConsentCubit extends Cubit<ConsentState> {
     unawaited(_consentSubscription?.cancel());
     _consentSubscription = null;
     // Never show the previous user's answer.
-    if (state != const ConsentState()) emit(const ConsentState());
+    final empty = ConsentState(collectUnanswered: _collectUnanswered);
+    if (state != empty) emit(empty);
   }
 
   void _watch() {
@@ -89,7 +103,13 @@ class ConsentCubit extends Cubit<ConsentState> {
     if (uid == null || _deletionUnderway.value) return;
     _consentSubscription = _watchConsent(uid).listen(
       (stored) {
-        emit(ConsentState(uid: uid, stored: stored));
+        emit(
+          ConsentState(
+            collectUnanswered: _collectUnanswered,
+            uid: uid,
+            stored: stored,
+          ),
+        );
         // A cached copy without an answer may predate a no given on
         // another device, so it changes nothing yet.
         if (stored.consent == null && !stored.fromServer) return;
@@ -116,7 +136,12 @@ class ConsentCubit extends Cubit<ConsentState> {
     final result = await _saveConsent((uid: uid, consent: consent));
     if (result.failureOrNull case final failure? when !isClosed) {
       emit(
-        ConsentState(uid: state.uid, stored: state.stored, failure: failure),
+        ConsentState(
+          collectUnanswered: _collectUnanswered,
+          uid: state.uid,
+          stored: state.stored,
+          failure: failure,
+        ),
       );
     }
   }

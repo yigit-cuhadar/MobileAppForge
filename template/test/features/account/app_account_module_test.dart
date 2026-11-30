@@ -38,6 +38,14 @@ void main() {
       contains("data.settings.keys().hasOnly(['analyticsConsent'])"),
     );
   });
+
+  test('consent is opt-in, the same for telemetry and the switch', () {
+    expect(AppAccountModule.collectUnanswered, isFalse);
+    expect(
+      File('lib/app/bootstrap.dart').readAsStringSync(),
+      contains('collectUnanswered: AppAccountModule.collectUnanswered,'),
+    );
+  });
   // functions:start
 
   test('the delete function is the one the functions export', () {
