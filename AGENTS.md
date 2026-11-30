@@ -69,7 +69,9 @@ belongs to.
 - CI runs `tools/docs_check.py`: a path, a section reference (`Open ›
   Waits outside`) or a date in the docs that no longer matches the repo
   fails the PR.
-- Rules for every app go here; a phase's procedure goes in its workflow file.
+- Rules for every app go here; a phase's procedure goes in its workflow
+  file, and an app's own procedure (content batches and the like) in that
+  app's `workflow/<topic>.md`.
 - A fact about this machine or these accounts goes in `LOCAL.md`, never in a
   repo: both repos may be public.
 - Markdown files are only these, in the forge and in every app; paths are
@@ -82,7 +84,7 @@ belongs to.
   | `AGENTS.md`, `template/AGENTS.md` | The forge's rules; an app's commands and pointers |
   | `CLAUDE.md` | `@AGENTS.md` only, for Claude Code |
   | `README.md` | The repo's front page for people |
-  | `workflow/*.md` | One procedure per phase |
+  | `workflow/*.md` | One procedure per phase; in an app, one of its own procedures |
   | `.claude/agents/*.md` | One sub-agent per role |
   | `SPEC.md`, `template/SPEC.md` | The app's state |
   | `design/decisions.md` | An app's design picks (`workflow/design.md`) |
