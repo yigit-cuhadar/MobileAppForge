@@ -76,6 +76,23 @@ void main() {
       ).called(1);
     });
 
+    test('sends the link when the draft has one', () async {
+      await repository.send((
+        id: request.id,
+        draft: request.draft.copyWith(link: () => '/programs'),
+      ));
+      verify(
+        () => callable.call<Object?>({
+          'requestId': request.id,
+          'locale': 'en',
+          'title': 'New programs',
+          'body': 'Go.',
+          'audience': 'everyone',
+          'link': '/programs',
+        }),
+      ).called(1);
+    });
+
     test('says when the request was sent before', () async {
       when(
         () => result.data,
@@ -277,6 +294,7 @@ void main() {
       'title': 'Later',
       'body': 'Soon.',
       'audience': 'free',
+      'link': '/programs',
       'status': 'scheduled',
       'sentBy': 'admin1',
       'senderEmail': 'a@x.com',
@@ -294,9 +312,11 @@ void main() {
     expect(later.audience, AnnouncementAudience.free);
     expect(later.scheduledFor, DateTime(2026, 12, 1, 9));
     expect(later.sender, 'a@x.com');
+    expect(later.link, '/programs');
     expect(gone.status, AnnouncementStatus.cancelled);
     expect(gone.audience, AnnouncementAudience.everyone);
     expect(gone.sender, 'admin2', reason: 'old rows show the uid');
+    expect(gone.link, isNull);
   });
 
   test('the history is the latest announcements, newest first', () async {

@@ -65,6 +65,7 @@ class CallableAdminAnnouncementRepository
     'title': draft.title,
     'body': draft.body,
     'audience': draft.audience.name,
+    'link': ?draft.link,
   };
 
   Future<Map<Object?, Object?>> _call(
@@ -165,6 +166,10 @@ class CallableAdminAnnouncementRepository
           'free' => AnnouncementAudience.free,
           'premium' => AnnouncementAudience.premium,
           _ => AnnouncementAudience.everyone,
+        },
+        link: switch (data['link']) {
+          final String link when link.isNotEmpty => link,
+          _ => null,
         },
         scheduledFor: _date(data['scheduledFor']),
         sentBy: '${data['sentBy'] ?? ''}',

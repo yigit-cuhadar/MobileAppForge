@@ -4,6 +4,7 @@ import 'package:forge_core/forge_core.dart';
 import '../../access/domain/access_usecases.dart';
 import '../domain/announcement.dart';
 import '../domain/announcement_admin_usecases.dart';
+import 'announcement_opens.dart';
 
 enum AnnouncementSendStatus {
   /// Nothing sent yet.
@@ -39,6 +40,7 @@ class AnnouncementsState extends Equatable {
   const AnnouncementsState({
     required this.languages,
     required this.draft,
+    this.opens = const OpensDefault(),
     this.lastAttempt,
     this.status = AnnouncementSendStatus.editing,
     this.failure,
@@ -58,6 +60,9 @@ class AnnouncementsState extends Equatable {
   /// The app languages a draft can go to.
   final Set<String> languages;
   final AnnouncementDraft draft;
+
+  /// What the "Opens" fields hold; the draft's link is its [AnnouncementOpens.link].
+  final AnnouncementOpens opens;
 
   /// The last request sent and not known to have gone through: its id and
   /// trimmed draft. Sending the same trimmed text again reuses the id, so
@@ -105,15 +110,18 @@ class AnnouncementsState extends Equatable {
   bool get canSend =>
       status != AnnouncementSendStatus.sending &&
       draft.problemsIn(languages).isEmpty &&
+      opens.problem == null &&
       scheduleProblem == null;
 
   bool get canTest =>
       testStatus != AnnouncementTestStatus.sending &&
       status != AnnouncementSendStatus.sending &&
-      draft.problemsIn(languages).isEmpty;
+      draft.problemsIn(languages).isEmpty &&
+      opens.problem == null;
 
   AnnouncementsState copyWith({
     AnnouncementDraft? draft,
+    AnnouncementOpens? opens,
     AnnouncementRequest? Function()? lastAttempt,
     AnnouncementSendStatus? status,
     Failure? failure,
@@ -131,6 +139,7 @@ class AnnouncementsState extends Equatable {
   }) => AnnouncementsState(
     languages: languages,
     draft: draft ?? this.draft,
+    opens: opens ?? this.opens,
     lastAttempt: lastAttempt != null ? lastAttempt() : this.lastAttempt,
     status: status ?? this.status,
     // The outcome of a send belongs to its status and goes with it.
@@ -159,6 +168,7 @@ class AnnouncementsState extends Equatable {
   List<Object?> get props => [
     languages,
     draft,
+    opens,
     lastAttempt,
     status,
     failure,
@@ -230,6 +240,10 @@ class AnnouncementsCubit extends Cubit<AnnouncementsState> {
   void setAudience(AnnouncementAudience audience) =>
       _edit(state.draft.copyWith(audience: audience));
 
+  /// What a tap opens; the draft takes its link.
+  void setOpens(AnnouncementOpens opens) =>
+      _edit(state.draft.copyWith(link: () => opens.link), opens: opens);
+
   /// Sends now, or at a time: the next full hour at least an hour away to
   /// begin with, which the page's pickers then change.
   void setScheduled(bool scheduled) {
@@ -245,12 +259,13 @@ class AnnouncementsCubit extends Cubit<AnnouncementsState> {
 
   /// Not while sending: the form is locked then. The last send's outcome
   /// stays until the next send.
-  void _edit(AnnouncementDraft draft) {
+  void _edit(AnnouncementDraft draft, {AnnouncementOpens? opens}) {
     if (state.status == AnnouncementSendStatus.sending) return;
-    if (draft == state.draft) return;
+    if (draft == state.draft && (opens ?? state.opens) == state.opens) return;
     emit(
       state.copyWith(
         draft: draft,
+        opens: opens,
         scheduleProblem: () => _scheduleProblem(draft),
       ),
     );
@@ -296,6 +311,7 @@ class AnnouncementsCubit extends Cubit<AnnouncementsState> {
               locale: request.draft.locale,
               audience: request.draft.audience,
             ),
+            opens: const OpensDefault(),
             lastAttempt: () => null,
             status: AnnouncementSendStatus.sent,
             sent: sent,

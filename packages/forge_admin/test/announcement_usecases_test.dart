@@ -57,6 +57,16 @@ void main() {
         ['title', 'body'],
       );
     });
+    test('a link must be a path in the app, and survives trimming', () {
+      final linked = draft.copyWith(link: () => '/programs');
+      expect(linked.problemsIn(languages), isEmpty);
+      expect(linked.trimmed.link, '/programs');
+      for (final link in ['', 'programs', '//evil.com', 'https://evil.com']) {
+        expect(fields(draft.copyWith(link: () => link)), [
+          'link',
+        ], reason: link);
+      }
+    });
   });
 
   test('a request still sending after 5 minutes has an unknown outcome', () {

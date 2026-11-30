@@ -24,13 +24,14 @@ enum AnnouncementAudience { everyone, free, premium }
 
 /// An announcement as the admin types it. It goes to the devices of
 /// [locale] in [audience] (`announcements_<locale>`, or its `_free` or
-/// `_premium` topic), now or at [scheduleAt].
+/// `_premium` topic), now or at [scheduleAt]; a tap opens [link].
 class AnnouncementDraft extends Equatable {
   const AnnouncementDraft({
     required this.locale,
     this.title = '',
     this.body = '',
     this.audience = AnnouncementAudience.everyone,
+    this.link,
     this.scheduleAt,
   });
 
@@ -38,6 +39,10 @@ class AnnouncementDraft extends Equatable {
   final String title;
   final String body;
   final AnnouncementAudience audience;
+
+  /// The app path a tap opens ([isAppLink]); null for the app's default
+  /// screen.
+  final String? link;
 
   /// When to send it; null sends it now. The function takes a minute to 30
   /// days ahead.
@@ -49,11 +54,12 @@ class AnnouncementDraft extends Equatable {
     title: title.trim(),
     body: body.trim(),
     audience: audience,
+    link: link,
     scheduleAt: scheduleAt,
   );
 
   /// What the send function would refuse, by field: `locale` (not one of
-  /// [languages]), `title`, `body`.
+  /// [languages]), `title`, `body`, `link`.
   List<AnnouncementProblem> problemsIn(Set<String> languages) {
     final text = trimmed;
     return [
@@ -71,6 +77,8 @@ class AnnouncementDraft extends Equatable {
           'body',
           'longer than ${AnnouncementLimits.body} characters',
         ),
+      if (link case final link? when !isAppLink(link))
+        const AnnouncementProblem('link', 'not a path in the app'),
     ];
   }
 
@@ -79,17 +87,19 @@ class AnnouncementDraft extends Equatable {
     String? title,
     String? body,
     AnnouncementAudience? audience,
+    String? Function()? link,
     DateTime? Function()? scheduleAt,
   }) => AnnouncementDraft(
     locale: locale ?? this.locale,
     title: title ?? this.title,
     body: body ?? this.body,
     audience: audience ?? this.audience,
+    link: link != null ? link() : this.link,
     scheduleAt: scheduleAt != null ? scheduleAt() : this.scheduleAt,
   );
 
   @override
-  List<Object?> get props => [locale, title, body, audience, scheduleAt];
+  List<Object?> get props => [locale, title, body, audience, link, scheduleAt];
 }
 
 /// Where a recorded announcement stands; [unknown] for a status this panel
@@ -121,6 +131,7 @@ class Announcement extends Equatable {
     required this.requestedAt,
     required this.sentAt,
     this.audience = AnnouncementAudience.everyone,
+    this.link,
     this.scheduledFor,
     this.senderEmail,
   });
@@ -134,6 +145,10 @@ class Announcement extends Equatable {
 
   /// Everyone for requests from before audiences.
   final AnnouncementAudience audience;
+
+  /// The app path a tap opens; null for the app's default screen (and on
+  /// requests from before links).
+  final String? link;
 
   /// When a scheduled request is (or was) due; null for one sent at once.
   final DateTime? scheduledFor;
@@ -161,6 +176,7 @@ class Announcement extends Equatable {
     body,
     status,
     audience,
+    link,
     scheduledFor,
     sentBy,
     senderEmail,

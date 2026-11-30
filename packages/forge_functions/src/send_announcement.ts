@@ -37,6 +37,23 @@ export const MAX_SCHEDULE_AHEAD_MS = 30 * 24 * 60 * 60 * 1000;
  */
 export const TIME_TO_LIVE_SECONDS = 3 * 24 * 60 * 60;
 
+/** The longest link [isAppLink] accepts. */
+export const MAX_LINK = 256;
+
+// Control characters are what it refuses.
+// eslint-disable-next-line no-control-regex
+const APP_LINK = /^\/(?![/\\])[^\s\\\x00-\x1f\x7f]*$/;
+
+/**
+ * Whether [link] is a path inside the app, such as `/programs/p1?tab=2`:
+ * it starts with one `/` (never `//` or `/\`, which URL parsers read as
+ * another host), so it has no scheme or host, holds no whitespace, control
+ * character or backslash, and is at most [MAX_LINK] long. The same rule as
+ * forge_core's `isAppLink`, which the app applies again before opening it.
+ */
+export const isAppLink = (link: string): boolean =>
+  link.length <= MAX_LINK && APP_LINK.test(link);
+
 /**
  * FCM error codes (`messaging/<code>`) after which FCM certainly did not
  * accept the message, so sending the request again cannot duplicate it.
@@ -111,6 +128,11 @@ export interface Announcement {
   title: string;
   body: string;
   audience: Audience;
+  /**
+   * The app path a tap opens ([isAppLink]), sent as `data.link`; without
+   * one the app opens its default screen.
+   */
+  link?: string;
 }
 
 export type AnnouncementStatus =
@@ -250,7 +272,8 @@ export type ParsedRequest =
 
 /**
  * The request, trimmed, or an `invalid-input` error. `audience` defaults
- * to everyone (panels from before it), `scheduleAt` is epoch milliseconds
+ * to everyone (panels from before it), `link` is optional ([isAppLink];
+ * null or absent: none), `scheduleAt` is epoch milliseconds
  * [MIN_SCHEDULE_AHEAD_MS] to [MAX_SCHEDULE_AHEAD_MS] after [nowMillis], and
  * `test: true` needs no request id and takes no `scheduleAt`.
  */
@@ -262,7 +285,8 @@ export function parseRequest(
   const input = (typeof data === "object" && data !== null ? data : {}) as {
     [key: string]: unknown;
   };
-  const { requestId, locale, audience = "everyone", scheduleAt, test } = input;
+  const { requestId, locale, audience = "everyone", link, scheduleAt, test } =
+    input;
   if (test !== undefined && typeof test !== "boolean") {
     throw invalid("test", "test must be a boolean.");
   }
@@ -293,11 +317,22 @@ export function parseRequest(
     }
     return trimmed;
   };
+  if (
+    link !== undefined &&
+    link !== null &&
+    (typeof link !== "string" || !isAppLink(link))
+  ) {
+    throw invalid(
+      "link",
+      `link must be a path in the app: one leading /, no host, at most ${MAX_LINK} characters.`,
+    );
+  }
   const announcement: Announcement = {
     locale,
     title: text("title", MAX_TITLE),
     body: text("body", MAX_BODY),
     audience: audience as Audience,
+    ...(typeof link === "string" ? { link } : {}),
   };
   if (scheduleAt !== undefined && scheduleAt !== null) {
     if (test === true) {
@@ -347,6 +382,7 @@ export function decideClaim(
     stored.title === announcement.title &&
     stored.body === announcement.body &&
     (stored.audience ?? "everyone") === announcement.audience &&
+    stored.link === announcement.link &&
     stored.scheduledForMillis === scheduledForMillis;
   if (!same) {
     throw new HttpsError(
@@ -391,17 +427,18 @@ export function topicOf(announcement: Announcement, prefix: string): string {
 }
 
 /**
- * The notification of [announcement], dropped [TIME_TO_LIVE_SECONDS] after
- * [nowSeconds].
+ * The notification of [announcement], with its link as `data.link`,
+ * dropped [TIME_TO_LIVE_SECONDS] after [nowSeconds].
  */
-function notification(
+export function notification(
   announcement: Announcement,
   nowSeconds: number,
   androidChannel: string,
 ): BaseMessage {
-  const { title, body } = announcement;
+  const { title, body, link } = announcement;
   return {
     notification: { title, body },
+    ...(link === undefined ? {} : { data: { link } }),
     android: {
       ttl: TIME_TO_LIVE_SECONDS * 1000,
       notification: { channelId: androidChannel },
@@ -640,6 +677,7 @@ const announcementOf = (stored: StoredAnnouncement): Announcement => ({
   title: stored.title,
   body: stored.body,
   audience: stored.audience,
+  ...(typeof stored.link === "string" ? { link: stored.link } : {}),
 });
 
 const hasCode = (error: unknown, code: string) =>
