@@ -11,6 +11,7 @@ import '../../shell/admin_panel.dart';
 import '../domain/announcement.dart';
 import 'announcement_text.dart';
 import 'announcements_cubit.dart';
+import 'opens_fields.dart';
 import 'send_confirm_dialog.dart';
 
 /// The widest the page grows on a desktop screen.
@@ -240,7 +241,7 @@ class _AnnouncementsView extends StatelessWidget {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       spacing: Gap.md,
-                      children: [_Form(setup), const _History()],
+                      children: [_Form(setup), _History(setup)],
                     );
                   }
                   return Row(
@@ -248,7 +249,7 @@ class _AnnouncementsView extends StatelessWidget {
                     spacing: Gap.md,
                     children: [
                       SizedBox(width: _formWidth, child: _Form(setup)),
-                      const Expanded(child: _History()),
+                      Expanded(child: _History(setup)),
                     ],
                   );
                 },
@@ -270,7 +271,10 @@ class _Form extends StatelessWidget {
     final cubit = context.read<AnnouncementsCubit>();
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (_) => SendConfirmDialog(draft: cubit.state.draft.trimmed),
+      builder: (_) => SendConfirmDialog(
+        draft: cubit.state.draft.trimmed,
+        opens: opensLabel(cubit.state.opens, setup),
+      ),
     );
     if (confirmed ?? false) await cubit.send();
   }
@@ -300,7 +304,8 @@ class _Form extends StatelessWidget {
         children: [
           Text(
             'A push notification to the devices that allowed notifications, '
-            'for its audience and language. Tapping it opens ${setup.opens}.',
+            'for its audience and language. Tapping it opens the screen '
+            'below.',
             style: text.bodySmall?.copyWith(color: colors.inkMuted),
           ),
           Column(
@@ -353,6 +358,7 @@ class _Form extends StatelessWidget {
             multiline: true,
             onChanged: cubit.setBody,
           ),
+          OpensFields(setup),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: Gap.sm,
@@ -568,7 +574,9 @@ class _OutcomeBox extends StatelessWidget {
 /// The history: scheduled announcements first, in their own section with
 /// Cancel, then the rest, newest first.
 class _History extends StatelessWidget {
-  const _History();
+  const _History(this.setup);
+
+  final AnnouncementsSetup setup;
 
   Future<void> _confirmThenCancel(
     BuildContext context,
@@ -685,6 +693,7 @@ class _History extends StatelessWidget {
                 if (i > 0) const Divider(height: Gap.lg),
                 _HistoryRow(
                   announcement,
+                  setup: setup,
                   cancelling: state.cancelling.contains(announcement.id),
                   onCancel: () => _confirmThenCancel(context, announcement),
                 ),
@@ -694,7 +703,7 @@ class _History extends StatelessWidget {
             for (final (i, announcement) in past.indexed) ...[
               if (i > 0 || (failure != null && scheduled.isEmpty))
                 const Divider(height: Gap.lg),
-              _HistoryRow(announcement),
+              _HistoryRow(announcement, setup: setup),
             ],
           ],
         ),
@@ -706,11 +715,13 @@ class _History extends StatelessWidget {
 class _HistoryRow extends StatelessWidget {
   const _HistoryRow(
     this.announcement, {
+    required this.setup,
     this.cancelling = false,
     this.onCancel,
   });
 
   final Announcement announcement;
+  final AnnouncementsSetup setup;
   final bool cancelling;
 
   /// Given for a scheduled one: asks, then cancels it.
@@ -741,7 +752,8 @@ class _HistoryRow extends StatelessWidget {
         Text(a.title, style: text.titleSmall),
         Text(a.body, style: text.bodyMedium?.copyWith(color: colors.inkMuted)),
         Text(
-          '${audienceLabel(a.audience)} · ${a.locale} · $when · by ${a.sender}',
+          '${audienceLabel(a.audience)} · ${a.locale} · opens '
+          '${linkLabel(a.link, setup)} · $when · by ${a.sender}',
           style: text.bodySmall?.copyWith(color: colors.inkMuted),
         ),
         Row(

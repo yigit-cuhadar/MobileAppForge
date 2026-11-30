@@ -3,6 +3,7 @@ library;
 
 export 'package:equatable/equatable.dart';
 
+export 'src/app_link.dart';
 export 'src/di.dart';
 export 'src/env.dart';
 export 'src/failure.dart';

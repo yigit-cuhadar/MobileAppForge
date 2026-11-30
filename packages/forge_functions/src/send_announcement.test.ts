@@ -8,12 +8,14 @@ import { NOT_SCHEDULED, cancelAnnouncementOf } from "./cancel_announcement";
 import {
   AnnouncementStore,
   MAX_BODY,
+  MAX_LINK,
   MAX_SCHEDULE_AHEAD_MS,
   MAX_TITLE,
   MIN_SCHEDULE_AHEAD_MS,
   Reason,
   StoredAnnouncement,
   TIME_TO_LIVE_SECONDS,
+  isAppLink,
   sendAnnouncementOf,
 } from "./send_announcement";
 import { sendScheduledOf } from "./send_scheduled_announcement";
@@ -100,8 +102,8 @@ function fakeStore(
       const doc = docs.get(id);
       if (doc?.status !== "scheduled") return undefined;
       docs.set(id, { ...doc, status: "sending" });
-      const { locale, title, body, audience } = doc;
-      return { locale, title, body, audience };
+      const { locale, title, body, audience, link } = doc;
+      return { locale, title, body, audience, ...(link ? { link } : {}) };
     },
     async cancel(id, by, decide) {
       if (decide(docs.get(id))) {
@@ -643,5 +645,107 @@ describe("cancelAnnouncementOf", () => {
       cancelAnnouncementOf(caller(), { id: "x" }, store),
       refusedWith("invalid-argument", Reason.invalidInput, "id"),
     );
+  });
+});
+
+describe("links", () => {
+  const at = nowMs + 3_600_000;
+
+  test("a link is a path inside the app", () => {
+    for (const link of [
+      "/",
+      "/programs",
+      "/programs/catalogue/p%201",
+      "/exercises/list?muscle=chest",
+      "/programs/catalogue/%E0%A4%A4",
+      "/a".repeat(MAX_LINK / 2),
+    ]) {
+      assert.ok(isAppLink(link), link);
+    }
+    for (const link of [
+      "",
+      "programs",
+      "//evil.com/x",
+      "/\\evil.com",
+      "https://evil.com",
+      "javascript:alert(1)",
+      "/a b",
+      "/a\nb",
+      "/a\u0000",
+      "/a\\b",
+      `/${"a".repeat(MAX_LINK)}`,
+      "/%",
+      "/programs/catalogue/%zz",
+      "/programs/catalogue/%E0%A4%A",
+      "/programs/catalogue/%E0%A4",
+    ]) {
+      assert.ok(!isAppLink(link), JSON.stringify(link));
+    }
+  });
+
+  test("refuses a link that is not a path in the app", async () => {
+    const { store, docs, sent } = fakeStore();
+    for (const link of [
+      "https://evil.com",
+      "//evil.com",
+      "programs",
+      "",
+      "/programs/catalogue/%E0%A4%A",
+      42,
+    ]) {
+      await assert.rejects(
+        send(caller(), request({ link }), store),
+        refusedWith("invalid-argument", Reason.invalidInput, "link"),
+        `expected ${JSON.stringify(link)} to be refused`,
+      );
+    }
+    assert.equal(sent.length, 0);
+    assert.equal(docs.size, 0);
+  });
+
+  test("is sent as data.link and stored", async () => {
+    const { store, sent, stored } = fakeStore();
+    await send(caller(), request({ link: "/programs" }), store);
+    assert.deepEqual(sent[0].data, { link: "/programs" });
+    assert.equal(stored("req_12345678").link, "/programs");
+  });
+
+  test("without one, or with null, no data and nothing stored", async () => {
+    for (const link of [undefined, null]) {
+      const { store, sent, stored } = fakeStore();
+      await send(caller(), request({ link }), store);
+      assert.equal(sent[0].data, undefined);
+      assert.ok(!("link" in stored("req_12345678")));
+    }
+  });
+
+  test("the same id with another link is another request", async () => {
+    const { store } = fakeStore();
+    await send(caller(), request({ link: "/programs" }), store);
+    await assert.rejects(
+      send(caller(), request({ link: "/progress" }), store),
+      refusedWith("invalid-argument", Reason.requestIdReused),
+    );
+    await assert.rejects(
+      send(caller(), request(), store),
+      refusedWith("invalid-argument", Reason.requestIdReused),
+    );
+  });
+
+  test("a scheduled one goes with its link", async () => {
+    const { store, sent } = fakeStore();
+    await send(caller(), request({ scheduleAt: at, link: "/today" }), store);
+    await sendScheduledOf({ id: "req_12345678" }, store, at, delivery);
+    assert.deepEqual(sent[0].data, { link: "/today" });
+  });
+
+  test("a test carries it too", async () => {
+    const { store, multicasts } = fakeStore({ tokens: { admin1: ["t1"] } });
+    await send(
+      caller(),
+      request({ requestId: undefined, test: true, link: "/paywall" }),
+      store,
+    );
+    assert.deepEqual(multicasts[0].data, { link: "/paywall" });
   });
 });

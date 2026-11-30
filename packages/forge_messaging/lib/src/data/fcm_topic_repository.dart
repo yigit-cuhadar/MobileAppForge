@@ -10,7 +10,8 @@ import '../domain/topic_repository.dart';
 /// [TopicRepository] over FCM topics. Messages arrive as notification
 /// messages: the system shows them while the app is in the background; in
 /// front, this shows them as local notification [notificationId], a newer
-/// one replacing it. Taps on either add [tapPayload] to [_taps].
+/// one replacing it. Taps on either add the message's payload to [_taps]:
+/// its `data.link` when it has one, else [tapPayload].
 class FcmTopicRepository implements TopicRepository {
   FcmTopicRepository(
     this._messaging,
@@ -67,9 +68,17 @@ class FcmTopicRepository implements TopicRepository {
     if (_listening) return;
     _listening = true;
     _onMessage.listen(_show);
-    _onOpened.listen((_) => _taps.add(tapPayload));
-    if (await _messaging.getInitialMessage() != null) _taps.add(tapPayload);
+    _onOpened.listen((message) => _taps.add(_payloadOf(message)));
+    if (await _messaging.getInitialMessage() case final message?) {
+      _taps.add(_payloadOf(message));
+    }
   }
+
+  /// The app checks the link before it opens anything.
+  String _payloadOf(RemoteMessage message) => switch (message.data['link']) {
+    final String link when link.isNotEmpty => link,
+    _ => tapPayload,
+  };
 
   /// iOS has no push token without APNs, and topics cannot be followed
   /// without one. Android without Play services fails to subscribe instead.
@@ -89,7 +98,7 @@ class FcmTopicRepository implements TopicRepository {
       notificationId,
       title: title ?? '',
       body: body ?? '',
-      payload: tapPayload,
+      payload: _payloadOf(message),
     );
     if (result.failureOrNull case final failure?) {
       Log.e('messaging', 'not shown: ${failure.message}');
