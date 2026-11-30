@@ -114,8 +114,8 @@ empty only when nothing independent is left, and say so. For each feature:
    the next feature without waiting for CI. A red CI comes back to this
    slot first.
 
-After each feature group, show the user a short demo and get approval before
-the next group. Record scope changes in `SPEC.md` first, then build them.
+After each feature group, show the user a short demo; the next group starts
+without waiting, and the user's corrections go to the front of the queue. Record scope changes in `SPEC.md` first, then build them.
 
 A bug that survives two fix attempts goes back to the Architect.
 
