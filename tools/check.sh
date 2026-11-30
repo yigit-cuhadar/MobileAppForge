@@ -29,5 +29,12 @@ for p in "$@"; do
     # Local-day logic: run again in a zone with daylight saving time, as
     # CI runs in UTC.
     if [ "$p" = forge_health ]; then TZ=Europe/Berlin $tool test; fi
+    # The authoring tools (Python) check the fixtures, and solve them as the
+    # Dart solver's golden answers say.
+    if [ "$p" = forge_motion ]; then
+      python3 tool/validate.py --kits test/fixtures/kits.json test/fixtures/recipes/*.json
+      python3 tool/golden.py --check test/fixtures/rig.json test/fixtures/kits.json \
+        test/fixtures/golden.json test/fixtures/recipes/*.json
+    fi
   )
 done
