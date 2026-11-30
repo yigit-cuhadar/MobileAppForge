@@ -3,11 +3,13 @@ import { FieldPath, Firestore } from "firebase-admin/firestore";
 
 import { addDays, DayRange, suffixOf } from "./dates";
 import {
+  ArmRow,
   CohortRow,
   CrashCounts,
   DayRow,
   Funnel,
   FunnelStep,
+  PaywallTest,
   ReportSource,
   RevenueEventRow,
 } from "./report";
@@ -63,6 +65,25 @@ const checked = (steps: FunnelStep[]) => {
   }
   return steps;
 };
+
+/** [test], or an error when a name could change the SQL. */
+const checkedTest = (test: PaywallTest) => {
+  const names = [
+    test.viewEvent,
+    test.purchaseEvent,
+    test.armParam,
+    test.planParam,
+    ...test.plans,
+  ];
+  for (const name of names) {
+    if (!NAME.test(name)) throw new Error(`Not a paywall test name: ${name}.`);
+  }
+  return test;
+};
+
+/** A string event parameter of a row of the events table. */
+const param = (key: string) =>
+  `(SELECT value.string_value FROM UNNEST(event_params) WHERE key = '${key}')`;
 
 /** The SQL of every report query; `@` names are query parameters. */
 export const sql = (project: string, analytics: string, funnel: FunnelStep[]) => {
@@ -158,6 +179,30 @@ export const sql = (project: string, analytics: string, funnel: FunnelStep[]) =>
           ORDER BY users DESC, title
           LIMIT 3
         ) AS topIssues`,
+    /** Views and purchases per arm (`@arms`), purchases per plan as `plan_<i>`. */
+    paywallArms: (paywallTest: PaywallTest) => {
+      const test = checkedTest(paywallTest);
+      return `
+      WITH shown AS (
+        SELECT event_name,
+          ${param(test.armParam)} AS arm,
+          ${param(test.planParam)} AS plan
+        FROM ${events}
+        WHERE ${inRange}
+          AND event_name IN ('${test.viewEvent}', '${test.purchaseEvent}')
+      )
+      SELECT arm,
+        COUNTIF(event_name = '${test.viewEvent}') AS views,${test.plans
+          .map(
+            (plan, i) => `
+        COUNTIF(event_name = '${test.purchaseEvent}' AND plan = '${plan}') AS plan_${i},`,
+          )
+          .join("")}
+        COUNTIF(event_name = '${test.purchaseEvent}') AS purchases
+      FROM shown
+      WHERE arm IN UNNEST(@arms)
+      GROUP BY arm`;
+    },
   };
 };
 
@@ -318,6 +363,23 @@ export function warehouseSource(
       // Ascending on purpose: a descending id query needs an index.
       const mrr = snapshot.docs.at(-1)?.get("mrr");
       return typeof mrr === "number" ? mrr : null;
+    },
+    async paywallArms(range, test) {
+      const rows = await run<Record<string, number> & { arm: string }>(
+        queries.paywallArms(test),
+        { ...suffixes(range), arms: test.arms },
+        { arms: ["STRING"] },
+      );
+      return rows.map(
+        (row): ArmRow => ({
+          arm: row.arm,
+          views: row.views,
+          purchases: row.purchases,
+          plans: Object.fromEntries(
+            test.plans.map((plan, i) => [plan, row[`plan_${i}`]]),
+          ),
+        }),
+      );
     },
   };
 }

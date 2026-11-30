@@ -20,6 +20,7 @@ const emptySource: ReportSource = {
   cohorts: async () => [],
   revenueEvents: async () => [],
   mrrOn: async () => null,
+  paywallArms: async () => [],
 };
 
 const snapshot = {

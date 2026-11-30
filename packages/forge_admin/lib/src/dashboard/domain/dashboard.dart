@@ -119,6 +119,44 @@ class Funnel extends Equatable {
   List<Object?> get props => [installed, steps, trialStarted, paid];
 }
 
+/// A paywall A/B test as forge_functions' `paywallTest` config counts it:
+/// the Remote Config [key] that picks the arm, each arm's label by its
+/// code, and each counted plan's label by its code, in table order.
+class PaywallTestSetup {
+  const PaywallTestSetup({
+    required this.key,
+    required this.arms,
+    required this.plans,
+  });
+
+  final String key;
+  final Map<String, String> arms;
+  final Map<String, String> plans;
+}
+
+/// An arm of the paywall test in a period: paywall views, purchases (and
+/// those of each plan, by plan code) and purchases per view.
+class PaywallArm extends Equatable {
+  const PaywallArm({
+    required this.arm,
+    this.views,
+    this.purchases,
+    this.conversion,
+    this.plans = const {},
+  });
+
+  final String arm;
+  final int? views;
+  final int? purchases;
+
+  /// From 0 to 1; null without views.
+  final double? conversion;
+  final Map<String, int?> plans;
+
+  @override
+  List<Object?> get props => [arm, views, purchases, conversion, plans];
+}
+
 /// A section of labelled figures.
 class FactSection extends Equatable {
   const FactSection(this.title, this.facts);
@@ -173,6 +211,7 @@ class Report extends Equatable {
     required this.growth,
     required this.funnel,
     required this.appSections,
+    this.paywallArms = const [],
     required this.quality,
   });
 
@@ -188,6 +227,10 @@ class Report extends Equatable {
 
   /// [DashboardMetrics.sections].
   final List<FactSection> appSections;
+
+  /// The paywall test's arms; none in a report from before the test was
+  /// counted.
+  final List<PaywallArm> paywallArms;
   final Quality quality;
 
   @override
@@ -197,6 +240,7 @@ class Report extends Equatable {
     growth,
     funnel,
     appSections,
+    paywallArms,
     quality,
   ];
 }

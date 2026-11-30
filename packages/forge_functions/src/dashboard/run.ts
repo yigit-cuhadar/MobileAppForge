@@ -7,6 +7,7 @@ import { RevenueCatProject } from "../revenuecat";
 import { dayAt, endingAt } from "./dates";
 import {
   FunnelStep,
+  PaywallTest,
   ReportContext,
   ReportMetrics,
   ReportSource,
@@ -151,6 +152,8 @@ export interface DashboardConfig {
   crashlyticsTables: string[];
   /** The install funnel's steps, in order. */
   funnel: FunnelStep[];
+  /** The paywall A/B test whose arms every report counts, if any. */
+  paywallTest?: PaywallTest;
   /** The app's own metrics, on its Analytics export. */
   metrics(warehouse: Warehouse): ReportMetrics<unknown>;
   revenueCat: RevenueCatProject;
@@ -190,6 +193,7 @@ export const liveDeps = (
       environments: project.environments,
       timeZone: config.timeZone,
       funnel: config.funnel,
+      ...(config.paywallTest ? { paywallTest: config.paywallTest } : {}),
     },
     collections: config.collections,
     fetchRevenue:

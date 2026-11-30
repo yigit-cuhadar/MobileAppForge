@@ -67,6 +67,11 @@ const _setup = DashboardSetup(
     FunnelStep('paywallSeen', 'Paywall seen'),
   ],
   metrics: SessionMetrics(),
+  paywallTest: PaywallTestSetup(
+    key: 'paywall_layout',
+    arms: {'a': 'A', 'b': 'B'},
+    plans: {'yearly': 'Yearly', 'monthly': 'Monthly'},
+  ),
 );
 
 const _maps = DashboardMaps(_setup);
@@ -104,6 +109,24 @@ Map<String, Object?> _reportMap({String from = '2026-11-14'}) => {
     'paid': 1,
   },
   'usage': {'perUser': 1.5},
+  'paywallTest': {
+    'arms': [
+      {
+        'arm': 'a',
+        'views': 50,
+        'purchases': 5,
+        'conversion': 0.1,
+        'plans': {'yearly': 4, 'monthly': 1},
+      },
+      {
+        'arm': 'b',
+        'views': 0,
+        'purchases': 0,
+        'conversion': null,
+        'plans': {'yearly': 0},
+      },
+    ],
+  },
   'quality': {
     'crashFreeUsers': 0.99,
     'handledErrors': 5,
@@ -139,6 +162,21 @@ final _report = Report(
   appSections: const [
     FactSection('Usage', [('Sessions per user', '1.5')]),
   ],
+  paywallArms: const [
+    PaywallArm(
+      arm: 'a',
+      views: 50,
+      purchases: 5,
+      conversion: 0.1,
+      plans: {'yearly': 4, 'monthly': 1},
+    ),
+    PaywallArm(
+      arm: 'b',
+      views: 0,
+      purchases: 0,
+      plans: {'yearly': 0, 'monthly': null},
+    ),
+  ],
   quality: const Quality(
     crashFreeUsers: 0.99,
     handledErrors: 5,
@@ -169,6 +207,12 @@ void main() {
         ],
         'usage': {'perUser': '1.5'},
         'quality': {'topIssues': 'none'},
+        'paywallTest': {
+          'arms': [
+            {'views': 3},
+            'odd',
+          ],
+        },
       });
 
       expect(report.range, isNull);
@@ -185,6 +229,8 @@ void main() {
         FactSection('Usage', [('Sessions per user', unknownLabel)]),
       ]);
       expect(report.quality, const Quality());
+      // An older report, or one of unknown arms, has none.
+      expect(report.paywallArms, isEmpty);
     });
 
     test('reads retention, revenue and status', () {

@@ -14,6 +14,7 @@ class DashboardMaps {
     final tiles = _map(data['tiles']);
     final funnel = _map(data['funnel']);
     final quality = _map(data['quality']);
+    final plans = _setup.paywallTest?.plans.keys ?? const <String>[];
     final from = day(data['from']);
     final to = day(data['to']);
     return Report(
@@ -44,6 +45,19 @@ class DashboardMaps {
         paid: _int(funnel['paid']),
       ),
       appSections: _setup.metrics.sections(data),
+      paywallArms: [
+        for (final row in _list(_map(data['paywallTest'])['arms']).map(_map))
+          if (_string(row['arm']) case final arm?)
+            PaywallArm(
+              arm: arm,
+              views: _int(row['views']),
+              purchases: _int(row['purchases']),
+              conversion: _double(row['conversion']),
+              plans: {
+                for (final plan in plans) plan: _int(_map(row['plans'])[plan]),
+              },
+            ),
+      ],
       quality: Quality(
         crashFreeUsers: _double(quality['crashFreeUsers']),
         handledErrors: _int(quality['handledErrors']),

@@ -11,6 +11,7 @@ class DashboardSetup {
     required this.refreshFunction,
     required this.funnel,
     required this.metrics,
+    this.paywallTest,
   });
 
   /// Where the callables are deployed.
@@ -28,6 +29,9 @@ class DashboardSetup {
   /// The funnel's steps between installing and a trial, in order.
   final List<FunnelStep> funnel;
   final DashboardMetrics metrics;
+
+  /// The paywall A/B test the functions count, if any.
+  final PaywallTestSetup? paywallTest;
 
   /// Every tile, in page order, as `buildReport` orders them.
   List<DashboardTile> get tiles => [

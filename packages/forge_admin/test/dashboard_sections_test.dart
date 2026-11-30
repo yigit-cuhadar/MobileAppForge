@@ -68,4 +68,51 @@ void main() {
       [('Program starts', '6'), ('Top program', 'None')],
     );
   });
+
+  testWidgets('the paywall test has a row per arm, plans as shares', (
+    tester,
+  ) async {
+    await _show(
+      tester,
+      const PaywallTestSection(
+        setup: PaywallTestSetup(
+          key: 'paywall_layout',
+          arms: {'a': 'A · List', 'b': 'B · Cards'},
+          plans: {'yearly': 'Yearly', 'monthly': 'Monthly'},
+        ),
+        arms: [
+          PaywallArm(
+            arm: 'a',
+            views: 50,
+            purchases: 5,
+            conversion: 0.1,
+            plans: {'yearly': 4, 'monthly': 1},
+          ),
+          PaywallArm(arm: 'b', views: 0, purchases: 0, plans: {'yearly': 0}),
+        ],
+      ),
+    );
+
+    expect(find.text('Paywall test'), findsOneWidget);
+    expect(
+      find.text('Remote Config paywall_layout · this period'),
+      findsOneWidget,
+    );
+    final table = tester.widget<DataTable>(find.byType(DataTable));
+    String cell(DataCell cell) => (cell.child as Text).data!;
+    expect(
+      [for (final column in table.columns) (column.label as Text).data],
+      ['Layout', 'Views', 'Purchases', 'Conversion', 'Yearly', 'Monthly'],
+    );
+    expect(
+      [
+        for (final row in table.rows) [for (final c in row.cells) cell(c)],
+      ],
+      [
+        ['A · List', '50', '5', '10%', '80%', '20%'],
+        ['B · Cards', '0', '0', '—', '—', '—'],
+      ],
+    );
+    expect(find.textContaining('Share usage data'), findsOneWidget);
+  });
 }

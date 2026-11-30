@@ -17,7 +17,13 @@ export 'src/app_settings/presentation/app_settings_page.dart';
 export 'src/dashboard/dashboard_admin_module.dart';
 export 'src/dashboard/dashboard_setup.dart';
 export 'src/dashboard/domain/dashboard.dart'
-    show DashboardMetrics, DashboardTile, FactSection, FunnelStep, TileKind;
+    show
+        DashboardMetrics,
+        DashboardTile,
+        FactSection,
+        FunnelStep,
+        PaywallTestSetup,
+        TileKind;
 export 'src/dashboard/presentation/dashboard_format.dart'
     show countLabel, unknownLabel;
 export 'src/dashboard/presentation/dashboard_page.dart';

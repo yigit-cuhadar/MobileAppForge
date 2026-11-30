@@ -115,6 +115,9 @@ class _DashboardView extends StatelessWidget {
           retention,
           revenue,
           ...report.appSections.map(FactsSection.new),
+          if ((setup.paywallTest, report.paywallArms)
+              case (final paywallTest?, final arms) when arms.isNotEmpty)
+            PaywallTestSection(setup: paywallTest, arms: arms),
           QualitySection(quality: report.quality),
         ]),
       ] else ...[

@@ -306,6 +306,65 @@ class RevenueSection extends StatelessWidget {
   }
 }
 
+/// The paywall A/B test's arms in the period, one row each.
+class PaywallTestSection extends StatelessWidget {
+  const PaywallTestSection({
+    super.key,
+    required this.setup,
+    required this.arms,
+  });
+
+  final PaywallTestSetup setup;
+  final List<PaywallArm> arms;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SectionCard.plain(
+      title: 'Paywall test',
+      note: 'Remote Config ${setup.key} · this period',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Gap.sm,
+        children: [
+          _Table(
+            columns: [
+              'Layout',
+              'Views',
+              'Purchases',
+              'Conversion',
+              ...setup.plans.values,
+            ],
+            rows: [
+              for (final arm in arms)
+                [
+                  setup.arms[arm.arm] ?? arm.arm,
+                  countLabel(arm.views),
+                  countLabel(arm.purchases),
+                  shareLabel(arm.conversion),
+                  // A plan's share of the arm's purchases.
+                  for (final plan in setup.plans.keys)
+                    shareLabel(switch ((arm.plans[plan], arm.purchases)) {
+                      (final part?, final whole?) when whole > 0 =>
+                        part / whole,
+                      _ => null,
+                    }),
+                ],
+            ],
+          ),
+          Text(
+            'Users who turned off Share usage data are not counted. The '
+            'winner is read in Firebase A/B Testing.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// One of the app's sections ([DashboardMetrics.sections]).
 class FactsSection extends StatelessWidget {
   const FactsSection(this.section, {super.key});
