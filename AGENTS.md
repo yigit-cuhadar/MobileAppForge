@@ -2,7 +2,7 @@
 
 A system for building many Flutter + Firebase apps. This repo holds the
 workflow, shared packages and app template. Each app is its own repo, cloned
-into `apps/<name>` (gitignored here). Always work from this root.
+into `apps/<name>` (gitignored here).
 
 Talk to the user in their language. Code, comments and commits are English.
 
@@ -30,9 +30,8 @@ from this file.
 3. **Design** — `workflow/design.md`. After every feature is ticked; a UX pass
    first when flows need rework.
 4. **Release** — `workflow/release.md`. Credentials, device installs,
-   TestFlight, Google Play uploads. Store listings and submission are not
-   automated yet: build them with the first app that reaches them, then
-   move them into `tools/`.
+   TestFlight, Google Play uploads. Store steps an API can do go into
+   `tools/`; the owner does only those the stores' websites alone offer.
 
 To resume: read Now and Open in `apps/<name>/SPEC.md`. Now says where the
 app stands and what is next; read only the sections it points to (Decisions
@@ -52,15 +51,12 @@ belongs to.
   summary. Work that does not depend on the answer goes on meanwhile.
 - Sub-agents never take these decisions: they stop and report each one with
   2-4 options and a recommendation, and the main session asks the user.
-- In the design phase every question is drawn before it is asked
-  (`workflow/design.md`).
 - Decide the rest yourself and note it in `SPEC.md`: app-wide decisions under
   Decisions, how a feature behaves under Feature notes.
 - Never ask the user to do by hand what an API or CLI can do. If a credential
   is missing, ask them to run `tools/secret.sh set <NAME>` (it prompts; the
   value never enters the chat) and then do the work yourself. Read secrets
   only as `$(tools/secret.sh get <NAME>)` inside a command; never print them.
-- Approval points: SPEC, data model, then a short demo after each feature group.
 
 ## Where things are written
 
@@ -70,10 +66,14 @@ belongs to.
   no deliverables (store listings, legal text, mail and notification copy:
   files of their own), no looks (the studio), nothing the code plainly says
   and no story of how a decision was reached.
+- CI runs `tools/docs_check.py`: a path, a section reference (`Open ›
+  Waits outside`) or a date in the docs that no longer matches the repo
+  fails the PR.
 - Rules for every app go here; a phase's procedure goes in its workflow file.
 - A fact about this machine or these accounts goes in `LOCAL.md`, never in a
   repo: both repos may be public.
-- No other new `.md` files. Comment only what the code cannot say.
+- No other new `.md` files, except `apps/<name>/design/decisions.md`
+  (`workflow/design.md`). Comment only what the code cannot say.
 
 ## Architecture
 
@@ -93,8 +93,7 @@ Clean Architecture, feature-first: `lib/features/<feature>/{domain,data,presenta
 - Routing: `go_router`, every route in `lib/app/router.dart`.
 - UI before the design phase: `forge_ui` widgets, `Gap` spacing, theme colors
   only. No custom styling, no hard-coded colors or sizes.
-- Write current Flutter and Dart best practice. Code generation through
-  `build_runner` is allowed: new models may use freezed and
+- Code generation through `build_runner` is allowed: new models may use freezed and
   json_serializable; existing hand-written models stay as they are.
 - Small use cases of a feature share one `<feature>_usecases.dart`.
   `packages/forge_auth` is the reference implementation of all of the above.
@@ -113,33 +112,15 @@ packages hold no secrets and no app content.
 A package knows nothing about the app using it: no app names, no app-specific
 codes or strings; the app passes those in.
 
-Changing a package: edit, `tools/check.sh <package>`, PR to this repo, then
-tag `vX.Y.Z` on main. Apps pin the tag's commit and upgrade deliberately by
-changing the `ref` of every forge package, in the app and its `widgetbook/`,
-to the new tag's commit (`git rev-list -n1 vX.Y.Z`). While a package and an
-app are developed together, point the app and its `widgetbook/` at the local
-copy with a gitignored `pubspec_overrides.yaml` (`dependency_overrides` with
-a `path` to `packages/<name>`); merge and tag the package before the app PR
-that needs it. When several app features change Forge at once they share that
-pin: test them from one integration branch and land them as one app PR.
-
-Cloud Functions shared by apps live in `forge_functions`, an npm package
-(TypeScript) that each app's `functions/` configures and exports. Every `v*`
-tag's release carries it as `forge_functions-X.Y.Z.tgz`; apps depend on that
-asset's URL in `functions/package.json`. An upgrade is a new URL and `npm
-install`. Developed together, the app points at `file:` the local package
-(built first) with `install-links=true` in `functions/.npmrc`, so one copy
-of `firebase-admin` and `firebase-functions` is loaded. That pin is in the
-committed `package.json` and lock: before the app PR, set the tag's asset
-URL again and run `npm install` to regenerate the lock.
+Changing, tagging, pinning and upgrading a package, and `forge_functions`:
+`workflow/build.md` › Changing a Forge package.
 
 ## Design
 
 The studio pages are the only design source: `design/studio.html` here for
 the shared components, `apps/<name>/design/studio.html` for an app. Each is
-one self-contained page that opens in any browser. An app's SPEC keeps design
-decisions as a table, never how things look. Colours stay muted. Every
-component built in code has Widgetbook use cases. The rules for drawing,
+one self-contained page that opens in any browser. An app's design
+picks are a table in `apps/<name>/design/decisions.md`, never how things look. The rules for drawing,
 asking, studios and Widgetbook are in `workflow/design.md`.
 
 ## Tests
@@ -155,9 +136,9 @@ Packages test their widgets' behaviour (gestures, callbacks) with widget tests.
   repos under one owner (`gh repo view` in each names it).
 - Never commit to `main`. One branch and PR per feature. Open every PR
   with auto-merge on (`gh pr merge --squash --auto --delete-branch`): it
-  merges itself when CI is green, and nobody waits for it. A change of only
-  `SPEC.md` or other docs gets no PR of its own; it rides in the next PR of
-  that repo. Commit messages: imperative, what and why.
+  merges itself when CI is green, and nobody waits for it. A change to the
+  rules (`AGENTS.md`, `workflow/`, `.claude/agents/`) gets its own PR; a
+  change of only `SPEC.md` or other notes rides in the next PR of that repo. Commit messages: imperative, what and why.
 - Before every commit: `dart format`, `flutter analyze`, `flutter test` in the
   package or app you touched. CI repeats this on every PR.
 - The two main checkouts, this root and `apps/<name>`, stay on `main`: pull
@@ -168,12 +149,15 @@ Packages test their widgets' behaviour (gestures, callbacks) with widget tests.
   merged. A worktree left behind
   is unfinished work: its branch name says what.
 
-## Machine limits (M1, 16 GB)
+## Machine limits
 
-- One simulator at a time. Every device check runs on iOS; no test of any
-  kind runs on Android (emulator or device) until an app's Android release
-  is being prepared.
-- No Firebase Emulator. Develop against the app's `-dev` project.
+The machine is in `LOCAL.md`.
+
+- One simulator at a time. Device checks run on iOS; an Android check runs
+  only on the emulator, after the iOS check, never beside a simulator.
+- No Firebase Emulator on this machine: develop against the app's `-dev`
+  project. The emulator runs only in CI, where it tests the app's
+  security rules (`rules_test/`).
 - Run independent work in parallel, each sub-agent on its own branch, and in
   its own git worktree when two share a repo. Work is
   independent when it touches different files and neither needs the other's
@@ -190,12 +174,13 @@ Packages test their widgets' behaviour (gestures, callbacks) with widget tests.
 
 The workflow is written in roles so it runs in any tool. A tool without
 sub-agents plays all roles itself, in order. Where a tool has sub-agents,
-give the Architect the strongest model and the Scaffolder the cheapest;
-Claude Code's definitions are in `.claude/agents/`.
+give the Architect and the Reviewer the strongest model, the Implementer a
+mid-tier one and the Scaffolder the cheapest; Claude Code's definitions are
+in `.claude/agents/`.
 
 | Role | Does |
 |---|---|
 | Architect | Discovery, data model, feature breakdown, hard bugs, every device check, final call. The main session. |
 | Implementer | One feature end to end, with tests |
-| Reviewer | Reviews each feature diff against this file and the spec |
+| Reviewer | Reviews each code feature diff against this file and the spec |
 | Scaffolder | Mechanical work: scaffolding, renames, test boilerplate, config |

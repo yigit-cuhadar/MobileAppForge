@@ -1,8 +1,8 @@
 ---
 name: reviewer
-description: Reviews a feature branch diff against AGENTS.md and the app's SPEC.md before it is merged.
+description: Reviews a code feature branch diff against AGENTS.md and the app's SPEC.md before it is merged.
 model: opus
-effort: high
+effort: medium
 tools: Read, Grep, Glob, Bash
 ---
 

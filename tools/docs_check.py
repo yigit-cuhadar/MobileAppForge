@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Checks that a repo's agent docs still match the repo.
+
+  tools/docs_check.py [<repo root>]
+
+Reads the docs agents work from (AGENTS.md, SPEC.md, README.md, workflow/,
+design/decisions.md, .claude/agents/, template/) and fails on:
+- a backticked path whose first folder exists in the repo but which does
+  not, unless git ignores it (a rename or deletion the docs missed);
+- a section reference such as `Feature notes › Workout` or
+  `workflow/build.md › Changing a Forge package` whose parts are not a
+  heading or a bold label of that file (the first part is a `##` heading of
+  the file, or a file name);
+- a date after today;
+- in the forge, a package under packages/ that README.md does not name.
+"""
+
+import datetime
+import glob
+import os
+import re
+import subprocess
+import sys
+
+ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
+DOCS = ["AGENTS.md", "SPEC.md", "README.md", "design/decisions.md",
+        "template/AGENTS.md", "template/SPEC.md"]
+DOCS += sorted(glob.glob("workflow/*.md", root_dir=ROOT))
+DOCS += sorted(glob.glob(".claude/agents/*.md", root_dir=ROOT))
+TODAY = datetime.date.today()
+SKIP_PATH = re.compile(r"[\s<>*{}…$|\"'=]|\.\.\.")
+errors = []
+
+
+def read(rel):
+    with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+        return f.read()
+
+
+def flat(text):
+    return re.sub(r"\n[ \t]*", " ", text)
+
+
+def names(text):
+    """Headings and bold bullet labels, lower-cased."""
+    found = [m.group(1).strip() for m in re.finditer(r"^#+\s+(.+)$", text, re.M)]
+    found += [m.group(1).strip() for m in
+              re.finditer(r"^\s*(?:[-*]|\d+\.)\s+\*\*(.+?)\*\*", text, re.M)]
+    return [n.lower() for n in found]
+
+
+def top_headings(text):
+    return [m.group(1).strip() for m in re.finditer(r"^##\s+(.+)$", text, re.M)]
+
+
+def ignored(path):
+    """Build output and other gitignored paths exist only after a build."""
+    return subprocess.run(["git", "-C", ROOT, "check-ignore", "-q", path]).returncode == 0
+
+
+def check_paths(rel, text):
+    tops = {e for e in os.listdir(ROOT) if not e.startswith(".git")}
+    for m in re.finditer(r"`([^`\n]+)`", text):
+        token = m.group(1).rstrip("/.,:")
+        token = re.sub(r":\d+$", "", token)
+        if "/" not in token or SKIP_PATH.search(token) or "://" in token:
+            continue
+        if token.split("/")[0] not in tops:
+            continue
+        if re.search(r"branch\s+$", text[max(0, m.start() - 12):m.start()]):
+            continue
+        if glob.glob(os.path.join(ROOT, token)) or ignored(token):
+            continue
+        errors.append(f"{rel}: `{token}` does not exist")
+
+
+def check_refs(rel, text):
+    line = flat(text)
+    for m in re.finditer(r" › ", line):
+        before = line[max(0, m.start() - 80):m.start()]
+        fm = re.search(r"`?([\w./-]+\.md)`?$", before)
+        if fm:
+            target = fm.group(1)
+            path = os.path.join(ROOT, target)
+            if not os.path.exists(path):
+                continue
+            target_text = read(target)
+        else:
+            if not any(before.endswith(h) for h in top_headings(text)):
+                continue
+            target, target_text = rel, text
+        known = names(target_text)
+        for part in line[m.end():].split(" › "):
+            seg = re.split(r"[.;:()]", part)[0].strip()
+            if not any(seg.lower().startswith(k) for k in known):
+                errors.append(f"{rel}: '{seg[:60]}' is not a section of {target}")
+                break
+            if seg != part.strip():
+                break
+
+
+def check_dates(rel, text):
+    for m in re.finditer(r"\b(20\d\d)-(\d\d)-(\d\d)\b", text):
+        try:
+            d = datetime.date(*map(int, m.groups()))
+        except ValueError:
+            errors.append(f"{rel}: {m.group(0)} is not a date")
+            continue
+        if d > TODAY:
+            errors.append(f"{rel}: {m.group(0)} is after today")
+
+
+for rel in DOCS:
+    if not os.path.exists(os.path.join(ROOT, rel)):
+        continue
+    text = read(rel)
+    check_paths(rel, text)
+    check_refs(rel, text)
+    check_dates(rel, text)
+
+if os.path.isdir(os.path.join(ROOT, "packages")) and os.path.exists(os.path.join(ROOT, "README.md")):
+    readme = read("README.md")
+    for pkg in sorted(os.listdir(os.path.join(ROOT, "packages"))):
+        if pkg.startswith("forge_") and f"`{pkg}`" not in readme:
+            errors.append(f"README.md: package `{pkg}` is not named")
+
+errors = list(dict.fromkeys(errors))
+for e in errors:
+    print(e)
+sys.exit(1 if errors else 0)

@@ -26,10 +26,11 @@ flows, and any choice a board or an earlier answer leaves open) is drawn
 before it is asked.
 
 - One canvas per batch: a page of phone drawings, one row per decision, rows
-  in one column in the order they will be asked. In Claude it is a Design
-  canvas artifact; in another tool, a self-contained HTML page written to
-  `design/canvas/` of the repo being designed (gitignored) and opened in
-  the browser. A row is named
+  in one column in the order they will be asked. It is a self-contained
+  HTML page, `design/canvas/<topic>.html` in the repo being designed,
+  committed with the batch's picks and opened in the browser (a Claude
+  session may also publish it as an artifact for the owner; the file stays
+  the source). A row is named
   "<code> · <short question>" with a one or two line intro (in the owner's
   language) on what differs and why it is a decision.
 - Columns, each a 390px phone drawn as a real screen in the studio's look
@@ -42,8 +43,9 @@ before it is asked.
   dialog), recommendation first and labelled as recommended, naming the row.
   Record each answer at once; an answer that adds something new becomes a
   new drawn row before it is built.
-- The app's SPEC gets one row per batch under Design: date, topic, the picks
-  in a few words, the canvas link when there is one.
+- `apps/<name>/design/decisions.md` gets one row per batch: topic, the picks
+  in a few words, the canvas file's path; a pick that a later one
+  replaces leaves the row.
 - Colours stay muted: neutral grounds, one desaturated accent, colour only
   for status.
 

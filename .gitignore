@@ -7,5 +7,4 @@ pubspec.lock
 /apps/
 .claude/settings.local.json
 /LOCAL.md
-/design/canvas/
 /.worktrees/
