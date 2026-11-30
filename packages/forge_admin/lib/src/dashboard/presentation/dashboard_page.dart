@@ -254,7 +254,7 @@ class _PeriodControl extends StatelessWidget {
   }
 }
 
-/// The ten figures with their change against the period before.
+/// The setup's tiles with their change against the period before.
 class _Tiles extends StatelessWidget {
   const _Tiles({required this.report, required this.currency});
 

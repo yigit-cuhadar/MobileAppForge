@@ -12,15 +12,15 @@ import '../app_settings_setup.dart';
 import '../domain/app_settings.dart';
 import 'app_settings_cubit.dart';
 
-/// The widths of a key's input and its "Changed" column on the C1 board.
+/// The widths of a key's input and its "Changed" column.
 const _inputWidth = 240.0;
 const _changedWidth = 170.0;
 
-/// The publish confirm's width on the C2 board.
+/// The publish confirm's width.
 const _dialogWidth = 620.0;
 
-/// The app's Remote Config keys edited in place (C1), published after a
-/// confirm (C2), with the version history and restore beside them (C3).
+/// The app's Remote Config keys edited in place, published after a
+/// confirm, with the version history and restore beside them.
 class AppSettingsPage extends StatelessWidget {
   const AppSettingsPage({super.key});
 
@@ -89,7 +89,7 @@ String _publishFailureMessage(
     '${adminFailureMessage(failure)} Reload to see whether it was published.',
 };
 
-/// Confirms [changes] (C2), then publishes them; apps pick them up within
+/// Confirms [changes], then publishes them; apps pick them up within
 /// [fetchInterval].
 Future<void> _confirmPublish(
   BuildContext context,

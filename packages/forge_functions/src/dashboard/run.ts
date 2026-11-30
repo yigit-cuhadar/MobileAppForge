@@ -162,6 +162,17 @@ export interface DashboardConfig {
   collections: DashboardCollections;
 }
 
+/** The report context of [config] on a project's [environments]. */
+export const reportContext = (
+  config: DashboardConfig,
+  environments: string[],
+): DashboardDeps["context"] => ({
+  environments,
+  timeZone: config.timeZone,
+  funnel: config.funnel,
+  ...(config.paywallTest ? { paywallTest: config.paywallTest } : {}),
+});
+
 /**
  * [DashboardDeps] on this project's BigQuery, Firestore and RevenueCat;
  * [apiKey] reads the overview where the project takes it, none without.
@@ -189,12 +200,7 @@ export const liveDeps = (
       revenueSnapshots: config.collections.revenueSnapshots,
     }),
     metrics: config.metrics(bigQueryWarehouse(bigQuery, where)),
-    context: {
-      environments: project.environments,
-      timeZone: config.timeZone,
-      funnel: config.funnel,
-      ...(config.paywallTest ? { paywallTest: config.paywallTest } : {}),
-    },
+    context: reportContext(config, project.environments),
     collections: config.collections,
     fetchRevenue:
       project.revenue && apiKey
