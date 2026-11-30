@@ -11,6 +11,7 @@ Open, then only the sections they point to.
 
 ## Decisions
 <!-- App-wide only, one line each with its reason: platforms, auth methods, monetization, languages, offline, Cloud Functions (yes/no + why). -->
+<!-- The template starts with: Settings with Help & feedback, analytics consent (opt-in) and, with functions/, Delete account through the deleteAccount callable; guests unused 90 days deleted nightly. Keep, change or drop each line here. -->
 
 ## Features
 <!-- Ordered. Tick when merged to main. Open ones: name — screens — acceptance in one line. A finished group shrinks to one line. -->
@@ -31,7 +32,9 @@ Reference: read only what the work at hand needs.
 <!-- Run, check and deploy commands per target; the names of the secrets and where each lives; local prerequisites. Methods are in the forge's workflow/release.md. -->
 
 ## Data model
-<!-- Firestore collections: path, fields, who can read/write. -->
+<!-- Firestore collections: path, fields, who can read/write. The template starts with:
+- `users/{uid}`: `settings.analyticsConsent` (bool); owner reads and writes.
+- `users/{uid}/feedback/{id}`: forge_support's message; owner creates only. -->
 
 ## Design
 <!-- The studio links, then one table row per decision batch: date, topic, picks, canvas link. Never how things look. -->
