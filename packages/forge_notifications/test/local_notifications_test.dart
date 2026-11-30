@@ -450,6 +450,43 @@ void main() {
       expect(silent['sound'], isNull);
       expect(shown.last['sound'], isNull);
     });
+
+    test(
+      'on iOS a channel kept out of front hides it, keeping its sound',
+      () async {
+        const behind = NotificationChannel(
+          id: 'rest_chime',
+          name: 'Rest timer',
+          description: 'When a rest is over',
+          importance: Importance.high,
+          sound: NotificationSound('chime'),
+          inFront: false,
+        );
+        usePlatform(TargetPlatform.iOS);
+        await init();
+
+        await at(
+          () => notifications.scheduleAt(
+            1,
+            now.add(const Duration(minutes: 1)),
+            title: 'T',
+            body: 'B',
+            channel: behind,
+          ),
+        );
+        await notifications.show(2, title: 'T', body: 'B', channel: chime);
+
+        final hidden = details('zonedSchedule');
+        expect(hidden['presentAlert'], isFalse);
+        expect(hidden['presentBanner'], isFalse);
+        expect(hidden['presentList'], isFalse);
+        expect(hidden['presentSound'], isFalse);
+        expect(hidden['sound'], 'chime.caf');
+        final shown = details('show');
+        expect(shown['presentAlert'], isNot(isFalse));
+        expect(shown['presentBanner'], isNot(isFalse));
+      },
+    );
   });
 
   test('the plugin rejects an id beyond 32 bits', () async {
