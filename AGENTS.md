@@ -113,25 +113,8 @@ packages hold no secrets and no app content.
 A package knows nothing about the app using it: no app names, no app-specific
 codes or strings; the app passes those in.
 
-Changing a package: edit, `tools/check.sh <package>`, PR to this repo, then
-tag `vX.Y.Z` on main. Apps pin the tag's commit and upgrade deliberately by
-changing the `ref` of every forge package, in the app and its `widgetbook/`,
-to the new tag's commit (`git rev-list -n1 vX.Y.Z`). While a package and an
-app are developed together, point the app and its `widgetbook/` at the local
-copy with a gitignored `pubspec_overrides.yaml` (`dependency_overrides` with
-a `path` to `packages/<name>`); merge and tag the package before the app PR
-that needs it. When several app features change Forge at once they share that
-pin: test them from one integration branch and land them as one app PR.
-
-Cloud Functions shared by apps live in `forge_functions`, an npm package
-(TypeScript) that each app's `functions/` configures and exports. Every `v*`
-tag's release carries it as `forge_functions-X.Y.Z.tgz`; apps depend on that
-asset's URL in `functions/package.json`. An upgrade is a new URL and `npm
-install`. Developed together, the app points at `file:` the local package
-(built first) with `install-links=true` in `functions/.npmrc`, so one copy
-of `firebase-admin` and `firebase-functions` is loaded. That pin is in the
-committed `package.json` and lock: before the app PR, set the tag's asset
-URL again and run `npm install` to regenerate the lock.
+Changing, tagging, pinning and upgrading a package, and `forge_functions`:
+`workflow/build.md` › Changing a Forge package.
 
 ## Design
 
@@ -190,12 +173,13 @@ Packages test their widgets' behaviour (gestures, callbacks) with widget tests.
 
 The workflow is written in roles so it runs in any tool. A tool without
 sub-agents plays all roles itself, in order. Where a tool has sub-agents,
-give the Architect the strongest model and the Scaffolder the cheapest;
-Claude Code's definitions are in `.claude/agents/`.
+give the Architect and the Reviewer the strongest model, the Implementer a
+mid-tier one and the Scaffolder the cheapest; Claude Code's definitions are
+in `.claude/agents/`.
 
 | Role | Does |
 |---|---|
 | Architect | Discovery, data model, feature breakdown, hard bugs, every device check, final call. The main session. |
 | Implementer | One feature end to end, with tests |
-| Reviewer | Reviews each feature diff against this file and the spec |
+| Reviewer | Reviews each code feature diff against this file and the spec |
 | Scaffolder | Mechanical work: scaffolding, renames, test boilerplate, config |

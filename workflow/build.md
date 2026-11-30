@@ -104,7 +104,9 @@ empty only when nothing independent is left, and say so. For each feature:
    → module → route → security rules → tests. Run format, analyze, test.
 3. **Reviewer** — review the diff: layer boundaries, failure handling, rules
    that match the data model, tests that would catch a real regression, no
-   dead or speculative code. Implementer fixes; repeat until clean.
+   dead or speculative code. Implementer fixes; repeat until clean. Only
+   code features get a Reviewer: content batches, docs and small fixes of
+   one or two files rest on their own checks and CI.
 4. Run the app on the simulator and exercise the feature, including the
    failure and empty states.
 5. Tick the feature in `SPEC.md` and bring its Now block and Open list up
@@ -116,3 +118,25 @@ After each feature group, show the user a short demo and get approval before
 the next group. Record scope changes in `SPEC.md` first, then build them.
 
 A bug that survives two fix attempts goes back to the Architect.
+
+## Changing a Forge package
+
+Edit, run `tools/check.sh <package>`, PR to this repo, then
+tag `vX.Y.Z` on main. Apps pin the tag's commit and upgrade deliberately by
+changing the `ref` of every forge package, in the app and its `widgetbook/`,
+to the new tag's commit (`git rev-list -n1 vX.Y.Z`). While a package and an
+app are developed together, point the app and its `widgetbook/` at the local
+copy with a gitignored `pubspec_overrides.yaml` (`dependency_overrides` with
+a `path` to `packages/<name>`); merge and tag the package before the app PR
+that needs it. When several app features change Forge at once they share that
+pin: test them from one integration branch and land them as one app PR.
+
+Cloud Functions shared by apps live in `forge_functions`, an npm package
+(TypeScript) that each app's `functions/` configures and exports. Every `v*`
+tag's release carries it as `forge_functions-X.Y.Z.tgz`; apps depend on that
+asset's URL in `functions/package.json`. An upgrade is a new URL and `npm
+install`. Developed together, the app points at `file:` the local package
+(built first) with `install-links=true` in `functions/.npmrc`, so one copy
+of `firebase-admin` and `firebase-functions` is loaded. That pin is in the
+committed `package.json` and lock: before the app PR, set the tag's asset
+URL again and run `npm install` to regenerate the lock.
