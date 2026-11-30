@@ -53,6 +53,7 @@ export {
   Funnel,
   FunnelStep,
   Measured,
+  PaywallTest,
   ReportMetrics,
   Tile,
   share,

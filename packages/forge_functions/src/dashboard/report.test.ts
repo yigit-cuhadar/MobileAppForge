@@ -3,11 +3,13 @@ import { describe, test } from "node:test";
 
 import { DayRange } from "./dates";
 import {
+  ArmRow,
   CohortRow,
   CrashCounts,
   DayRow,
   Funnel,
   FunnelStep,
+  PaywallTest,
   ReportContext,
   ReportMetrics,
   ReportSource,
@@ -71,9 +73,14 @@ function fakeSource(
     cohorts?: CohortRow[];
     revenue?: RevenueEventRow[];
     mrr?: Record<string, number>;
+    arms?: Record<string, ArmRow[]>;
   } = {},
 ) {
-  const calls = { funnel: [] as unknown[][], cohorts: [] as unknown[][] };
+  const calls = {
+    funnel: [] as unknown[][],
+    cohorts: [] as unknown[][],
+    arms: [] as unknown[][],
+  };
   const source: ReportSource = {
     async daily({ from, to }) {
       return (data.days ?? []).filter((d) => d.day >= from && d.day <= to);
@@ -108,6 +115,10 @@ function fakeSource(
         .filter((d) => d <= day)
         .sort();
       return days.length === 0 ? null : mrr[days[days.length - 1]];
+    },
+    async paywallArms(range, test) {
+      calls.arms.push([range, test]);
+      return data.arms?.[key(range)] ?? [];
     },
   };
   return { source, calls };
@@ -336,6 +347,67 @@ describe("buildReport", () => {
       metrics,
     );
     assert.equal(istanbul.tiles.trialStarts.value, 0);
+  });
+});
+
+describe("buildReport's paywall test", () => {
+  const paywallTest: PaywallTest = {
+    viewEvent: "paywall_view",
+    purchaseEvent: "paywall_purchase",
+    armParam: "layout",
+    planParam: "plan",
+    arms: ["a", "b", "c"],
+    plans: ["yearly", "monthly"],
+  };
+
+  test("is left out without one in the context", async () => {
+    const { source, calls } = fakeSource();
+    const report = await buildReport(source, week, context, metrics);
+    assert.equal("paywallTest" in report, false);
+    assert.deepEqual(calls.arms, []);
+  });
+
+  test("lists every arm of the range alone, with its conversion", async () => {
+    const { source, calls } = fakeSource({
+      arms: {
+        [key(week)]: [
+          { arm: "b", views: 40, purchases: 2, plans: { yearly: 1, monthly: 1 } },
+          { arm: "a", views: 50, purchases: 5, plans: { yearly: 4 } },
+        ],
+      },
+    });
+    const report = await buildReport(
+      source,
+      week,
+      { ...context, paywallTest },
+      metrics,
+    );
+    assert.deepEqual(calls.arms, [[week, paywallTest]]);
+    assert.deepEqual(report.paywallTest, {
+      arms: [
+        {
+          arm: "a",
+          views: 50,
+          purchases: 5,
+          conversion: 0.1,
+          plans: { yearly: 4, monthly: 0 },
+        },
+        {
+          arm: "b",
+          views: 40,
+          purchases: 2,
+          conversion: 0.05,
+          plans: { yearly: 1, monthly: 1 },
+        },
+        {
+          arm: "c",
+          views: 0,
+          purchases: 0,
+          conversion: null,
+          plans: { yearly: 0, monthly: 0 },
+        },
+      ],
+    });
   });
 });
 

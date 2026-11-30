@@ -7,6 +7,7 @@ import { RevenueCatProject } from "../revenuecat";
 import { dayAt, endingAt } from "./dates";
 import {
   FunnelStep,
+  PaywallTest,
   ReportContext,
   ReportMetrics,
   ReportSource,
@@ -151,6 +152,8 @@ export interface DashboardConfig {
   crashlyticsTables: string[];
   /** The install funnel's steps, in order. */
   funnel: FunnelStep[];
+  /** The paywall A/B test whose arms every report counts, if any. */
+  paywallTest?: PaywallTest;
   /** The app's own metrics, on its Analytics export. */
   metrics(warehouse: Warehouse): ReportMetrics<unknown>;
   revenueCat: RevenueCatProject;
@@ -158,6 +161,17 @@ export interface DashboardConfig {
   revenueEvents: string;
   collections: DashboardCollections;
 }
+
+/** The report context of [config] on a project's [environments]. */
+export const reportContext = (
+  config: DashboardConfig,
+  environments: string[],
+): DashboardDeps["context"] => ({
+  environments,
+  timeZone: config.timeZone,
+  funnel: config.funnel,
+  ...(config.paywallTest ? { paywallTest: config.paywallTest } : {}),
+});
 
 /**
  * [DashboardDeps] on this project's BigQuery, Firestore and RevenueCat;
@@ -186,11 +200,7 @@ export const liveDeps = (
       revenueSnapshots: config.collections.revenueSnapshots,
     }),
     metrics: config.metrics(bigQueryWarehouse(bigQuery, where)),
-    context: {
-      environments: project.environments,
-      timeZone: config.timeZone,
-      funnel: config.funnel,
-    },
+    context: reportContext(config, project.environments),
     collections: config.collections,
     fetchRevenue:
       project.revenue && apiKey
