@@ -10,6 +10,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  cupertino_ui: ^1.1.6
+  forge_core:
+    path: ../forge_core
   intl: ^0.20.3
   material_ui: ^1.11.1
 

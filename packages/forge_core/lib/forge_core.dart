@@ -11,4 +11,6 @@ export 'src/request_id.dart';
 export 'src/result.dart';
 export 'src/retrying_listener.dart';
 export 'src/telemetry.dart';
+export 'src/text_length.dart';
 export 'src/use_case.dart';
+export 'src/user_stream_follower.dart';
