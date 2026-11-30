@@ -88,7 +88,8 @@ def check_paths(rel, text):
             continue
         if rel == "AGENTS.md" and markdown_row(text, m.start()):
             continue
-        if re.search(r"branch\s+$", text[max(0, m.start() - 12):m.start()]):
+        # A branch name, or a path in the forge written from an app.
+        if re.search(r"(branch|forge's)\s+$", text[max(0, m.start() - 12):m.start()]):
             continue
         if glob.glob(os.path.join(ROOT, token)) or ignored(token):
             continue
