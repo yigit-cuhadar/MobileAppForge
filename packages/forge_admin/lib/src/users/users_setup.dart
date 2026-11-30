@@ -43,7 +43,7 @@ class UsersSetup {
 /// through untouched.
 abstract interface class UserActivity {
   /// The label of the sign-ups list's activity column, such as "Last
-  /// workout"; also the header's second fact.
+  /// order"; also the header's second fact.
   String get columnLabel;
 
   /// The column's value: from a row of the list's callable, and from the

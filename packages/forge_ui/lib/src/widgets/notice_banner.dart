@@ -19,7 +19,7 @@ class NoticeBanner extends StatelessWidget {
   });
 
   /// The compact form: the [message] alone, one line in ink next to the
-  /// icon ("No exercise fits your answers for: [ITEMS]"), and no action.
+  /// icon ("No [ITEM] fits your answers for: [ITEMS]"), and no action.
   const NoticeBanner.line({
     super.key,
     required this.icon,

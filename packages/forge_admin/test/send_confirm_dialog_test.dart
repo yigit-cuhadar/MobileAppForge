@@ -99,15 +99,13 @@ void main() {
       MaterialApp(
         theme: ForgeTheme.light(),
         home: SendConfirmDialog(
-          draft: draft.copyWith(link: () => '/exercises/ex_bench'),
-          opens: 'Exercise: Bench Press',
+          draft: draft.copyWith(link: () => '/products/notebook'),
+          opens: 'Product: Notebook',
         ),
       ),
     );
     expect(
-      find.text(
-        'Tapping it opens Exercise: Bench Press (/exercises/ex_bench).',
-      ),
+      find.text('Tapping it opens Product: Notebook (/products/notebook).'),
       findsOneWidget,
     );
   });

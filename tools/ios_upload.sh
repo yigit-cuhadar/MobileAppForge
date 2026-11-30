@@ -3,7 +3,7 @@
 # and uploads the build to App Store Connect (TestFlight).
 #
 #   tools/ios_upload.sh <app dir> <release GoogleService-Info.plist> [flutter build args...]
-#   e.g. tools/ios_upload.sh apps/get_workout apps/get_workout/ios/Firebase/prod/GoogleService-Info.plist \
+#   e.g. tools/ios_upload.sh apps/<name> apps/<name>/ios/Firebase/prod/GoogleService-Info.plist \
 #          --dart-define=REVENUECAT_IOS_KEY="$(tools/secret.sh get REVENUECAT_IOS_KEY)"
 #
 # Run it on main: the build number is main's commit count, so it always

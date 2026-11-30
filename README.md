@@ -1,6 +1,6 @@
 # MobileAppForge
 
-A system for building many **Flutter + Firebase** apps with **AI coding agents**. This repo holds the workflow, the shared packages and the app template; each app lives in its own repo (e.g. [GetWorkout](https://github.com/yigit-cuhadar/get_workout)).
+A system for building many **Flutter + Firebase** apps with **AI coding agents**. This repo holds the workflow, the shared packages and the app template; each app lives in its own repo.
 
 ## What's inside
 | Path | Purpose |

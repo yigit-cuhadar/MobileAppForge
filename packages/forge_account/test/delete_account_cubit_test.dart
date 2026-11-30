@@ -163,7 +163,7 @@ void main() {
     verify: (_) {
       expect(underway.value, isFalse);
       verify(() => account.signOut()).called(1);
-      // The workout never comes back for a user whose data is gone.
+      // The held writes never come back for a user whose data is gone.
       expect(writes, isNot(contains('release u1')));
     },
   );

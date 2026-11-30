@@ -11,7 +11,7 @@ sealed class ReviewMoment {
   final bool canAsk;
 }
 
-/// An event the app counts, such as a finished workout: [id] counts once;
+/// An event the app counts, such as a finished task: [id] counts once;
 /// a [highlight] (such as a new record) may ask again later.
 final class ReviewEvent extends ReviewMoment {
   const ReviewEvent({

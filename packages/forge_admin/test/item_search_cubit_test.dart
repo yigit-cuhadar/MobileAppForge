@@ -6,36 +6,36 @@ import 'package:forge_admin/src/announcements/presentation/item_search_cubit.dar
 import 'package:forge_core/forge_core.dart';
 
 void main() {
-  const bench = AnnouncementItem(id: 'ex_bench', label: 'Bench Press');
-  const squat = AnnouncementItem(id: 'ex_squat', label: 'Squat');
+  const notebook = AnnouncementItem(id: 'notebook', label: 'Notebook');
+  const pencil = AnnouncementItem(id: 'pencil', label: 'Pencil');
 
   test('searches at once, then after typing stops, the latest only', () async {
     final queries = <String>[];
     final cubit = ItemSearchCubit((query) async {
       queries.add(query);
       return Ok([
-        for (final item in const [bench, squat])
+        for (final item in const [notebook, pencil])
           if (item.label.toLowerCase().contains(query)) item,
       ]);
     }, delay: const Duration(milliseconds: 20));
     addTearDown(cubit.close);
     await pumpEventQueue();
-    expect(cubit.state.items, [bench, squat]);
+    expect(cubit.state.items, [notebook, pencil]);
     expect(cubit.state.loading, isFalse);
 
     cubit
-      ..setQuery('s')
-      ..setQuery('sq ');
+      ..setQuery('n')
+      ..setQuery('pe ');
     expect(cubit.state.loading, isTrue);
     await Future<void>.delayed(const Duration(milliseconds: 60));
-    expect(queries, ['', 'sq']);
-    expect(cubit.state.items, [squat]);
+    expect(queries, ['', 'pe']);
+    expect(cubit.state.items, [pencil]);
   });
 
   test('a failed search keeps the items it had', () async {
     var fail = false;
     final cubit = ItemSearchCubit(
-      (_) async => fail ? const Err(NetworkFailure()) : const Ok([bench]),
+      (_) async => fail ? const Err(NetworkFailure()) : const Ok([notebook]),
       delay: Duration.zero,
     );
     addTearDown(cubit.close);
@@ -43,17 +43,17 @@ void main() {
     fail = true;
     cubit.setQuery('x');
     await Future<void>.delayed(const Duration(milliseconds: 10));
-    expect(cubit.state.items, [bench]);
+    expect(cubit.state.items, [notebook]);
     expect(cubit.state.failure, isA<NetworkFailure>());
   });
 
   group('labels', () {
     Future<Result<List<AnnouncementItem>>> none(String _) async => const Ok([]);
-    final exercise = AnnouncementDestination.item(
-      'An exercise',
-      itemLabel: 'Exercise',
+    final product = AnnouncementDestination.item(
+      'A product',
+      itemLabel: 'Product',
       search: none,
-      path: (id) => '/exercises/$id',
+      path: (id) => '/products/$id',
     );
     final setup = AnnouncementsSetup(
       functionsRegion: 'r',
@@ -63,7 +63,7 @@ void main() {
       opens: 'Today',
       destinations: [
         const AnnouncementDestination('Programs', '/programs'),
-        exercise,
+        product,
       ],
     );
 
@@ -74,8 +74,8 @@ void main() {
         'Programs',
       );
       expect(
-        opensLabel(OpensDestination(exercise, item: bench), setup),
-        'Exercise: Bench Press',
+        opensLabel(OpensDestination(product, item: notebook), setup),
+        'Product: Notebook',
       );
       expect(opensLabel(const OpensPath(' /x '), setup), '/x');
     });
@@ -83,7 +83,7 @@ void main() {
     test('the history names a fixed screen, else the path', () {
       expect(linkLabel(null, setup), 'Today');
       expect(linkLabel('/programs', setup), 'Programs');
-      expect(linkLabel('/exercises/ex_bench', setup), '/exercises/ex_bench');
+      expect(linkLabel('/products/notebook', setup), '/products/notebook');
     });
   });
 }
