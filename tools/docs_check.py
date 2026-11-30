@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks that a repo's agent docs still match the repo.
 
-  tools/docs_check.py [<repo root>]
+  tools/docs_check.py [<repo root>] [--rules <the forge's AGENTS.md>]
 
 Reads the docs agents work from (AGENTS.md, SPEC.md, README.md, workflow/,
 design/decisions.md, .claude/agents/, template/) and fails on:
@@ -12,17 +12,30 @@ design/decisions.md, .claude/agents/, template/) and fails on:
   heading or a bold label of that file (the first part is a `##` heading of
   the file, or a file name);
 - a date after today;
-- in the forge, a package under packages/ that README.md does not name.
+- a `.md` file in git that the Markdown table of the forge's AGENTS.md does
+  not list (an app passes that file with `--rules`);
+- in the forge, a package under packages/ that README.md does not name, or
+  whose main file (`lib/<package>.dart`, `src/index.ts`) does not open with
+  a doc comment of at least 8 lines: what it gives an app, how an app wires
+  it up, its main pieces and any setup outside the code.
 """
 
 import datetime
+import fnmatch
 import glob
 import os
 import re
 import subprocess
 import sys
 
-ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
+args = sys.argv[1:]
+RULES = None
+if "--rules" in args:
+    i = args.index("--rules")
+    RULES = args[i + 1]
+    del args[i:i + 2]
+ROOT = os.path.abspath(args[0] if args else ".")
+RULES = RULES or os.path.join(ROOT, "AGENTS.md")
 DOCS = ["AGENTS.md", "SPEC.md", "README.md", "design/decisions.md",
         "template/AGENTS.md", "template/SPEC.md"]
 DOCS += sorted(glob.glob("workflow/*.md", root_dir=ROOT))
@@ -58,6 +71,12 @@ def ignored(path):
     return subprocess.run(["git", "-C", ROOT, "check-ignore", "-q", path]).returncode == 0
 
 
+def markdown_row(text, pos):
+    """Inside the Markdown table, whose paths are patterns for any repo."""
+    head = text.rfind("| Markdown file |", 0, pos)
+    return head != -1 and "\n\n" not in text[head:pos]
+
+
 def check_paths(rel, text):
     tops = {e for e in os.listdir(ROOT) if not e.startswith(".git")}
     for m in re.finditer(r"`([^`\n]+)`", text):
@@ -67,7 +86,10 @@ def check_paths(rel, text):
             continue
         if token.split("/")[0] not in tops:
             continue
-        if re.search(r"branch\s+$", text[max(0, m.start() - 12):m.start()]):
+        if rel == "AGENTS.md" and markdown_row(text, m.start()):
+            continue
+        # A branch name, or a path in the forge written from an app.
+        if re.search(r"(branch|forge's)\s+$", text[max(0, m.start() - 12):m.start()]):
             continue
         if glob.glob(os.path.join(ROOT, token)) or ignored(token):
             continue
@@ -99,6 +121,16 @@ def check_refs(rel, text):
                 break
 
 
+def header_lines(text):
+    count = 0
+    for line in text.splitlines():
+        if re.match(r"\s*(///|/\*\*|\*)", line):
+            count += 1
+        else:
+            break
+    return count
+
+
 def check_dates(rel, text):
     for m in re.finditer(r"\b(20\d\d)-(\d\d)-(\d\d)\b", text):
         try:
@@ -121,8 +153,35 @@ for rel in DOCS:
 if os.path.isdir(os.path.join(ROOT, "packages")) and os.path.exists(os.path.join(ROOT, "README.md")):
     readme = read("README.md")
     for pkg in sorted(os.listdir(os.path.join(ROOT, "packages"))):
-        if pkg.startswith("forge_") and f"`{pkg}`" not in readme:
+        if not pkg.startswith("forge_"):
+            continue
+        if f"`{pkg}`" not in readme:
             errors.append(f"README.md: package `{pkg}` is not named")
+        for main in (f"packages/{pkg}/lib/{pkg}.dart", f"packages/{pkg}/src/index.ts"):
+            if os.path.exists(os.path.join(ROOT, main)):
+                if header_lines(read(main)) < 8:
+                    errors.append(f"{main}: the package doc comment has under 8 lines")
+                break
+
+def allowed_markdown():
+    """The first column of the table headed `| Markdown file |`."""
+    with open(RULES, encoding="utf-8") as f:
+        lines = f.read().splitlines()
+    start = next(i for i, l in enumerate(lines) if l.strip().startswith("| Markdown file |"))
+    patterns = []
+    for line in lines[start + 2:]:
+        if not line.strip().startswith("|"):
+            break
+        patterns += re.findall(r"`([^`]+)`", line.split("|")[1])
+    return patterns
+
+
+patterns = allowed_markdown()
+tracked = subprocess.run(["git", "-C", ROOT, "ls-files", "*.md"], capture_output=True,
+                         text=True, check=True).stdout.split()
+for md in tracked:
+    if not any(fnmatch.fnmatch(md, p) for p in patterns):
+        errors.append(f"{md}: not a Markdown file AGENTS.md allows")
 
 errors = list(dict.fromkeys(errors))
 for e in errors:

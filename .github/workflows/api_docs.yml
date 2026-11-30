@@ -1,0 +1,61 @@
+name: API docs
+# Publishes each Dart package's API reference, its library doc comment first,
+# to GitHub Pages.
+on:
+  push:
+    branches: [main]
+    paths: ["packages/**", ".github/workflows/api_docs.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: api-docs
+  cancel-in-progress: true
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+      - name: Build each package's docs
+        run: |
+          mkdir -p site
+          for dir in packages/forge_*/; do
+            pkg="$(basename "$dir")"
+            [ -f "$dir/lib/$pkg.dart" ] || continue
+            (cd "$dir" && flutter pub get >/dev/null && dart doc --output "$GITHUB_WORKSPACE/site/$pkg")
+          done
+      - name: Index page
+        run: |
+          python3 - <<'PY'
+          import html, os, re
+          rows = []
+          for pkg in sorted(os.listdir("site")):
+              src = open(f"packages/{pkg}/lib/{pkg}.dart", encoding="utf-8").read()
+              first = []
+              for line in src.splitlines():
+                  m = re.match(r"\s*/// ?(.*)", line)
+                  if not m or not m.group(1):
+                      break
+                  first.append(m.group(1))
+              rows.append(f'<li><a href="{pkg}/">{pkg}</a> — {html.escape(" ".join(first))}</li>')
+          open("site/index.html", "w").write(
+              '<!doctype html><meta charset="utf-8"><title>MobileAppForge packages</title>'
+              '<style>body{font:16px/1.5 system-ui;max-width:760px;margin:40px auto;padding:0 16px}</style>'
+              "<h1>MobileAppForge packages</h1><ul>" + "".join(rows) + "</ul>")
+          PY
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

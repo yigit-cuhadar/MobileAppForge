@@ -122,7 +122,10 @@ A bug that survives two fix attempts goes back to the Architect.
 ## Changing a Forge package
 
 Edit, run `tools/check.sh <package>`, PR to this repo, then
-tag `vX.Y.Z` on main. Apps pin the tag's commit and upgrade deliberately by
+tag `vX.Y.Z` on main and write the tag's GitHub release notes (`gh release
+edit vX.Y.Z --notes`): what changed, and under "Upgrade" every change an app
+must make, with its steps. An upgrade reads the notes of every tag it
+passes (`gh release view`); upgrade steps live nowhere else. Apps pin the tag's commit and upgrade deliberately by
 changing the `ref` of every forge package, in the app and its `widgetbook/`,
 to the new tag's commit (`git rev-list -n1 vX.Y.Z`). While a package and an
 app are developed together, point the app and its `widgetbook/` at the local
