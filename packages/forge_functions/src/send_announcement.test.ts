@@ -657,6 +657,7 @@ describe("links", () => {
       "/programs",
       "/programs/catalogue/p%201",
       "/exercises/list?muscle=chest",
+      "/programs/catalogue/%E0%A4%A4",
       "/a".repeat(MAX_LINK / 2),
     ]) {
       assert.ok(isAppLink(link), link);
@@ -673,6 +674,10 @@ describe("links", () => {
       "/a\u0000",
       "/a\\b",
       `/${"a".repeat(MAX_LINK)}`,
+      "/%",
+      "/programs/catalogue/%zz",
+      "/programs/catalogue/%E0%A4%A",
+      "/programs/catalogue/%E0%A4",
     ]) {
       assert.ok(!isAppLink(link), JSON.stringify(link));
     }
@@ -680,7 +685,14 @@ describe("links", () => {
 
   test("refuses a link that is not a path in the app", async () => {
     const { store, docs, sent } = fakeStore();
-    for (const link of ["https://evil.com", "//evil.com", "programs", "", 42]) {
+    for (const link of [
+      "https://evil.com",
+      "//evil.com",
+      "programs",
+      "",
+      "/programs/catalogue/%E0%A4%A",
+      42,
+    ]) {
       await assert.rejects(
         send(caller(), request({ link }), store),
         refusedWith("invalid-argument", Reason.invalidInput, "link"),

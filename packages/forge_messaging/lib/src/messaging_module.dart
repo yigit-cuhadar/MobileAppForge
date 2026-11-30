@@ -12,8 +12,9 @@ import 'domain/topic_repository.dart';
 /// Registers [TopicRepository] for the app's [topics] and [PushTokenSource].
 /// Messages in front of the app show as local notification
 /// [notificationId]; taps on them add their `data.link` (unchecked: the app
-/// checks it), or [tapPayload] without one, to the app's [NotificationTaps]. Needs [NotificationTaps] and an async [Notifications]
-/// registered before it.
+/// checks it), or [tapPayload] without one, to the app's
+/// [NotificationTaps]. Needs [NotificationTaps] and an async
+/// [Notifications] registered before it.
 class MessagingModule implements FeatureModule {
   const MessagingModule({
     required this.topics,

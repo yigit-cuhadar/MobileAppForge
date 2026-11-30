@@ -63,9 +63,8 @@ final class OpensPath extends AnnouncementOpens {
   String get link => path.trim();
 
   @override
-  String? get problem => isAppLink(link)
-      ? null
-      : 'A path in the app: one leading /, such as /programs';
+  String? get problem =>
+      isAppLink(link) ? null : 'A path in the app: one leading /, no host';
 
   @override
   List<Object?> get props => [path];

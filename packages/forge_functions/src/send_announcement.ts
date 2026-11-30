@@ -48,11 +48,19 @@ const APP_LINK = /^\/(?![/\\])[^\s\\\x00-\x1f\x7f]*$/;
  * Whether [link] is a path inside the app, such as `/programs/p1?tab=2`:
  * it starts with one `/` (never `//` or `/\`, which URL parsers read as
  * another host), so it has no scheme or host, holds no whitespace, control
- * character or backslash, and is at most [MAX_LINK] long. The same rule as
+ * character or backslash, is at most [MAX_LINK] long, and every `%` escape
+ * decodes (two hex digits, together valid UTF-8). The same rule as
  * forge_core's `isAppLink`, which the app applies again before opening it.
  */
-export const isAppLink = (link: string): boolean =>
-  link.length <= MAX_LINK && APP_LINK.test(link);
+export const isAppLink = (link: string): boolean => {
+  if (link.length > MAX_LINK || !APP_LINK.test(link)) return false;
+  try {
+    decodeURI(link);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 /**
  * FCM error codes (`messaging/<code>`) after which FCM certainly did not
@@ -324,7 +332,8 @@ export function parseRequest(
   ) {
     throw invalid(
       "link",
-      `link must be a path in the app: one leading /, no host, at most ${MAX_LINK} characters.`,
+      "link must be a path in the app: one leading /, no host, " +
+        `at most ${MAX_LINK} characters.`,
     );
   }
   const announcement: Announcement = {
@@ -430,7 +439,7 @@ export function topicOf(announcement: Announcement, prefix: string): string {
  * The notification of [announcement], with its link as `data.link`,
  * dropped [TIME_TO_LIVE_SECONDS] after [nowSeconds].
  */
-export function notification(
+function notification(
   announcement: Announcement,
   nowSeconds: number,
   androidChannel: string,

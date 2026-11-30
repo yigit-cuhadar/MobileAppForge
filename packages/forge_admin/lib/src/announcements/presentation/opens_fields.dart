@@ -26,6 +26,14 @@ class OpensFields extends StatelessWidget {
     OpensPath() => setup.destinations.length + 1,
   };
 
+  /// A path of the app's, as the path field's hint.
+  String get _examplePath {
+    for (final destination in setup.destinations) {
+      if (!destination.needsItem) return destination.linkTo();
+    }
+    return '/';
+  }
+
   AnnouncementOpens _choice(int index) {
     if (index == 0) return const OpensDefault();
     if (index > setup.destinations.length) return const OpensPath();
@@ -49,10 +57,7 @@ class OpensFields extends StatelessWidget {
         key: ValueKey(('path', state.formVersion)),
         initialValue: path,
         enabled: !locked,
-        decoration: const InputDecoration(
-          labelText: 'Path',
-          hintText: '/programs',
-        ),
+        decoration: InputDecoration(labelText: 'Path', hintText: _examplePath),
         onChanged: (path) => cubit.setOpens(OpensPath(path)),
       ),
       _ => null,
@@ -195,7 +200,9 @@ class ItemSearchDialog extends StatelessWidget {
               ),
             Expanded(
               child: switch (items) {
-                null => const LoadingView(),
+                null when state.loading => const LoadingView(),
+                // The first search failed: the failure says so above.
+                null => const SizedBox.shrink(),
                 [] when !state.loading => Text(
                   'Nothing found.',
                   style: TextStyle(color: colors.inkMuted),

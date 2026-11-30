@@ -61,7 +61,8 @@ class AnnouncementsState extends Equatable {
   final Set<String> languages;
   final AnnouncementDraft draft;
 
-  /// What the "Opens" fields hold; the draft's link is its [AnnouncementOpens.link].
+  /// What the "Opens" fields hold; the draft's link is its
+  /// [AnnouncementOpens.link].
   final AnnouncementOpens opens;
 
   /// The last request sent and not known to have gone through: its id and

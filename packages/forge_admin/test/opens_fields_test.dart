@@ -8,7 +8,9 @@ import 'package:forge_admin/src/announcements/domain/admin_announcement_reposito
 import 'package:forge_admin/src/announcements/domain/announcement_admin_usecases.dart';
 import 'package:forge_admin/src/announcements/presentation/announcement_opens.dart';
 import 'package:forge_admin/src/announcements/presentation/announcements_cubit.dart';
+import 'package:forge_admin/src/announcements/presentation/item_search_cubit.dart';
 import 'package:forge_admin/src/announcements/presentation/opens_fields.dart';
+import 'package:forge_admin/src/shell/admin_text.dart';
 import 'package:forge_core/forge_core.dart';
 import 'package:forge_ui/forge_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -118,5 +120,34 @@ void main() {
     await tester.pump();
     expect(cubit.state.draft.link, '/progress/body');
     expect(cubit.state.opens.problem, isNull);
+  });
+
+  testWidgets('a first search that fails shows why, not a spinner', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ForgeTheme.light(),
+        home: BlocProvider(
+          create: (_) =>
+              ItemSearchCubit((_) async => const Err(NetworkFailure())),
+          child: const ItemSearchDialog(title: 'Exercise'),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.byType(LoadingView), findsNothing);
+    expect(
+      find.text(adminFailureMessage(const NetworkFailure())),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the path field hints a path of the app', (tester) async {
+    await pump(tester);
+    await choose(tester, 'Custom path…');
+    expect(find.text('/programs'), findsOneWidget);
   });
 }

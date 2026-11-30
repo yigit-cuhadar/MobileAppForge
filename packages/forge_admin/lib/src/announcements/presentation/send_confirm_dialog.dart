@@ -6,9 +6,10 @@ import '../domain/announcement.dart';
 import 'announcement_text.dart';
 
 /// Asks before [draft] goes out, naming its audience and time and showing
-/// its text and where a tap opens. One sent now cannot be recalled, so Send stays off until "I
-/// understand it cannot be recalled" is ticked; a scheduled one can be
-/// cancelled until it goes and needs no tick. Pops true to send.
+/// its text and where a tap opens. One sent now cannot be recalled, so Send
+/// stays off until "I understand it cannot be recalled" is ticked; a
+/// scheduled one can be cancelled until it goes and needs no tick. Pops
+/// true to send.
 class SendConfirmDialog extends StatefulWidget {
   const SendConfirmDialog({
     super.key,

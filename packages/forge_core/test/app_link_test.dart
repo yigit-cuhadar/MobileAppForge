@@ -8,6 +8,7 @@ void main() {
       '/programs',
       '/programs/catalogue/p%201',
       '/exercises/list?muscle=chest',
+      '/programs/catalogue/%E0%A4%A4',
       '/a' * (maxAppLinkLength ~/ 2),
     ]) {
       expect(isAppLink(link), isTrue, reason: link);
@@ -26,6 +27,10 @@ void main() {
       '/a\nb',
       '/a\u0000',
       r'/a\b',
+      '/%',
+      '/programs/catalogue/%zz',
+      '/programs/catalogue/%E0%A4%A',
+      '/programs/catalogue/%E0%A4',
       '/${'a' * maxAppLinkLength}',
     ]) {
       expect(isAppLink(link), isFalse, reason: link);
