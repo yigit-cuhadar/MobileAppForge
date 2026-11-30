@@ -19,6 +19,11 @@ jobs:
           flutter-version: 3.50.1
           cache: true
       - run: flutter pub get
+      # The check comes from the Forge commit the app pins.
+      - name: Docs match the repo
+        run: |
+          ref="$(sed -n '/forge_core:/,/path:/s/ *ref: *//p' pubspec.yaml)"
+          curl -fsSL "https://raw.githubusercontent.com/yigit-cuhadar/MobileAppForge/$ref/tools/docs_check.py" | python3 - .
       - run: dart format --output=none --set-exit-if-changed lib $([ -d test ] && echo test)
       - run: flutter analyze
       - name: Test

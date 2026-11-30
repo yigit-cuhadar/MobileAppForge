@@ -24,6 +24,8 @@ jobs:
           node-version: 24
       - name: Studio page
         run: python3 tools/studio_check.py design/studio.html
+      - name: Docs match the repo
+        run: python3 tools/docs_check.py
       - name: Packages
         run: tools/check.sh
       - name: Template scaffolds and analyzes

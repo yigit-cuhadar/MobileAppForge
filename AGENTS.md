@@ -66,6 +66,9 @@ belongs to.
   no deliverables (store listings, legal text, mail and notification copy:
   files of their own), no looks (the studio), nothing the code plainly says
   and no story of how a decision was reached.
+- CI runs `tools/docs_check.py`: a path, a section reference (`Open ›
+  Waits outside`) or a date in the docs that no longer matches the repo
+  fails the PR.
 - Rules for every app go here; a phase's procedure goes in its workflow file.
 - A fact about this machine or these accounts goes in `LOCAL.md`, never in a
   repo: both repos may be public.
