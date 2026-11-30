@@ -15,7 +15,7 @@ from this file.
 | Path | Purpose |
 |---|---|
 | `workflow/` | One file per phase. Read only the phase you are in. |
-| `packages/` | The shared `forge_*` packages. Every app starts with `forge_core`, `forge_ui`, `forge_firebase`, `forge_auth`, `forge_account` (consent, account deletion), `forge_support` (feedback) and `forge_device`, and with `functions/` on `forge_functions` (`deleteAccount`, guest cleanup) unless scaffolded with `--no-functions`. |
+| `packages/` | The shared `forge_*` packages. Every app starts with `forge_core`, `forge_ui`, `forge_firebase`, `forge_auth` (email; Sign in with Apple on iOS), `forge_account` (consent, account deletion), `forge_support` (feedback) and `forge_device`, and with `functions/` on `forge_functions` (`deleteAccount`, guest cleanup) unless scaffolded with `--no-functions`. |
 | `template/` | Overlay copied onto `flutter create` by `tools/new_app.sh`. |
 | `tools/` | Scripts; each opens with its own usage. |
 | `design/studio.html` | MobileAppForge Studio, the shared components' design. An app's is `apps/<name>/design/studio.html`. |

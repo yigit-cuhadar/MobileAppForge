@@ -47,6 +47,10 @@ sed -i.bak "s/{{APP_NAME}}/$name/g" SPEC.md AGENTS.md $(grep -rl '{{APP_NAME}}' 
 find . -name '*.bak' -not -path './ios/*' -not -path './android/*' -delete
 printf '\n# MobileAppForge\npubspec_overrides.yaml\nfirebase-debug.log\n.firebase/\n' >> .gitignore
 
+# Sign in with Apple: the Runner's entitlements (from the template).
+perl -pi -e 's|^(\s*)(INFOPLIST_FILE = Runner/Info.plist;)|$1CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;\n$1$2|' \
+  ios/Runner.xcodeproj/project.pbxproj
+
 # Firebase needs iOS 15+.
 sed -i.bak 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/' \
   ios/Runner.xcodeproj/project.pbxproj
@@ -131,7 +135,11 @@ if $functions; then
   fi
   sed -i.bak -e "s/{{APP_SLUG}}/${name//_/-}/" -e "s#{{FORGE_FUNCTIONS}}#$functions_dep#" \
     functions/package.json
-  rm functions/package.json.bak
+  # The Sign in with Apple client deletion revokes: the iOS bundle id.
+  ios_bundle="$(sed -n -E '/RunnerTests;/!s/.*PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);.*/\1/p' \
+    ios/Runner.xcodeproj/project.pbxproj | head -1)"
+  sed -i.bak "s/{{BUNDLE_ID}}/$ios_bundle/" functions/src/config.ts
+  rm functions/package.json.bak functions/src/config.ts.bak
   (cd functions && npm install --silent)
 fi
 

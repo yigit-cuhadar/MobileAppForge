@@ -19,6 +19,10 @@ describe("config", () => {
     assert.equal(guestCleanupConfig.account, account);
   });
 
+  test("Apple revocation signs with the APPLE_SIGN_IN_KEY secret", () => {
+    assert.equal(deleteAccountConfig.apple.keySecret, "APPLE_SIGN_IN_KEY");
+  });
+
   test("guests are kept 90 days", () => {
     assert.equal(guestCleanupConfig.retentionDays, 90);
   });

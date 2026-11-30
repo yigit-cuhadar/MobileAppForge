@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 // functions:start
 import 'package:forge_account/forge_account.dart';
@@ -57,6 +58,11 @@ GoRouter buildRouter(AuthCubit auth) {
           tagline: '',
           onTerms: () {},
           onPrivacy: () {},
+          // Apple on iOS only: elsewhere it would need a Services ID.
+          providers: [
+            if (defaultTargetPlatform == TargetPlatform.iOS)
+              SocialProvider.apple,
+          ],
         ),
       ),
       GoRoute(path: Routes.home, builder: (_, _) => const HomePage()),

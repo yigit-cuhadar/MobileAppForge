@@ -4,7 +4,8 @@
 
 1. `tools/new_app.sh <name> <org> --github` — confirm the repo name with the
    user first; it creates a private GitHub repo. The app starts with
-   Settings (Help & feedback, analytics consent, Delete account) and
+   email and, on iOS, Sign in with Apple (Android would need a Services
+   ID), Settings (Help & feedback, analytics consent, Delete account) and
    `functions/` exporting `forge_functions`' `deleteAccount` and
    `guestCleanupNightly`. Add `--no-functions` for an app without accounts
    (see step 4); it leaves out `functions/` and Delete account.
@@ -19,23 +20,46 @@
    - Auth and rules: add `"auth": {"providers": {...}}` to `firebase.json`
      (the template already wires `firestore.rules` and `functions/`), then
      `firebase deploy --only auth,firestore:rules --project <id>`. Do not use
-     the Identity Platform REST API; it requires billing.
+     the Identity Platform REST API for these; it requires billing.
+   - Sign in with Apple, with or without functions:
+     - The App ID's capability: the template's `Runner.entitlements`
+       asks for it, and the first device build registers it
+       (`xcodebuild … -allowProvisioningUpdates`, `workflow/release.md`).
+     - The Firebase Auth provider: `firebase.json` cannot enable Apple.
+       With a token from `tools/google_token.sh`, `POST
+       https://identitytoolkit.googleapis.com/admin/v2/projects/<id>/defaultSupportedIdpConfigs?idpId=apple.com`
+       with `{"enabled": true}` (iOS only: no Services ID or key). Not yet
+       tried here; if the project refuses it, the owner enables Apple by
+       hand in the console (Authentication › Sign-in method › Apple, no
+       fields), and this step is updated with what worked.
    - Cloud Functions, unless scaffolded with `--no-functions`: they need the
      Blaze plan, so ask the user to enable it on both projects first (a paid
      service). Set `REGION` in `functions/src/config.ts` and
      `functionsRegion` in `lib/app/functions_region.dart` next to the
-     Firestore location (a test pins them equal), then
-     `firebase deploy --only functions --project <id>`. Until then Delete
-     account reports that deleting is not available.
+     Firestore location (a test pins them equal).
+     - Apple revocation needs a Sign in with Apple key: by hand, as Apple
+       has no API for keys, the owner creates one (Certificates, Identifiers
+       & Profiles › Keys, Sign in with Apple, primary App ID the app's) or
+       adds the app to an existing one, and downloads its `.p8`. Fill
+       `teamId` and `keyId` in `functions/src/config.ts` (`clientId` is the
+       bundle id already). No Services ID: the app offers Apple on iOS only.
+     - Store the `.p8` as the `APPLE_SIGN_IN_KEY` secret in both projects:
+       `firebase functions:secrets:set APPLE_SIGN_IN_KEY --project <id>
+       --data-file <path to the .p8>` (the owner gives the path; the key
+       never enters the chat or a repo), then delete the downloaded file.
+     - `firebase deploy --only functions --project <id>`. Until then Delete
+       account reports that deleting is not available.
 4. If the spec has no accounts, scaffold with `--no-functions` and remove
    `forge_auth` and `forge_account` from `pubspec.yaml`, `bootstrap.dart`,
-   `app.dart`, `router.dart` and Settings; the app then applies the consent
-   answer itself. Either way Analytics and Crashlytics
+   `app.dart`, `router.dart` and Settings, and `Runner.entitlements` with
+   its `CODE_SIGN_ENTITLEMENTS`; the app then applies the consent answer
+   itself. Either way Analytics and Crashlytics
    collect nothing until the app applies an answer through the `Telemetry`
    that `initFirebase` returns (keyed by user id, or one fixed key without
-   accounts). `collectUnanswered` picks opt-in (false) or opt-out (true) for
-   a user who never answered, as the spec says.
-5. `flutter run` on the iOS simulator; confirm sign-up, sending feedback
+   accounts). `AppAccountModule.collectUnanswered` picks opt-in (false, the
+   template's) or opt-out (true) for a user who never answered, as the spec
+   says; it goes to both `initFirebase` and forge_account.
+5. `flutter run` on the iOS simulator; confirm sign-up (email and Apple), sending feedback
    and, once functions are deployed, deleting an account work end to end.
    Commit, push, tick nothing yet.
 

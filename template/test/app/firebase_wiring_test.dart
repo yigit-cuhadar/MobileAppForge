@@ -29,6 +29,19 @@ void main() {
   });
   // functions:start
 
+  test('Apple revocation uses the iOS bundle id as its client', () {
+    final bundle = RegExp(r'PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);')
+        .allMatches(
+          File('ios/Runner.xcodeproj/project.pbxproj').readAsStringSync(),
+        )
+        .map((match) => match.group(1)!)
+        .firstWhere((id) => !id.endsWith('.RunnerTests'));
+    expect(
+      File('functions/src/config.ts').readAsStringSync(),
+      contains('clientId: "$bundle",'),
+    );
+  });
+
   test('callables are called in the region the functions run in', () {
     expect(
       File('functions/src/config.ts').readAsStringSync(),
