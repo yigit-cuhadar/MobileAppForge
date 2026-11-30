@@ -69,7 +69,7 @@ belongs to.
 - Rules for every app go here; a phase's procedure goes in its workflow file.
 - A fact about this machine or these accounts goes in `LOCAL.md`, never in a
   repo: both repos may be public.
-- No other new `.md` files, except an app's `design/decisions.md`
+- No other new `.md` files, except `apps/<name>/design/decisions.md`
   (`workflow/design.md`). Comment only what the code cannot say.
 
 ## Architecture
@@ -117,7 +117,7 @@ Changing, tagging, pinning and upgrading a package, and `forge_functions`:
 The studio pages are the only design source: `design/studio.html` here for
 the shared components, `apps/<name>/design/studio.html` for an app. Each is
 one self-contained page that opens in any browser. An app's design
-picks are a table in its `design/decisions.md`, never how things look. The rules for drawing,
+picks are a table in `apps/<name>/design/decisions.md`, never how things look. The rules for drawing,
 asking, studios and Widgetbook are in `workflow/design.md`.
 
 ## Tests

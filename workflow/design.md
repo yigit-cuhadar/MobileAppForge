@@ -43,7 +43,7 @@ before it is asked.
   dialog), recommendation first and labelled as recommended, naming the row.
   Record each answer at once; an answer that adds something new becomes a
   new drawn row before it is built.
-- The app's `design/decisions.md` gets one row per batch: topic, the picks
+- `apps/<name>/design/decisions.md` gets one row per batch: topic, the picks
   in a few words, the canvas file's path; a pick that a later one
   replaces leaves the row.
 - Colours stay muted: neutral grounds, one desaturated accent, colour only
