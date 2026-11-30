@@ -139,6 +139,9 @@ Packages test their widgets' behaviour (gestures, callbacks) with widget tests.
   merges itself when CI is green, and nobody waits for it. A change to the
   rules (`AGENTS.md`, `workflow/`, `.claude/agents/`) gets its own PR; a
   change of only `SPEC.md` or other notes rides in the next PR of that repo. Commit messages: imperative, what and why.
+- An app PR's body has a line starting `SPEC:` that says what it changed in
+  Now and Open, or why nothing; the app's `spec-note` check fails without
+  it.
 - Before every commit: `dart format`, `flutter analyze`, `flutter test` in the
   package or app you touched. CI repeats this on every PR.
 - The two main checkouts, this root and `apps/<name>`, stay on `main`: pull

@@ -12,7 +12,10 @@ design/decisions.md, .claude/agents/, template/) and fails on:
   heading or a bold label of that file (the first part is a `##` heading of
   the file, or a file name);
 - a date after today;
-- in the forge, a package under packages/ that README.md does not name.
+- in the forge, a package under packages/ that README.md does not name, or
+  whose main file (`lib/<package>.dart`, `src/index.ts`) does not open with
+  a doc comment of at least 8 lines: what it gives an app, how an app wires
+  it up, its main pieces and any setup outside the code.
 """
 
 import datetime
@@ -99,6 +102,16 @@ def check_refs(rel, text):
                 break
 
 
+def header_lines(text):
+    count = 0
+    for line in text.splitlines():
+        if re.match(r"\s*(///|/\*\*|\*)", line):
+            count += 1
+        else:
+            break
+    return count
+
+
 def check_dates(rel, text):
     for m in re.finditer(r"\b(20\d\d)-(\d\d)-(\d\d)\b", text):
         try:
@@ -121,8 +134,15 @@ for rel in DOCS:
 if os.path.isdir(os.path.join(ROOT, "packages")) and os.path.exists(os.path.join(ROOT, "README.md")):
     readme = read("README.md")
     for pkg in sorted(os.listdir(os.path.join(ROOT, "packages"))):
-        if pkg.startswith("forge_") and f"`{pkg}`" not in readme:
+        if not pkg.startswith("forge_"):
+            continue
+        if f"`{pkg}`" not in readme:
             errors.append(f"README.md: package `{pkg}` is not named")
+        for main in (f"packages/{pkg}/lib/{pkg}.dart", f"packages/{pkg}/src/index.ts"):
+            if os.path.exists(os.path.join(ROOT, main)):
+                if header_lines(read(main)) < 8:
+                    errors.append(f"{main}: the package doc comment has under 8 lines")
+                break
 
 errors = list(dict.fromkeys(errors))
 for e in errors:

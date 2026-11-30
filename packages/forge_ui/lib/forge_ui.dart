@@ -1,5 +1,47 @@
-/// The theme engine (a [ForgePreset] turned into ThemeData by [ForgeTheme])
-/// and the generic widgets every Forge app shares.
+/// The look every Forge app shares: Material 3 themes built from one
+/// [ForgePreset], the generic widgets, their line icons and the spacing
+/// scale.
+///
+/// The app gives `MaterialApp` `ForgeTheme.light(preset)` as `theme` and
+/// `ForgeTheme.dark(preset)` as `darkTheme` (without a preset,
+/// [ForgePreset.slate]), and puts [KeyboardDismissal] around everything in
+/// `MaterialApp.builder`. The package registers nothing in `sl`.
+///
+/// ## Theme
+///
+/// [ForgeTheme] turns a [ForgePreset] (a [ForgePalette] per brightness, the
+/// sans and mono families, [ForgeRadii]) into ThemeData; [ForgePreset.slate]
+/// uses the Geist fonts bundled here. An app ships one preset with no picker
+/// for it; [AppearanceSetting] (light, dark, system) is the user's only look
+/// setting. Screens use colour roles, never colours: most through the
+/// `ColorScheme`, the rest through [ForgeStyle.of].
+///
+/// ## Widgets
+///
+/// - Actions and inputs: [ForgeButton], [ForgeIconButton], [ForgeTextField],
+///   [ForgeNumberField], [ForgeSearchField], [ForgeSwitch],
+///   [ForgeSegmentedControl], [ForgeChip].
+/// - Structure: [ForgeAppBar], [ForgeNavigationBar], [SurfaceCard],
+///   [SectionCard], [SettingsGroup], [ListRow].
+/// - Overlays: [showForgeBottomSheet], [showForgeDialog], [showForgeMenu],
+///   [showForgeSnackbar], [showChoiceSheet], [showNumberSheet]. A sheet opens
+///   on the root navigator, so its content does not see providers placed
+///   below it.
+/// - States: [LoadingView] (skeletons, never a spinner), [ErrorView],
+///   [EmptyView], [WorkingView].
+/// - Data: [Chart], [MultiSeriesChart], [Sparkline], [TrendLine],
+///   [StatTile], [Progress].
+/// - Whole screens: [SignInPage], [SplashScreen], [OnboardingQuestion],
+///   [SubscriptionPlans], [PermissionPrompt].
+/// - Icons: [ForgeIcon] draws a [ForgeIcons] entry.
+///
+/// ## Spacing and navigation
+///
+/// [Gap] is the spacing scale; screens use it instead of literal numbers.
+/// [AppPage] is a pushed route's page, whose iOS edge swipe still works on
+/// a page that blocks popping. [UnsavedChangesScope] and
+/// [UnsavedChangesGuard] let the router ask before a navigation drops a
+/// page's unsaved changes.
 library;
 
 export 'src/app_locale.dart';
