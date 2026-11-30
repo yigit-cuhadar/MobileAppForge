@@ -1,6 +1,13 @@
 /// Ready-made account feature: account deletion through a callable Cloud
 /// Function, the signed-in user's analytics consent, and whether this
 /// device's writes are on the server.
+///
+/// `AccountModule.collectUnanswered` is the value the app gives
+/// `initFirebase`, so the consent switch shows what applies to a user who
+/// never answered. It is required: an app upgrading from a forge tag
+/// without it passes its own value (opt-out apps `true`). That `Telemetry`
+/// is registered by the app itself (`sl.registerSingleton<Telemetry>`),
+/// no longer passed to `AccountModule`.
 library;
 
 export 'src/account_module.dart';

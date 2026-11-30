@@ -1,5 +1,5 @@
 name: forge_notifications
-description: MobileAppForge shared package.
+description: Local notifications scheduled on the device, tap payloads and the permission flow.
 version: 0.1.0
 publish_to: none
 

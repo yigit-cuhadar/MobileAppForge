@@ -1,5 +1,5 @@
 name: forge_ui
-description: MobileAppForge shared package.
+description: Theme engine and the generic widgets every MobileAppForge app shares.
 version: 0.2.0
 publish_to: none
 

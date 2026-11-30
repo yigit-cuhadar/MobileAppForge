@@ -1,9 +1,101 @@
 rules_version = '2';
+
+// Expected results. There is no emulator here, so check changes against this.
+//
+//   Path                      Who                                   Read  Write
+//   users/{uid}               owner, guests included (writes        allow create
+//                             validated below)                            update
+//   users/{uid}/feedback/{id} owner: create only, validated below   deny  create
+//   anything else             anyone                                deny  deny
+//
+// users/{uid}, as the signed-in user `uid` (anyone else: deny):
+// | Request                                                        | Result |
+// |----------------------------------------------------------------|--------|
+// | read own document                                              | allow  |
+// | create/update: settings a map holding only analyticsConsent,   | allow  |
+// | a boolean (forge_account's consent)                            |        |
+// | any other field, or analyticsConsent not a boolean             | deny   |
+// functions:start
+// | delete (only the deleteAccount function, through the Admin     | deny   |
+// | SDK)                                                           |        |
+// functions:end
+// no-functions:start
+// | delete                                                         | deny   |
+// no-functions:end
+// | any request for another user's document, or signed out         | deny   |
+//
+// users/{uid}/feedback/{id}, as the signed-in user `uid`, guests included
+// (anyone else: deny):
+// | Request                                                        | Result |
+// |----------------------------------------------------------------|--------|
+// | create: uid equal to the path's, message string 1-2000, source | allow  |
+// | settings, appVersion, platform, osVersion, deviceModel and     |        |
+// | locale strings of at most 100, status "open", createdAt the    |        |
+// | server time                                                    |        |
+// | ... plus email string of 3-254 characters                      | allow  |
+// | a field missing (email excepted) or any other field            | deny   |
+// | uid of another user; message empty, too long or not a string   | deny   |
+// | another source; a detail too long or not a string              | deny   |
+// | status other than "open"; createdAt not the server time        | deny   |
+// | read, list, update or delete of the owner's own messages       | deny   |
 service cloud.firestore {
   match /databases/{database}/documents {
     // Deny by default. Each feature adds the narrowest rule it needs.
     match /{document=**} {
       allow read, write: if false;
+    }
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // forge_account's consent, at AppAccountModule.consentField. A feature
+    // storing more in the user document widens this.
+    function isUser(data) {
+      return data.keys().hasOnly(['settings'])
+        && data.settings is map
+        && data.settings.keys().hasOnly(['analyticsConsent'])
+        && data.settings.analyticsConsent is bool;
+    }
+
+    function isFeedbackDetail(value) {
+      return value is string && value.size() <= 100;
+    }
+
+    // Mirrors FeedbackDraft and FirestoreFeedbackRepository.toMap in
+    // forge_support; the sources are FeedbackModule.sources.
+    function isFeedback(uid, data) {
+      return data.keys().hasAll(['uid', 'message', 'source', 'appVersion',
+          'platform', 'osVersion', 'deviceModel', 'locale', 'status',
+          'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'message', 'source',
+          'appVersion', 'platform', 'osVersion', 'deviceModel', 'locale',
+          'status', 'createdAt'])
+        && data.uid == uid
+        && data.message is string
+        && data.message.size() >= 1
+        && data.message.size() <= 2000
+        && (!('email' in data)
+          || (data.email is string && data.email.size() >= 3 && data.email.size() <= 254))
+        && data.source in ['settings']
+        && isFeedbackDetail(data.appVersion)
+        && isFeedbackDetail(data.platform)
+        && isFeedbackDetail(data.osVersion)
+        && isFeedbackDetail(data.deviceModel)
+        && isFeedbackDetail(data.locale)
+        && data.status == 'open'
+        && data.createdAt == request.time;
+    }
+
+    // A user's own data, guest or not.
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && isUser(request.resource.data);
+
+      // Sent once, never read back.
+      match /feedback/{id} {
+        allow create: if isOwner(uid) && isFeedback(uid, request.resource.data);
+      }
     }
   }
 }

@@ -1,5 +1,5 @@
 name: forge_remote_config
-description: MobileAppForge shared package.
+description: Firebase Remote Config or an in-memory fake, for values changed without a release.
 version: 0.1.0
 publish_to: none
 

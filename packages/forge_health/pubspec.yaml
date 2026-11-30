@@ -1,5 +1,5 @@
 name: forge_health
-description: MobileAppForge shared package.
+description: Read-only daily steps and workouts from Apple Health and Health Connect, or a fake.
 version: 0.1.0
 publish_to: none
 

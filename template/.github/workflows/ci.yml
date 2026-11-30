@@ -32,3 +32,20 @@ jobs:
           dart format --output=none --set-exit-if-changed lib
           flutter analyze
           flutter build web
+  # functions:start
+  functions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: functions
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+      - run: npm ci
+      - run: npm test
+  # functions:end

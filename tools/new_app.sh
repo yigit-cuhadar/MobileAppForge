@@ -1,18 +1,23 @@
 #!/usr/bin/env bash
 # Creates apps/<name> from the template.
-# Usage: tools/new_app.sh <name> <org> [--bundle-id=<id>] [--local] [--github]
+# Usage: tools/new_app.sh <name> <org> [--bundle-id=<id>] [--local]
+#          [--no-functions] [--github]
 #   <name>     snake_case app name, e.g. habit_tracker
 #   <org>      reverse-domain prefix, e.g. com.yigitcuhadar
 #   --bundle-id=<id>  exact iOS bundle id / Android applicationId, when it
 #              should not be <org>.<name>. Permanent once published.
 #   --local    depend on packages by path instead of the latest forge tag
+#              (forge_functions by file:, built first)
+#   --no-functions  leave out functions/ (Cloud Functions on forge_functions)
+#              and with it account deletion; consent and feedback stay
 #   --github   create the private repo yigit-cuhadar/<name> and push
 set -euo pipefail
 name="${1:?app name}"; org="${2:?org, e.g. com.example}"; shift 2
-local=false; github=false; bundle=""
+local=false; github=false; functions=true; bundle=""
 for arg in "$@"; do
   case "$arg" in
     --local) local=true ;;
+    --no-functions) functions=false ;;
     --github) github=true ;;
     --bundle-id=*) bundle="${arg#*=}" ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
@@ -23,17 +28,57 @@ forge="$(cd "$(dirname "$0")/.." && pwd)"
 app="$forge/apps/$name"
 [ -e "$app" ] && { echo "$app already exists" >&2; exit 1; }
 
+# Without --local, the packages come from the latest tag. Checked before
+# anything is created: a shallow clone (CI) has no tags, and a new tag's
+# forge_functions asset appears only once functions_release has run.
+if ! $local; then
+  tag="$(git -C "$forge" describe --tags --abbrev=0)" ||
+    { echo "no forge tag found; fetch the tags or use --local" >&2; exit 1; }
+  # Pin the commit of the latest tag, not the tag name: the packages depend on
+  # each other by path, which pub resolves to this commit, and both must match.
+  ref="$(git -C "$forge" rev-list -n1 "$tag")"
+  url="https://github.com/yigit-cuhadar/MobileAppForge.git"
+  asset="https://github.com/yigit-cuhadar/MobileAppForge/releases/download/$tag/forge_functions-${tag#v}.tgz"
+  if $functions && ! curl -fsIL -o /dev/null "$asset"; then
+    echo "tag $tag has no forge_functions asset yet ($asset); wait for the" \
+      "functions_release workflow or use --local" >&2
+    exit 1
+  fi
+fi
+
 flutter create --org "$org" --project-name "$name" --platforms ios,android "$app" >/dev/null
+# From here a failure leaves a partial app: say where, and that it must go.
+set -E
+trap 'echo "new_app.sh failed at line $LINENO ($BASH_COMMAND); delete $app before trying again" >&2' ERR
 cd "$app"
 rm -f lib/main.dart test/widget_test.dart README.md
 cp -R "$forge/template/." .
-sed -i.bak "s/{{APP_NAME}}/$name/g" SPEC.md AGENTS.md
-printf '\n# MobileAppForge\npubspec_overrides.yaml\nfirebase-debug.log\n' >> .gitignore
+# Lines between `functions:start` and `functions:end` comments exist only
+# with functions/, those between `no-functions:start` and `no-functions:end`
+# only without; the marker lines always go.
+marked="$(grep -rlE ' (no-)?functions:start' lib test .github AGENTS.md SPEC.md firestore.rules)"
+if $functions; then
+  sed -i.bak -e '/ no-functions:start/,/ no-functions:end/d' \
+    -e '/ functions:start/d' -e '/ functions:end/d' $marked
+else
+  sed -i.bak -e '/ functions:start/,/ functions:end/d' \
+    -e '/ no-functions:start/d' -e '/ no-functions:end/d' $marked
+  rm -rf functions lib/features/account/data \
+    lib/features/account/presentation/delete_account.dart
+  printf '{\n  "firestore": {\n    "rules": "firestore.rules"\n  }\n}\n' > firebase.json
+fi
+sed -i.bak "s/{{APP_NAME}}/$name/g" SPEC.md AGENTS.md $(grep -rl '{{APP_NAME}}' test)
+find . -name '*.bak' -not -path './ios/*' -not -path './android/*' -delete
+printf '\n# MobileAppForge\npubspec_overrides.yaml\nfirebase-debug.log\n.firebase/\n' >> .gitignore
+
+# Sign in with Apple: the Runner's entitlements (from the template).
+perl -pi -e 's|^(\s*)(INFOPLIST_FILE = Runner/Info.plist;)|$1CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;\n$1$2|' \
+  ios/Runner.xcodeproj/project.pbxproj
 
 # Firebase needs iOS 15+.
 sed -i.bak 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/' \
   ios/Runner.xcodeproj/project.pbxproj
-rm -f SPEC.md.bak AGENTS.md.bak ios/Runner.xcodeproj/project.pbxproj.bak
+rm -f ios/Runner.xcodeproj/project.pbxproj.bak
 
 # Analytics and Crashlytics start off natively; forge_firebase's Telemetry
 # turns them on for a user who agreed. Edited as text to keep comments.
@@ -82,22 +127,40 @@ if [ -n "$bundle" ]; then
   rm -f android/app/build.gradle.kts.bak ios/Runner.xcodeproj/project.pbxproj.bak
 fi
 
-packages=(forge_core forge_ui forge_firebase forge_auth)
+packages=(forge_core forge_ui forge_firebase forge_auth forge_account forge_support
+  forge_device)
 deps=()
 if $local; then
   for p in "${packages[@]}"; do deps+=("$p:{\"path\":\"../../packages/$p\"}"); done
 else
-  # Pin the commit of the latest tag, not the tag name: the packages depend on
-  # each other by path, which pub resolves to this commit, and both must match.
-  ref="$(git -C "$forge" rev-list -n1 "$(git -C "$forge" describe --tags --abbrev=0)")"
-  url="https://github.com/yigit-cuhadar/MobileAppForge.git"
   for p in "${packages[@]}"; do
     deps+=("$p:{\"git\":{\"url\":\"$url\",\"ref\":\"$ref\",\"path\":\"packages/$p\"}}")
   done
 fi
 flutter pub remove cupertino_icons >/dev/null
 flutter pub add "${deps[@]}" firebase_core flutter_bloc get_it go_router material_ui \
-  dev:bloc_test dev:mocktail >/dev/null
+  dev:bloc_test dev:fake_cloud_firestore dev:mocktail >/dev/null
+
+# Cloud Functions on forge_functions: the latest tag's release asset, or the
+# local package (built first) installed as a copy, so one firebase-admin and
+# firebase-functions is loaded.
+if $functions; then
+  if $local; then
+    (cd "$forge/packages/forge_functions" && npm ci && npm run build)
+    functions_dep="file:../../../packages/forge_functions"
+    printf 'install-links=true\n' > functions/.npmrc
+  else
+    functions_dep="$asset"
+  fi
+  sed -i.bak -e "s/{{APP_SLUG}}/${name//_/-}/" -e "s#{{FORGE_FUNCTIONS}}#$functions_dep#" \
+    functions/package.json
+  # The Sign in with Apple client deletion revokes: the iOS bundle id.
+  ios_bundle="$(sed -n -E '/RunnerTests;/!s/.*PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);.*/\1/p' \
+    ios/Runner.xcodeproj/project.pbxproj | head -1)"
+  sed -i.bak "s/{{BUNDLE_ID}}/$ios_bundle/" functions/src/config.ts
+  rm functions/package.json.bak functions/src/config.ts.bak
+  (cd functions && npm install)
+fi
 
 # The app's Widgetbook: the template's catalog files over a web scaffold.
 flutter create --project-name "${name}_widgetbook" --platforms web --empty \

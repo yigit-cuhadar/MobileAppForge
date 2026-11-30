@@ -1,5 +1,5 @@
 name: forge_review
-description: MobileAppForge shared package.
+description: Asks happy users for a store review and sends unhappy ones to the feedback form.
 version: 0.1.0
 publish_to: none
 

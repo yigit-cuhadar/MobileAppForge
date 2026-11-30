@@ -1,5 +1,5 @@
 name: forge_app_gate
-description: MobileAppForge shared package.
+description: Forced and recommended updates and a maintenance switch from Remote Config.
 version: 0.1.0
 publish_to: none
 

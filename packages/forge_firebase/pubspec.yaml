@@ -1,5 +1,5 @@
 name: forge_firebase
-description: MobileAppForge shared package.
+description: Firebase bootstrap, consent-driven telemetry and Firestore access for MobileAppForge apps.
 version: 0.1.0
 publish_to: none
 

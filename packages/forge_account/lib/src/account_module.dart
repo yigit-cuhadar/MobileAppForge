@@ -15,32 +15,33 @@ import 'presentation/consent_cubit.dart';
 import 'presentation/delete_account_cubit.dart';
 import 'presentation/sync_status_cubit.dart';
 
-/// Registers analytics consent, the sync status and account deletion, and
-/// the [telemetry] that `forge_firebase`'s `initFirebase` returned.
+/// Registers analytics consent, the sync status and account deletion.
 ///
 /// Consent is the boolean at the dotted [consentField] of
 /// `{consentCollection}/{uid}`. Deletion calls the callable [deleteFunction]
-/// in [functionsRegion] (see [CallableAccountRepository]). Needs
-/// `AuthModule`, and the app's [LocalAccountData] and [AccountEvents].
+/// in [functionsRegion] (see [CallableAccountRepository]).
+/// [collectUnanswered] is the value the app gave `initFirebase`, so the
+/// consent switch shows what applies to a user who never answered. Needs
+/// `AuthModule`, the [Telemetry] that `initFirebase` returned registered
+/// by the app, and the app's [LocalAccountData] and [AccountEvents].
 class AccountModule implements FeatureModule {
   const AccountModule({
-    required this.telemetry,
     required this.consentCollection,
     required this.consentField,
     required this.deleteFunction,
     required this.functionsRegion,
+    required this.collectUnanswered,
   });
 
-  final Telemetry telemetry;
   final String consentCollection;
   final String consentField;
   final String deleteFunction;
   final String functionsRegion;
+  final bool collectUnanswered;
 
   @override
   void register(GetIt sl) {
     sl
-      ..registerSingleton<Telemetry>(telemetry)
       ..registerLazySingleton<ConsentRepository>(
         () => FirestoreConsentRepository(
           FirebaseFirestore.instance,
@@ -76,6 +77,7 @@ class AccountModule implements FeatureModule {
           saveConsent: sl(),
           followUser: sl(),
           applyConsent: sl(),
+          collectUnanswered: collectUnanswered,
         ),
       )
       ..registerFactory(

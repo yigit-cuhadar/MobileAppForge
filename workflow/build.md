@@ -3,7 +3,12 @@
 ## Scaffold (once per app)
 
 1. `tools/new_app.sh <name> <org> --github` — confirm the repo name with the
-   user first; it creates a private GitHub repo.
+   user first; it creates a private GitHub repo. The app starts with
+   email and, on iOS, Sign in with Apple (Android would need a Services
+   ID), Settings (Help & feedback, analytics consent, Delete account) and
+   `functions/` exporting `forge_functions`' `deleteAccount` and
+   `guestCleanupNightly`. Add `--no-functions` for an app without accounts
+   (see step 4); it leaves out `functions/` and Delete account.
 2. `tools/firebase_setup.sh <name> <project-id-base>` — creates `<base>-dev`
    and `<base>-prod`. Confirm the id base first; project ids are permanent.
 3. Enable what the spec needs in both projects:
@@ -12,18 +17,68 @@
      `firebase firestore:databases:create
      "(default)" --location <region> --project <id>` (ask for the region once;
      retry if the API is still propagating).
-   - Auth and rules: add `"firestore": {"rules": "firestore.rules"}` and
-     `"auth": {"providers": {...}}` to `firebase.json`, then
+   - Auth and rules: add `"auth": {"providers": {...}}` to `firebase.json`
+     (the template already wires `firestore.rules` and `functions/`), then
      `firebase deploy --only auth,firestore:rules --project <id>`. Do not use
-     the Identity Platform REST API; it requires billing.
-4. If the spec has no accounts, remove `forge_auth` from `pubspec.yaml`,
-   `bootstrap.dart` and `router.dart`. Either way Analytics and Crashlytics
-   collect nothing until the app applies an answer through the `Telemetry`
-   that `initFirebase` returns (keyed by user id, or one fixed key without
-   accounts). `collectUnanswered` picks opt-in (false) or opt-out (true) for
-   a user who never answered, as the spec says.
-5. `flutter run` on the iOS simulator; confirm sign-up
-   works end to end. Commit, push, tick nothing yet.
+     the Identity Platform REST API for these; it requires billing.
+   - Sign in with Apple, with or without functions:
+     - The App ID's capability: the template's `Runner.entitlements`
+       asks for it, and the first device build registers it
+       (`xcodebuild … -allowProvisioningUpdates`, `workflow/release.md`).
+     - The Firebase Auth provider, by hand: the one console step of the
+       scaffold, as `firebase.json` cannot enable Apple and the API that
+       could needs billing. The owner opens Authentication › Sign-in method
+       › Add new provider › Apple in both projects and saves it with every
+       field empty (iOS only: no Services ID or key).
+   - Cloud Functions, unless scaffolded with `--no-functions`: they need the
+     Blaze plan, so ask the user to enable it on both projects first (a paid
+     service). Set `REGION` in `functions/src/config.ts` and
+     `functionsRegion` in `lib/app/functions_region.dart` next to the
+     Firestore location (a test pins them equal).
+     - Apple revocation needs a Sign in with Apple key: by hand, as Apple
+       has no API for keys, the owner creates one (Certificates, Identifiers
+       & Profiles › Keys, Sign in with Apple, primary App ID the app's) or
+       adds the app to an existing one, and downloads its `.p8`. Fill
+       `teamId` and `keyId` in `functions/src/config.ts` (`clientId` is the
+       bundle id already). No Services ID: the app offers Apple on iOS only.
+     - Store the `.p8` as the `APPLE_SIGN_IN_KEY` secret in both projects:
+       `firebase functions:secrets:set APPLE_SIGN_IN_KEY --project <id>
+       --data-file <path to the .p8>` (the owner gives the path; the key
+       never enters the chat or a repo), then delete the downloaded file.
+     - `firebase deploy --only functions --project <id>`. Until then Delete
+       account reports that deleting is not available.
+4. If the spec has no accounts, scaffold with `--no-functions`, then remove
+   everything that hangs on a signed-in user:
+   - `pubspec.yaml`: `forge_auth`, `forge_account`, `forge_support` and
+     `forge_device` (the feedback form writes under `users/{uid}` and needs
+     the current user).
+   - `bootstrap.dart`: `AuthModule`, `DeviceModule`, `AppAccountModule` and
+     `FeedbackModule`; `lib/features/account/`, `lib/features/feedback/`
+     and their tests in `test/`.
+   - `app.dart`: the `AuthCubit` and `ConsentCubit` providers. `router.dart`:
+     the splash and auth routes, the redirect, and the Settings and
+     feedback routes with their rows (Settings keeps only what the spec
+     asks for). Home's sign-out button.
+   - `firestore.rules`: the `users/{uid}` and feedback rules and their
+     expected-results tables, back to deny-all.
+   - `ios/Runner/Runner.entitlements` and the `CODE_SIGN_ENTITLEMENTS`
+     lines in `ios/Runner.xcodeproj/project.pbxproj`.
+
+   Consent is then the app's own: it keeps the answer on the device and
+   uses one fixed key in place of a uid: `telemetry.restore(<key>)` and
+   `telemetry.follow(<key>)` at start, and `telemetry.apply(<key>, answer)`
+   whenever the user answers. The `collectUnanswered` constant moves into
+   `bootstrap.dart`.
+
+   Either way Analytics and Crashlytics collect nothing until the app
+   applies an answer through the `Telemetry` that `initFirebase` returns,
+   which `bootstrap.dart` registers. `AppAccountModule.collectUnanswered`
+   picks opt-in (false, the template's) or opt-out (true) for a user who
+   never answered, as the spec says; it goes to both `initFirebase` and
+   forge_account.
+5. `flutter run` on the iOS simulator; confirm sign-up (email and Apple), sending feedback
+   and, once functions are deployed, deleting an account work end to end.
+   Commit, push, tick nothing yet.
 
 ## Feature loop
 

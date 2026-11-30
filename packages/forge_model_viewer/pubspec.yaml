@@ -1,5 +1,5 @@
 name: forge_model_viewer
-description: MobileAppForge shared package.
+description: Interactive CPU-rendered viewer for 3D models made of named parts, skinned or static.
 version: 0.2.0
 publish_to: none
 

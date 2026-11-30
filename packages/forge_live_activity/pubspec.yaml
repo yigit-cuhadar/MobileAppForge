@@ -1,5 +1,5 @@
 name: forge_live_activity
-description: MobileAppForge shared package.
+description: One iOS Live Activity started, updated and ended from Dart, with its taps and button presses.
 version: 0.1.0
 publish_to: none
 
