@@ -327,6 +327,70 @@ void main() {
       }
     });
 
+    test('a foot steps from and to where its keys put it', () {
+      // Every key but the last held a moment, so the clip rests on it: a
+      // foot that steps arrives at the ankle its key recorded.
+      final spec = recipe('walk_forward');
+      final keys = [
+        for (final key
+            in (spec['keys']! as List<Object?>).cast<List<Object?>>())
+          (key[0]! as num, key[1]! as String),
+      ];
+      final held = [
+        for (final (k, (t, name)) in keys.indexed) ...[
+          (2 * t, name),
+          if (k < keys.length - 1) (2 * t + 0.1, name),
+        ],
+      ];
+      final poses = spec['poses']! as Map<String, Object?>;
+      final motion = Motion(
+        rig: rig,
+        kits: kits,
+        recipe: spec
+          ..['keys'] = [
+            for (final (t, name) in held) [t, name],
+          ],
+      );
+      final loop = motion.duration.inMicroseconds / 1e6;
+      final ankle =
+          (rigJson['bone_heads']! as List<Object?>)[rig.bones.indexOf(
+            'foot_L',
+          )];
+      final ankleHeight = ((ankle! as List<Object?>)[2]! as num).toDouble();
+      final out = Float32List(motion.jointCount * 12);
+      // The last key is the end of the loop, which wraps to its start.
+      for (final (t, name) in held.take(held.length - 1)) {
+        motion.sample(seconds(t), out);
+        final pose = poses[name]! as Map<String, Object?>;
+        for (final side in ['L', 'R']) {
+          final foot = pose['foot_$side']! as Map<String, Object?>;
+          final asked = switch (foot) {
+            {'at': [num x, num y]} => Vector3(
+              x.toDouble(),
+              y.toDouble(),
+              ankleHeight,
+            ),
+            {'pos': [num x, num y, num z]} => Vector3(
+              x.toDouble(),
+              y.toDouble(),
+              z.toDouble(),
+            ),
+            _ => throw StateError('foot_$side of $name'),
+          };
+          final floor = t / loop;
+          final want = inFile(
+            asked - Vector3(travel[0] * floor, travel[1] * floor, 0),
+          );
+          final bone = rig.bones.indexOf('foot_$side');
+          expect(
+            moved(out, bone, heads[bone]),
+            _near(want, 0.005 / metres),
+            reason: 'foot_$side at $t s',
+          );
+        }
+      }
+    });
+
     test('is at least 0.25 m a loop', () {
       expect(
         () => Motion(
