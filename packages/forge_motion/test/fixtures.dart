@@ -24,6 +24,7 @@ const recipes = [
   'pinch_plate',
   'turn_round',
   'walk_forward',
+  'ring_on_strap',
 ];
 
 Duration seconds(num value) => Duration(microseconds: (value * 1e6).round());

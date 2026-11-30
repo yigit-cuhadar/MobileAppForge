@@ -20,7 +20,7 @@ const _limbs = [
 // Where each field sits in a pose's values. Angles are in degrees.
 const _pelvisRot = 3;
 const _sideStart = 18;
-const _sideSize = 29;
+const _sideSize = 30;
 const _clavicle = 0;
 const _handPos = 2;
 const _fingers = 5;
@@ -34,7 +34,7 @@ const _floor = 20;
 const _knee = 21;
 const _hold = 24;
 const _roll = 26;
-const _thumb = 27; // roll, swing
+const _thumb = 27; // roll, swing, open
 
 /// A pose with both sides spelled out, as numbers that interpolate and a
 /// structure that comes from the earlier key (see `lerp` in pose.py).
@@ -332,13 +332,15 @@ class Skeleton {
       v[o + _hold] = hold[0];
       v[o + _hold + 1] = hold[1];
       out.handRel[s] = rel(hand['rel']);
+      final thumbJson = hand['thumb'] ?? [1.2 * v[o + _curl], 0];
       final thumb = numbers(
-        hand['thumb'] ?? [1.2 * v[o + _curl], 0],
-        2,
+        thumbJson,
+        thumbJson is List && thumbJson.length == 3 ? 3 : 2,
         'thumb',
       );
       v[o + _thumb] = thumb[0];
       v[o + _thumb + 1] = thumb[1];
+      v[o + _thumb + 2] = thumb.length == 3 ? thumb[2] : 0;
 
       final (elbow, mirrorElbow) = field('elbow');
       put(
@@ -522,14 +524,21 @@ class Skeleton {
         ..add(_end)
         ..scale(0.5);
       p[hand].setFrom(_end);
-      // The thumb rolls round the fingers' direction, toward the palm, then
-      // swings about the palm's normal, toward the little finger.
+      // The thumb rolls round the fingers' direction, toward the palm,
+      // swings about the palm's normal, toward the little finger, then opens
+      // about the axis across the palm, away from it.
       _d.setValues(_hand.entry(0, 1), _hand.entry(1, 1), _hand.entry(2, 1));
       setRotationAxis(r[thumb], _d, radians(-sign * v[o + _thumb + 1]));
       setRotationAxis(_m, _fingerDir, radians(sign * v[o + _thumb]));
       r[thumb]
         ..multiply(_m)
         ..multiply(r[hand]);
+      if (v[o + _thumb + 2] != 0) {
+        _d.setValues(_hand.entry(0, 2), _hand.entry(1, 2), _hand.entry(2, 2));
+        setRotationAxis(_m, _d, radians(v[o + _thumb + 2]));
+        _m.multiply(r[thumb]);
+        r[thumb].setFrom(_m);
+      }
       _place(s, fingers, hand);
       _place(s, fingertips, fingers);
       _place(s, thumb, hand);
