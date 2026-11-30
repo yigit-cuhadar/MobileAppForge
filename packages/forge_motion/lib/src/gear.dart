@@ -316,6 +316,16 @@ _Point _point(Object? json, _Placing placing) {
       _Number(spec['by'], 'by'),
     );
   }
+  if (spec.containsKey('aim')) {
+    final aim = array(spec['aim'], 'aim');
+    if (aim.length != 3) bad('aim needs three points');
+    return _Aimed(
+      _point(aim[0], placing),
+      _point(aim[1], placing),
+      _point(aim[2], placing),
+      _Vector(spec['at'], 'at'),
+    );
+  }
   final name = text(spec['with'], 'with');
   final mover = placing.movers[name] ??= switch (placing.moversJson[name]) {
     null => bad('unknown mover $name'),
@@ -455,6 +465,39 @@ class _Turned extends _Point {
     out.sub(_from);
     _turn.transform(out);
     out.add(_from);
+  }
+}
+
+/// A point in a frame at one point whose z axis points toward a second and
+/// whose x axis is toward a third, made square to z (y = z × x).
+class _Aimed extends _Point {
+  _Aimed(this._from, this._to, this._up, this._at);
+
+  final _Point _from, _to, _up;
+  final _Vector _at;
+  final _x = Vector3.zero();
+  final _y = Vector3.zero();
+  final _z = Vector3.zero();
+  final _v = Vector3.zero();
+
+  @override
+  void eval(Gear gear, Solved solved, Vector3 out) {
+    _from.eval(gear, solved, out);
+    _to.eval(gear, solved, _z);
+    _up.eval(gear, solved, _x);
+    _z
+      ..sub(out)
+      ..normalize();
+    _x.sub(out);
+    _x
+      ..addScaled(_z, -_x.dot(_z))
+      ..normalize();
+    _z.crossInto(_x, _y);
+    _at.eval(gear, _v);
+    out
+      ..addScaled(_x, _v.x)
+      ..addScaled(_y, _v.y)
+      ..addScaled(_z, _v.z);
   }
 }
 

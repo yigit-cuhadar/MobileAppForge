@@ -9,7 +9,8 @@ import 'package:vector_math/vector_math_64.dart';
 import 'fixtures.dart';
 
 /// Kits of the newer fields: a ball turned about the vertical through the
-/// kit's origin, a ball on a bone, and a box that rises with the grips.
+/// kit's origin, a ball on a bone, a ball in an aimed frame, and a box that
+/// rises with the grips.
 final _kits = {
   ...kits,
   'probe': {
@@ -37,6 +38,25 @@ final _kits = {
           'at': [0.02, 0, -0.2],
         },
         'r': 0.03,
+      },
+    ],
+  },
+  'aimed': {
+    'values': {
+      'to': [0, 0, 1],
+      'up': [1, 0, 0],
+    },
+    'pieces': [
+      {
+        'ball': {
+          'aim': [
+            [0, 0, 0],
+            r'$to',
+            r'$up',
+          ],
+          'at': [0.1, 0.2, 0.3],
+        },
+        'r': 0.05,
       },
     ],
   },
@@ -229,6 +249,25 @@ void main() {
       test('from a pose $what is refused', () {
         final kitSet = {
           ..._kits,
+          'aimed': {
+            'values': {
+              'to': [0, 0, 1],
+              'up': [1, 0, 0],
+            },
+            'pieces': [
+              {
+                'ball': {
+                  'aim': [
+                    [0, 0, 0],
+                    r'$to',
+                    r'$up',
+                  ],
+                  'at': [0.1, 0.2, 0.3],
+                },
+                'r': 0.05,
+              },
+            ],
+          },
           'lift': {
             'movers': {
               'rise': {
@@ -280,26 +319,87 @@ void main() {
       }
     });
 
-    test('a swing turns the thumbs only', () {
-      final plain = sampled((_) {});
-      final swung = sampled(
-        (hand) => hand['thumb'] = [1.2 * ((hand['curl'] ?? 0) as num), 30],
+    test('an open of 0 is a thumb without one', () {
+      final plain = sampled((hand) => hand['thumb'] = [20, 30]);
+      final given = sampled((hand) => hand['thumb'] = [20, 30, 0]);
+      for (var i = 0; i < plain.length; i++) {
+        expect(given[i], closeTo(plain[i], 1e-9));
+      }
+    });
+
+    test('a thumb of more than three numbers is refused', () {
+      expect(
+        () => sampled((hand) => hand['thumb'] = [20, 30, 90, 0]),
+        throwsFormatException,
       );
-      final thumbs = [
-        rig.bones.indexOf('thumb_L'),
-        rig.bones.indexOf('thumb_R'),
-      ];
-      for (var b = 0; b < bones; b++) {
-        final row = [for (var i = 0; i < 12; i++) swung[b * 12 + i]];
-        final was = [for (var i = 0; i < 12; i++) plain[b * 12 + i]];
-        if (thumbs.contains(b)) {
-          expect(row, isNot(orderedEquals(was)), reason: rig.bones[b]);
-        } else {
-          for (var i = 0; i < 12; i++) {
-            expect(row[i], closeTo(was[i], 1e-9), reason: rig.bones[b]);
+    });
+
+    for (final (what, thumb) in [
+      ('a swing', [0, 30]),
+      ('an open', [0, 0, 90]),
+    ]) {
+      test('$what turns the thumbs only', () {
+        final plain = sampled((hand) => hand['thumb'] = [0, 0]);
+        final turned = sampled((hand) => hand['thumb'] = thumb);
+        final thumbs = [
+          rig.bones.indexOf('thumb_L'),
+          rig.bones.indexOf('thumb_R'),
+        ];
+        for (var b = 0; b < bones; b++) {
+          final row = [for (var i = 0; i < 12; i++) turned[b * 12 + i]];
+          final was = [for (var i = 0; i < 12; i++) plain[b * 12 + i]];
+          if (thumbs.contains(b)) {
+            expect(row, isNot(orderedEquals(was)), reason: rig.bones[b]);
+          } else {
+            for (var i = 0; i < 12; i++) {
+              expect(row[i], closeTo(was[i], 1e-9), reason: rig.bones[b]);
+            }
           }
         }
-      }
+      });
+    }
+  });
+
+  group('an aimed point', () {
+    for (final (to, up, want) in [
+      ([0, 0, 1], [1, 0, 1], Vector3(0.1, 0.2, 0.3)),
+      ([0, 1, 0], [0, 0, 1], Vector3(0.2, 0.3, 0.1)),
+    ]) {
+      test('sits in the frame aimed at $to with x toward $up', () {
+        final motion = _press([
+          {'kit': 'aimed', 'to': to, 'up': up},
+        ]);
+        expect(_placed(motion, seconds(0.8), bones).$1, _near(want));
+      });
+    }
+
+    test('needs three points', () {
+      expect(
+        () => Motion(
+          rig: rig,
+          kits: {
+            'loose': {
+              'pieces': [
+                {
+                  'ball': {
+                    'aim': [
+                      [0, 0, 0],
+                      [0, 0, 1],
+                    ],
+                    'at': [0, 0, 0],
+                  },
+                  'r': 0.05,
+                },
+              ],
+            },
+          },
+          recipe: recipe('lie_and_press')
+            ..['gear'] = [
+              {'kit': 'loose'},
+            ],
+        ),
+        throwsFormatException,
+      );
     });
   });
 
