@@ -322,6 +322,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: ForgeTheme.light(),
+          builder: (context, child) => KeyboardDismissal(child: child!),
           home: Scaffold(
             body: StatefulBuilder(
               builder: (context, setState) => Column(
