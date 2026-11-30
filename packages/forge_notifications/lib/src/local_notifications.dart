@@ -53,12 +53,17 @@ class LocalNotifications implements Notifications {
         sound: _androidSound(sound),
         enableVibration: channel.vibrate,
       ),
-      iOS: sound == null
-          ? const DarwinNotificationDetails()
-          : DarwinNotificationDetails(
-              presentSound: sound != NotificationSound.silent,
-              sound: sound.name == null ? null : '${sound.name}.caf',
-            ),
+      iOS: DarwinNotificationDetails(
+        presentAlert: channel.inFront ? null : false,
+        presentBanner: channel.inFront ? null : false,
+        presentList: channel.inFront ? null : false,
+        presentSound: !channel.inFront
+            ? false
+            : sound == null
+            ? null
+            : sound != NotificationSound.silent,
+        sound: sound?.name == null ? null : '${sound!.name}.caf',
+      ),
     );
   }
 

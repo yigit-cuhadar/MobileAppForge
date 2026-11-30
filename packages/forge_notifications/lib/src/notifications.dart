@@ -19,7 +19,8 @@ final class NotificationChannel {
     required this.importance,
     this.sound,
     this.vibrate = true,
-  });
+    this.inFront = true,
+  }) : assert(inFront || sound != null, 'iOS plays no system sound then');
 
   final String id;
 
@@ -34,6 +35,13 @@ final class NotificationChannel {
   /// Android only, fixed with the channel like its [sound]: false never
   /// vibrates, true vibrates as the device's settings say.
   final bool vibrate;
+
+  /// iOS only: false keeps a notification out of sight and silent while
+  /// the app is in front (it still goes to the Notification Center), so one
+  /// may be scheduled ahead without showing over the app. Android shows it
+  /// either way. It needs a [sound] of its own: iOS ties the system sound to
+  /// showing in front.
+  final bool inFront;
 }
 
 /// What a notification sounds like besides the system sound: a sound the
