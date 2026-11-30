@@ -23,7 +23,9 @@ jobs:
       - name: Docs match the repo
         run: |
           ref="$(sed -n '/forge_core:/,/path:/s/ *ref: *//p' pubspec.yaml)"
-          curl -fsSL "https://raw.githubusercontent.com/yigit-cuhadar/MobileAppForge/$ref/tools/docs_check.py" | python3 - .
+          forge="https://raw.githubusercontent.com/yigit-cuhadar/MobileAppForge/$ref"
+          curl -fsSL "$forge/AGENTS.md" -o "$RUNNER_TEMP/AGENTS.md"
+          curl -fsSL "$forge/tools/docs_check.py" | python3 - . --rules "$RUNNER_TEMP/AGENTS.md"
       - run: dart format --output=none --set-exit-if-changed lib $([ -d test ] && echo test)
       - run: flutter analyze
       - name: Test
