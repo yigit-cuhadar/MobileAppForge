@@ -42,8 +42,9 @@ before it is asked.
   dialog), recommendation first and labelled as recommended, naming the row.
   Record each answer at once; an answer that adds something new becomes a
   new drawn row before it is built.
-- The app's SPEC gets one row per batch under Design: date, topic, the picks
-  in a few words, the canvas link when there is one.
+- The app's SPEC gets one row per batch under Design: topic, the picks in a
+  few words, the canvas link when there is one; a pick that a later one
+  replaces leaves the row.
 - Colours stay muted: neutral grounds, one desaturated accent, colour only
   for status.
 
