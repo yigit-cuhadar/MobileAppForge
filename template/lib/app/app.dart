@@ -37,6 +37,7 @@ class _AppState extends State<App> {
         theme: ForgeTheme.light(),
         darkTheme: ForgeTheme.dark(),
         routerConfig: _router,
+        builder: (context, child) => KeyboardDismissal(child: child!),
       ),
     );
   }

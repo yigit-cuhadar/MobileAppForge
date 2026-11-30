@@ -254,7 +254,6 @@ class _StepperFieldState extends State<StepperField> {
                   focusNode: _focus,
                   enabled: enabled,
                   onChanged: _typed,
-                  onTapOutside: (_) => _focus.unfocus(),
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
