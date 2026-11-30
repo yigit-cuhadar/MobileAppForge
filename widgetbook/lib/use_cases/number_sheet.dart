@@ -3,7 +3,11 @@ import 'package:forge_ui/forge_ui.dart';
 import 'package:widgetbook_annotation/widgetbook_annotation.dart' as widgetbook;
 
 /// The sheet as [showNumberSheet] shows it, with a button to open it.
-Widget _shown(BuildContext context, {required double? value}) {
+Widget _shown(
+  BuildContext context, {
+  required double? value,
+  bool saved = false,
+}) {
   Widget sheet() => NumberSheet(
     title: 'Section title',
     label: 'Label',
@@ -39,7 +43,7 @@ Widget _shown(BuildContext context, {required double? value}) {
         BottomSheet(
           onClosing: () {},
           enableDrag: false,
-          builder: (_) => sheet(),
+          builder: (_) => saved ? _Saved(child: sheet()) : sheet(),
         ),
       ],
     ),
@@ -51,3 +55,34 @@ Widget numberSheetValue(BuildContext context) => _shown(context, value: 82.5);
 
 @widgetbook.UseCase(name: 'Empty', type: NumberSheet)
 Widget numberSheetEmpty(BuildContext context) => _shown(context, value: null);
+
+@widgetbook.UseCase(name: 'Out of range', type: NumberSheet)
+Widget numberSheetOutOfRange(BuildContext context) =>
+    _shown(context, value: 400, saved: true);
+
+/// Presses Save's keyboard action once the field has focus, so the sheet
+/// shows what Save does with its value.
+class _Saved extends StatefulWidget {
+  const _Saved({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_Saved> createState() => _SavedState();
+}
+
+class _SavedState extends State<_Saved> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await WidgetsBinding.instance.endOfFrame;
+      FocusManager.instance.primaryFocus?.context
+          ?.findAncestorStateOfType<EditableTextState>()
+          ?.performAction(TextInputAction.done);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

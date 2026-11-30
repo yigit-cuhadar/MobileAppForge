@@ -8,21 +8,23 @@ Widget _row({String? subtitle, String? Function(String value)? detailOf}) =>
     Padding(
       padding: const EdgeInsets.all(Gap.md),
       child: ListRowCard(
-        children: [_Row(subtitle: subtitle, detailOf: detailOf)],
+        children: [ChoiceSheet(subtitle: subtitle, detailOf: detailOf)],
       ),
     );
 
-class _Row extends StatefulWidget {
-  const _Row({this.subtitle, this.detailOf});
+/// The studio's ChoiceSheet card: a [ChoiceSettingRow] and the sheet it
+/// opens. Named after the card so the catalog files it under that name.
+class ChoiceSheet extends StatefulWidget {
+  const ChoiceSheet({super.key, this.subtitle, this.detailOf});
 
   final String? subtitle;
   final String? Function(String value)? detailOf;
 
   @override
-  State<_Row> createState() => _RowState();
+  State<ChoiceSheet> createState() => _ChoiceSheetState();
 }
 
-class _RowState extends State<_Row> {
+class _ChoiceSheetState extends State<ChoiceSheet> {
   String _selected = _values[1];
 
   @override
@@ -37,10 +39,10 @@ class _RowState extends State<_Row> {
   );
 }
 
-@widgetbook.UseCase(name: 'Inline', type: ChoiceSettingRow)
+@widgetbook.UseCase(name: 'Inline', type: ChoiceSheet)
 Widget choiceSettingRowInline(BuildContext context) => _row();
 
-@widgetbook.UseCase(name: 'Stacked with details', type: ChoiceSettingRow)
+@widgetbook.UseCase(name: 'Stacked with details', type: ChoiceSheet)
 Widget choiceSettingRowStacked(BuildContext context) => _row(
   subtitle: 'A line under the title.',
   detailOf: (value) => value == _values.first ? null : '[DETAIL]',
