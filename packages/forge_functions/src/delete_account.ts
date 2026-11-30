@@ -225,35 +225,26 @@ export const firebaseAccountStore = (data: AccountData): AccountStore => ({
 export interface DeleteAccountConfig {
   region: string;
   account: AccountData;
-  /**
-   * The app's Sign in with Apple, whose tokens are revoked before deleting;
-   * absent for an app without it, where an Apple code is refused and
-   * nothing is deleted.
-   */
-  apple?: AppleSignIn;
+  apple: AppleSignIn;
 }
 
 /** The callable deleting the caller's account ([deleteAccountOf]). */
 export function deleteAccountFunction(config: DeleteAccountConfig) {
   const { region, account, apple } = config;
-  const appleKey = apple && defineSecret(apple.keySecret);
-  return onCall({ region, secrets: appleKey ? [appleKey] : [] }, (request) => {
+  const appleKey = defineSecret(apple.keySecret);
+  return onCall({ region, secrets: [appleKey] }, (request) => {
     const nowSeconds = Math.floor(Date.now() / 1000);
     return deleteAccountOf(
       request.auth,
       (request.data as { appleCode?: unknown } | null)?.appleCode,
       firebaseAccountStore(account),
-      async (code) => {
-        if (!apple || !appleKey) {
-          throw new Error("Sign in with Apple is not configured");
-        }
-        await revokeAppleCode(
+      (code) =>
+        revokeAppleCode(
           apple.clientId,
           code,
           appleClientSecret(apple, appleKey.value(), nowSeconds),
           fetch,
-        );
-      },
+        ),
       nowSeconds,
     );
   });
