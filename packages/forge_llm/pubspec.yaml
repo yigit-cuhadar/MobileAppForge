@@ -1,0 +1,21 @@
+name: forge_llm
+description: On-device language models behind one interface, with a scripted fake for tests.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  forge_core:
+    path: ../forge_core
+  get_it: ^9.3.0
+  llamadart: ^0.24.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
