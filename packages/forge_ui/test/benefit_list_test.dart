@@ -98,4 +98,20 @@ void main() {
     );
     expect(find.byType(ForgeIcon), findsNWidgets(2));
   });
+
+  testWidgets('compact rows are 28 tall and 4 apart', (tester) async {
+    await pump(
+      tester,
+      const BenefitList.described([
+        (icon: ForgeIcons.star, title: 'One', detail: null),
+        (icon: ForgeIcons.check, title: 'Two', detail: null),
+      ]),
+    );
+
+    final rows = find.byType(Row);
+    final first = tester.getRect(rows.at(0));
+    final second = tester.getRect(rows.at(1));
+    expect(first.height, 28);
+    expect(second.top - first.bottom, 4);
+  });
 }

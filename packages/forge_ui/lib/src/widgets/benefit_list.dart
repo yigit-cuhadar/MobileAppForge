@@ -47,7 +47,7 @@ class BenefitList extends StatelessWidget {
 
   static const double _tile = 44;
 
-  static const double _compactTile = 32;
+  static const double _compactTile = 28;
 
   static const double _circle = 28;
 
@@ -60,7 +60,7 @@ class BenefitList extends StatelessWidget {
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: Gap.md,
+        spacing: described.any((b) => b.detail != null) ? Gap.md : Gap.xs,
         children: [
           for (final benefit in described)
             if (benefit.detail case final detail?)
@@ -90,7 +90,7 @@ class BenefitList extends StatelessWidget {
               Row(
                 spacing: Gap.md,
                 children: [
-                  _iconTile(style, benefit.icon, _compactTile, 18),
+                  _iconTile(style, benefit.icon, _compactTile, 16),
                   Expanded(child: Text(benefit.title, style: text.titleMedium)),
                 ],
               ),

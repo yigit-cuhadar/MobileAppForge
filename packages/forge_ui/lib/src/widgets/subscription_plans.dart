@@ -247,10 +247,10 @@ class SubscriptionPlans extends StatelessWidget {
   }
 
   Widget _header(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(Gap.xs, Gap.sm, Gap.xs, 0),
+    padding: const EdgeInsets.fromLTRB(Gap.xs, Gap.xs, Gap.xs, 0),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: Gap.sm,
+      spacing: Gap.xs,
       children: [
         Text(
           title,
@@ -500,7 +500,7 @@ class _HeaderSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const Padding(
-    padding: EdgeInsets.fromLTRB(Gap.xs, Gap.sm, Gap.xs, 0),
+    padding: EdgeInsets.fromLTRB(Gap.xs, Gap.xs, Gap.xs, 0),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: Gap.sm + Gap.xs,
