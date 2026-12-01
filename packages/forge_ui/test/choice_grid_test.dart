@@ -298,6 +298,58 @@ void main() {
       }
     });
 
+    group('trailing', () {
+      Future<void> pumpTrailing(WidgetTester tester, {bool info = false}) =>
+          tester.pumpWidget(
+            MaterialApp(
+              theme: ForgeTheme.light(),
+              home: Scaffold(
+                body: SizedBox(
+                  width: 390,
+                  child: ChoiceGrid.list(
+                    form: ChoiceListForm.inline,
+                    options: [
+                      const ChoiceOption(label: 'Option one'),
+                      ChoiceOption(
+                        label: 'Option two',
+                        hint: 'A longer detail beside the label',
+                        trailing: const ForgeTag('[TAG]'),
+                        onInfo: info ? () {} : null,
+                        infoLabel: info ? 'Details' : null,
+                      ),
+                    ],
+                    selected: 0,
+                    onSelected: picks.add,
+                  ),
+                ),
+              ),
+            ),
+          );
+
+      testWidgets('sits at the row end, centred, and the row stays one '
+          'line; a tap on it picks the row', (tester) async {
+        await pumpTrailing(tester);
+
+        final row = tester.getRect(rowOf('Option two'));
+        final tag = tester.getRect(find.byType(ForgeTag));
+        expect(row.right - tag.right, 10);
+        expect(tag.center.dy, closeTo(row.center.dy, 1));
+        expect(row.height, 44);
+
+        await tester.tap(find.byType(ForgeTag));
+        expect(picks, [1]);
+      });
+
+      testWidgets('comes before the info button', (tester) async {
+        await pumpTrailing(tester, info: true);
+
+        expect(
+          tester.getRect(find.byType(ForgeTag)).right,
+          lessThanOrEqualTo(tester.getRect(find.byType(ForgeIconButton)).left),
+        );
+      });
+    });
+
     group('info button', () {
       late List<String> infos;
 

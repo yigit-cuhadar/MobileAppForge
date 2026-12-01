@@ -17,6 +17,7 @@ class ChoiceOption {
     required this.label,
     this.hint,
     this.tag,
+    this.trailing,
     this.enabled = true,
     this.onInfo,
     this.infoLabel,
@@ -33,6 +34,11 @@ class ChoiceOption {
 
   /// A tag right after the label, such as the option the app recommends.
   final ForgeTag? tag;
+
+  /// A widget at the row's end, vertically centred, before the info button
+  /// (a lock tag, a count). A tap on it still picks the row. List rows only;
+  /// picture tiles show none.
+  final Widget? trailing;
 
   /// A disabled row fades to 40%, takes no taps and reads as disabled.
   final bool enabled;
@@ -130,9 +136,13 @@ class ChoiceGrid extends StatelessWidget {
   Widget _tiles() {
     assert(
       options.every(
-        (o) => o.picture != null && o.tag == null && o.onInfo == null,
+        (o) =>
+            o.picture != null &&
+            o.tag == null &&
+            o.trailing == null &&
+            o.onInfo == null,
       ),
-      'Picture tiles need a picture and show no tag or info button.',
+      'Picture tiles need a picture and show no tag, trailing widget or info button.',
     );
     Widget tile(int i) => _ChoiceTile(
       option: options[i],
@@ -385,6 +395,7 @@ class _ChoiceRow extends StatelessWidget {
                 ),
               },
             ),
+            ?option.trailing,
             if (info != null)
               ForgeIconButton(
                 icon: ForgeIcons.info,
