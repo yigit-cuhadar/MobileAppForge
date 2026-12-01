@@ -75,4 +75,27 @@ void main() {
     expect(find.text('One'), findsOneWidget);
     expect(find.text('Does another'), findsOneWidget);
   });
+
+  testWidgets('described without a line is one compact row', (tester) async {
+    await pump(
+      tester,
+      const BenefitList.described([
+        (icon: ForgeIcons.star, title: 'One', detail: null),
+        (icon: ForgeIcons.check, title: 'Two', detail: 'Does another'),
+      ]),
+    );
+
+    final compact = tester.getSize(
+      find.ancestor(of: find.text('One'), matching: find.byType(Row)).first,
+    );
+    final full = tester.getSize(
+      find.ancestor(of: find.text('Two'), matching: find.byType(Row)).first,
+    );
+    expect(compact.height, lessThan(full.height));
+    expect(
+      tester.getCenter(find.text('One')).dy,
+      tester.getCenter(find.byType(ForgeIcon).first).dy,
+    );
+    expect(find.byType(ForgeIcon), findsNWidgets(2));
+  });
 }
