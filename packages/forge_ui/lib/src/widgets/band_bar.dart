@@ -20,7 +20,9 @@ class BandBarFills {
 /// The fill says where [value] is: accent within the band, a soft accent
 /// below it, danger above it, or the app's [fills]. [value], [low] and
 /// [high] are shares of the track (0–1); [valueLabel] is the figure shown
-/// at the right.
+/// at the right. With [solid], the bar is two-toned: the first [solid] of
+/// [value] in the fill, the rest of it in the same fill at
+/// [lightOpacity].
 class BandBar extends StatelessWidget {
   const BandBar({
     super.key,
@@ -31,7 +33,9 @@ class BandBar extends StatelessWidget {
     required this.high,
     this.fills,
     this.muted = false,
+    this.solid,
   }) : assert(0 <= low && low <= high && high <= 1),
+       assert(solid == null || (0 <= solid && solid <= value)),
        _compact = false;
 
   /// The tighter form inside a SectionCard: a 13px label, an 11px figure
@@ -45,7 +49,9 @@ class BandBar extends StatelessWidget {
     required this.high,
     this.fills,
     this.muted = false,
+    this.solid,
   }) : assert(0 <= low && low <= high && high <= 1),
+       assert(solid == null || (0 <= solid && solid <= value)),
        _compact = true;
 
   final String label;
@@ -58,6 +64,14 @@ class BandBar extends StatelessWidget {
   /// The label in ink-muted, for an entry with nothing in it yet (a zero
   /// listed last).
   final bool muted;
+
+  /// The part of [value], as a share of the track, drawn in full colour;
+  /// the rest of [value] is the lighter tone. Null draws all of it in full
+  /// colour.
+  final double? solid;
+
+  /// The opacity of the lighter tone.
+  static const lightOpacity = 0.35;
   final bool _compact;
 
   static const _height = 6.0;
@@ -128,11 +142,24 @@ class BandBar extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (solid != null)
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      bottom: 0,
+                      width: value.clamp(0.0, 1.0) * width,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: fill.withValues(alpha: lightOpacity),
+                          borderRadius: radius,
+                        ),
+                      ),
+                    ),
                   Positioned(
                     left: 0,
                     top: 0,
                     bottom: 0,
-                    width: value.clamp(0.0, 1.0) * width,
+                    width: (solid ?? value).clamp(0.0, 1.0) * width,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: fill,

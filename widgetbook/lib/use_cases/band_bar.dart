@@ -161,3 +161,44 @@ Widget bandBarFills(BuildContext context) {
     ],
   );
 }
+
+@widgetbook.UseCase(name: 'Two tones', type: BandBar)
+Widget twoToneBandBars(BuildContext context) {
+  final solid = context.knobs.double.slider(
+    label: 'Solid share',
+    initialValue: 0.24,
+    max: 0.56,
+  );
+  return ListView(
+    padding: const EdgeInsets.all(Gap.md),
+    children: [
+      Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.all(Gap.md),
+          child: Column(
+            spacing: Gap.md,
+            children: [
+              BandBar(
+                label: 'Item one',
+                valueLabel: '14 · 12 + 4',
+                value: 0.56,
+                solid: solid,
+                low: 0.4,
+                high: 0.8,
+              ),
+              const BandBar(
+                label: 'Item two',
+                valueLabel: '7 · 3 + 8',
+                value: 0.28,
+                solid: 0.12,
+                low: 0.4,
+                high: 0.8,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+}

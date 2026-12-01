@@ -214,3 +214,16 @@ Widget errorStatTile(BuildContext context) => _grid([
     retryLabel: 'Retry',
   ),
 ]);
+
+@widgetbook.UseCase(name: 'Tile with a title widget', type: StatTile)
+Widget trailingStatTile(BuildContext context) => _grid([
+  StatTile(
+    title: 'Metric A',
+    titleTrailing: ForgeChip.menu(label: 'Item A', onPressed: () {}),
+    onTap: () {},
+    figure: '104',
+    unit: '[UNIT]',
+    change: '+3 in 2 weeks',
+    changeIsGood: true,
+  ),
+]);
