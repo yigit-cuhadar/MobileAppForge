@@ -175,6 +175,80 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  group('Chart plotWrapper', () {
+    Widget wrapped(Widget plot) => LockedContent(
+      locked: true,
+      title: 'Locked',
+      actionLabel: 'Get',
+      onAction: () {},
+      child: plot,
+    );
+
+    testWidgets('the line chart keeps its title row outside the wrapper', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        Chart.line(
+          title: 'Value',
+          values: const [5, 4, 3, 2],
+          pointLabel: (i) => 'Point $i',
+          startLabel: 'Start',
+          endLabel: 'End',
+          semanticLabel: 'Value over 12 weeks',
+          plotWrapper: wrapped,
+        ),
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ImageFiltered),
+          matching: find.text('End'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ImageFiltered),
+          matching: find.text('Value'),
+        ),
+        findsNothing,
+      );
+      expect(find.text('Value'), findsOneWidget);
+    });
+
+    testWidgets('the bar chart keeps its title row outside the wrapper', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        Chart.bar(
+          title: 'Value',
+          bars: const [
+            ChartBar(label: 'Mon', value: 3),
+            ChartBar(label: 'Tue', value: 5),
+          ],
+          semanticLabel: 'Value by day',
+          plotWrapper: wrapped,
+        ),
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ImageFiltered),
+          matching: find.text('Mon'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Value'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ImageFiltered),
+          matching: find.text('Value'),
+        ),
+        findsNothing,
+      );
+    });
+  });
+
   group('Chart.barDense', () {
     Widget dense() => Chart.barDense(
       title: 'Last 30 days',
@@ -524,6 +598,7 @@ void main() {
       List<ChartSeries>? series,
       String? lockedCaption,
       VoidCallback? onLockedCaptionTap,
+      Widget Function(Widget plot)? plotWrapper,
     }) => MultiSeriesChart(
       title: 'Series',
       detail: '12 weeks',
@@ -554,11 +629,48 @@ void main() {
       onAdd: onAdd ?? () {},
       lockedCaption: lockedCaption,
       onLockedCaptionTap: onLockedCaptionTap,
+      plotWrapper: plotWrapper,
       semanticLabel: 'Series over 12 weeks',
     );
 
     Rect plot(WidgetTester tester) =>
         tester.getRect(find.bySemanticsLabel('Series over 12 weeks'));
+
+    testWidgets('a plot wrapper blurs the plot and its end labels only', (
+      tester,
+    ) async {
+      var gets = 0;
+      await pump(
+        tester,
+        chart(
+          plotWrapper: (plot) => LockedContent(
+            locked: true,
+            title: 'Locked',
+            actionLabel: 'Get',
+            onAction: () => gets++,
+            child: plot,
+          ),
+        ),
+      );
+      final blurred = find.descendant(
+        of: find.byType(ImageFiltered),
+        matching: find.text('Aug 25'),
+      );
+      expect(blurred, findsOneWidget);
+      for (final text in ['Series', '12 weeks', 'Series A', 'Add']) {
+        expect(
+          find.descendant(
+            of: find.byType(ImageFiltered),
+            matching: find.text(text),
+          ),
+          findsNothing,
+          reason: text,
+        );
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
+      await tester.tap(find.text('Get'));
+      expect(gets, 1);
+    });
 
     testWidgets('chips report taps', (tester) async {
       final tapped = <int>[];

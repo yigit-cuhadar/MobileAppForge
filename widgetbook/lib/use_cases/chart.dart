@@ -24,6 +24,27 @@ Widget lineChart(BuildContext context) => _page(
   ),
 );
 
+/// The title row stays sharp while only the plot is blurred.
+@widgetbook.UseCase(name: 'Line · locked plot', type: Chart)
+Widget lineChartLocked(BuildContext context) => _page(
+  Chart.line(
+    title: 'Value',
+    values: _values,
+    pointLabel: (i) => '[VALUE] · week ${i + 1}',
+    startLabel: '12 weeks ago',
+    endLabel: 'now',
+    semanticLabel: 'Value over 12 weeks',
+    plotWrapper: (plot) => LockedContent(
+      locked: true,
+      title: 'Your 12-week trend',
+      detail: 'See how it changes with Premium.',
+      actionLabel: 'Get Premium',
+      onAction: () {},
+      child: plot,
+    ),
+  ),
+);
+
 /// Tap a bar to pin its tag (tap it again or anywhere else to hide it), or
 /// hold and drag across the bars.
 @widgetbook.UseCase(name: 'Bar', type: Chart)

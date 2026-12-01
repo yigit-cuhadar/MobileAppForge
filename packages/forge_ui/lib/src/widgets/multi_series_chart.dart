@@ -247,6 +247,7 @@ class MultiSeriesChart extends StatelessWidget {
     this.lockedCaption,
     this.onLockedCaptionTap,
     required String this.semanticLabel,
+    this.plotWrapper,
   }) : assert(series.length <= 3),
        assert((lockedCaption == null) == (onLockedCaptionTap == null)),
        _state = _State.filled,
@@ -277,6 +278,7 @@ class MultiSeriesChart extends StatelessWidget {
     required String this.semanticLabel,
   }) : assert(series.length <= 3),
        _state = _State.shared,
+       plotWrapper = null,
        onSeriesTap = null,
        addLabel = null,
        onAdd = null,
@@ -293,6 +295,7 @@ class MultiSeriesChart extends StatelessWidget {
   /// Shimmering chips and chart.
   const MultiSeriesChart.loading({super.key, required this.title, this.detail})
     : _state = _State.loading,
+      plotWrapper = null,
       series = null,
       from = null,
       to = null,
@@ -328,6 +331,7 @@ class MultiSeriesChart extends StatelessWidget {
     this.onLockedCaptionTap,
   }) : assert((lockedCaption == null) == (onLockedCaptionTap == null)),
        _state = _State.empty,
+       plotWrapper = null,
        _messageTitle = emptyTitle,
        series = null,
        from = null,
@@ -355,6 +359,7 @@ class MultiSeriesChart extends StatelessWidget {
     required VoidCallback this.onRetry,
     required String this.retryLabel,
   }) : _state = _State.error,
+       plotWrapper = null,
        _messageTitle = errorTitle,
        series = null,
        from = null,
@@ -404,6 +409,11 @@ class MultiSeriesChart extends StatelessWidget {
 
   /// What the chart shows, for screen readers.
   final String? semanticLabel;
+
+  /// Draws the plot and its end labels inside what it returns, such as
+  /// [LockedContent]; the chips, legend and captions stay outside, sharp.
+  /// Only the filled chart takes one.
+  final Widget Function(Widget plot)? plotWrapper;
 
   /// The shared scale's lines, each a value and its label.
   final List<({double value, String label})>? gridlines;
@@ -485,6 +495,8 @@ class MultiSeriesChart extends StatelessWidget {
     );
   }
 
+  Widget _wrapped(Widget plot) => plotWrapper?.call(plot) ?? plot;
+
   List<Widget> _filled(BuildContext context, ForgeStyle style) {
     final series = this.series!;
     final averaged = series.where((s) => s.average != null).toList();
@@ -517,18 +529,27 @@ class MultiSeriesChart extends StatelessWidget {
             retryLabel: s.retryLabel!,
             onRetry: s.onRetry!,
           ),
-      _Plot(
-        series: [
-          for (final s in series)
-            if (s.error == null) s,
-        ],
-        gridlines: null,
-        from: from!,
-        to: to!,
-        dateLabel: dateLabel!,
-        semanticLabel: semanticLabel!,
+      _wrapped(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Gap.sm,
+          children: [
+            _Plot(
+              series: [
+                for (final s in series)
+                  if (s.error == null) s,
+              ],
+              gridlines: null,
+              from: from!,
+              to: to!,
+              dateLabel: dateLabel!,
+              semanticLabel: semanticLabel!,
+            ),
+            ChartEndLabels(start: startLabel!, end: endLabel!, size: 11),
+          ],
+        ),
       ),
-      ChartEndLabels(start: startLabel!, end: endLabel!, size: 11),
       for (final s in averaged) _Legend(series: s, style: muted),
       if (caption != null) Text(caption!, style: muted),
       if (lockedCaption != null)

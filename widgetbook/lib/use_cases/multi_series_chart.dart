@@ -60,6 +60,7 @@ Widget _chart(
   bool adding = false,
   String? caption,
   String? lockedCaption,
+  bool lockedPlot = false,
 }) => MultiSeriesChart(
   title: 'Series',
   detail: '12 weeks',
@@ -76,6 +77,16 @@ Widget _chart(
   caption: caption,
   lockedCaption: lockedCaption,
   onLockedCaptionTap: lockedCaption == null ? null : () {},
+  plotWrapper: lockedPlot
+      ? (plot) => LockedContent(
+          locked: true,
+          title: 'Your progress beyond 2 weeks',
+          detail: 'Charts beyond 2 weeks are part of Premium.',
+          actionLabel: 'Get Premium',
+          onAction: () {},
+          child: plot,
+        )
+      : null,
   semanticLabel: 'Series over 12 weeks',
 );
 
@@ -172,6 +183,12 @@ Widget lockedCaptionSeries(BuildContext context) => _page([
         ? 'See older results with Premium'
         : null,
   ),
+]);
+
+/// The chips stay sharp and usable; only the plot is blurred.
+@widgetbook.UseCase(name: 'Locked plot', type: MultiSeriesChart)
+Widget lockedPlotSeries(BuildContext context) => _page([
+  _chart([_a, _b], lockedPlot: true),
 ]);
 
 @widgetbook.UseCase(name: 'Series error', type: MultiSeriesChart)
