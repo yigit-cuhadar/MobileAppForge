@@ -27,8 +27,23 @@ void main() {
   ModelState stateOf(String id) => states.last.of(id);
 
   /// Lets the unawaited verification and cleanup finish.
-  Future<void> settle() =>
-      Future<void>.delayed(const Duration(milliseconds: 50));
+  // Stores a test restarted; settle waits for theirs too.
+  final restarted = <BackgroundModelStore>[];
+
+  /// Lets callbacks run, then waits while any store is still hashing: the
+  /// hash runs in an isolate, which is slow on CI.
+  Future<void> settle() async {
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    for (var i = 0; i < 200; i++) {
+      var verifying = false;
+      for (final s in [store, ...restarted]) {
+        final now = await s.watch().first;
+        verifying |= now.values.any((state) => state is Verifying);
+      }
+      if (!verifying) return;
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
+  }
 
   void writeFile(String id, String name, String content) {
     Directory('${support.path}/models/$id').createSync(recursive: true);
@@ -39,6 +54,7 @@ void main() {
       Directory('${support.path}/models/$id').existsSync();
 
   setUp(() async {
+    restarted.clear();
     support = await Directory.systemTemp.createTemp('forge_models');
     engine = FakeDownloadEngine();
     store = newStore();
@@ -47,7 +63,17 @@ void main() {
     store.watch().listen(states.add);
   });
 
-  tearDown(() => support.delete(recursive: true));
+  // An index write a test did not wait for may still be renaming its file.
+  tearDown(() async {
+    for (var attempt = 0; ; attempt++) {
+      try {
+        return await support.delete(recursive: true);
+      } on FileSystemException {
+        if (attempt == 20) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
+  });
 
   group('download', () {
     test('queues the model file in its folder', () async {
@@ -328,6 +354,7 @@ void main() {
     Future<BackgroundModelStore> restart(List<DownloadUpdate> records) async {
       engine = FakeDownloadEngine()..leftovers = records;
       final next = newStore();
+      restarted.add(next);
       await next.initialize();
       return next;
     }
