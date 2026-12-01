@@ -51,6 +51,51 @@ void main() {
     expect(await fillOf(tester, 0.9), colors.danger);
   });
 
+  testWidgets('solid: the lighter tone behind the full colour', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ForgeTheme.light(),
+        home: const Scaffold(
+          body: SizedBox(
+            width: 400,
+            child: BandBar(
+              label: 'Item title',
+              valueLabel: '[VALUE]',
+              value: 0.6,
+              solid: 0.25,
+              low: 0.4,
+              high: 0.8,
+              fills: fills,
+            ),
+          ),
+        ),
+      ),
+    );
+    final boxes = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(
+            of: find.byType(BandBar),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .toList();
+    expect(boxes, hasLength(3));
+    Color? colorOf(int i) => (boxes[i].decoration as BoxDecoration).color;
+    expect(colorOf(1), fills.within.withValues(alpha: BandBar.lightOpacity));
+    expect(colorOf(2), fills.within);
+    final widths = tester
+        .widgetList<Positioned>(
+          find.descendant(
+            of: find.byType(BandBar),
+            matching: find.byType(Positioned),
+          ),
+        )
+        .map((p) => p.width)
+        .whereType<double>()
+        .toList();
+    expect(widths, containsAllInOrder([240, 100]));
+  });
+
   testWidgets('the compact form keeps its ticks under 13/11px labels', (
     tester,
   ) async {
