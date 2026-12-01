@@ -1,5 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:forge_rag/forge_rag.dart';
+
+import 'dart:typed_data';
+
+import 'package:forge_rag/src/domain/rag_models.dart';
+import 'package:forge_rag/src/domain/search_math.dart';
 
 void main() {
   group('reciprocalRankFusion', () {
@@ -26,33 +30,28 @@ void main() {
     });
   });
 
-  group('cosine', () {
-    test('similarity', () {
-      expect(cosineSimilarity([1, 0], [1, 0]), closeTo(1, 1e-12));
-      expect(cosineSimilarity([1, 0], [0, 1]), 0);
-      expect(cosineSimilarity([1, 0], [-1, 0]), closeTo(-1, 1e-12));
-      expect(cosineSimilarity([0, 0], [1, 0]), 0);
-      expect(cosineSimilarity([1], [1, 0]), 0);
+  group('embeddings', () {
+    test('are stored normalized, as float32', () {
+      final bytes = encodeEmbedding([3, 4]);
+      expect(bytes.length, 8);
+      final vector = decodeEmbedding(bytes);
+      expect(vector[0], closeTo(0.6, 1e-6));
+      expect(vector[1], closeTo(0.8, 1e-6));
     });
 
-    test('embeddings round-trip as float32', () {
-      final bytes = encodeEmbedding([1.5, -2.0, 0.25]);
-      expect(bytes.length, 12);
-      expect(decodeEmbedding(bytes), [1.5, -2.0, 0.25]);
+    test('the dot product of normalized vectors is their cosine', () {
+      final a = normalize([1, 0]);
+      expect(dot(a, normalize([2, 0])), closeTo(1, 1e-6));
+      expect(dot(a, normalize([0, 5])), closeTo(0, 1e-6));
+      expect(dot(a, normalize([-1, 0])), closeTo(-1, 1e-6));
+      expect(dot(a, normalize([0, 0])), 0);
     });
 
-    test('rankByCosine orders by similarity and skips other sizes', () async {
-      final ranked = await rankByCosine(
-        [1, 0],
-        {
-          1: encodeEmbedding([0, 1]),
-          2: encodeEmbedding([1, 0.1]),
-          3: encodeEmbedding([1, 1]),
-          4: encodeEmbedding([1, 0, 0]),
-        },
-        limit: 2,
-      );
-      expect(ranked, [2, 3]);
+    test('an unaligned blob is decoded by copy', () {
+      final bytes = encodeEmbedding([1, 0]);
+      final shifted = Uint8List(bytes.length + 1)..setAll(1, bytes);
+      final view = Uint8List.sublistView(shifted, 1);
+      expect(decodeEmbedding(view), [1.0, 0.0]);
     });
   });
 }

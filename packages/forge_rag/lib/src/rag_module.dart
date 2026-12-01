@@ -8,11 +8,20 @@ import 'domain/document_index.dart';
 
 /// Registers [DocumentIndex] over `rag.sqlite` at [databasePath], which the
 /// app chooses. Needs [LlmEngine] registered (`LlmModule`); the app loads
-/// the embedding model before indexing or searching.
+/// the embedding model before indexing or searching. [embeddingModelId]
+/// names that model (its file or version): documents are stored with it and
+/// searches over documents made with another one fail with
+/// `EmbeddingMismatchFailure`. Chunks aim at [targetTokens].
 class RagModule implements FeatureModule {
-  const RagModule({required this.databasePath});
+  const RagModule({
+    required this.databasePath,
+    required this.embeddingModelId,
+    this.targetTokens = 500,
+  });
 
   final String databasePath;
+  final String embeddingModelId;
+  final int targetTokens;
 
   @override
   void register(GetIt sl) {
@@ -22,7 +31,12 @@ class RagModule implements FeatureModule {
         dispose: (db) => db.close(),
       )
       ..registerLazySingleton<DocumentIndex>(
-        () => DriftDocumentIndex(sl<RagDatabase>(), sl<LlmEngine>()),
+        () => DriftDocumentIndex(
+          sl<RagDatabase>(),
+          sl<LlmEngine>(),
+          embeddingModel: embeddingModelId,
+          targetTokens: targetTokens,
+        ),
       );
   }
 }

@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 
 import '../domain/rag_models.dart';
+import 'schema_versions.dart';
 
 part 'rag_database.g.dart';
 
@@ -15,6 +16,10 @@ class RagDocuments extends Table {
   IntColumn get pageCount => integer()();
   DateTimeColumn get addedAt => dateTime()();
   TextColumn get status => textEnum<DocumentStatus>()();
+
+  /// The embedding model that made its vectors, and their length.
+  TextColumn get embeddingModel => text()();
+  IntColumn get dimension => integer()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -33,43 +38,38 @@ class RagChunks extends Table {
   BlobColumn get embedding => blob()();
 }
 
-/// The package's own database, `rag.sqlite`. Search text is mirrored into an
-/// FTS5 table by triggers, so deleting a document removes it there too.
-@DriftDatabase(tables: [RagDocuments, RagChunks])
+/// The package's own database, `rag.sqlite`; its FTS5 table is in
+/// `rag_search.drift`.
+@DriftDatabase(tables: [RagDocuments, RagChunks], include: {'rag_search.drift'})
 class RagDatabase extends _$RagDatabase {
-  RagDatabase(super.executor);
+  RagDatabase(super.executor) : _removeUnfinished = true;
 
   /// Opens (creating) the database file at [path], on a background isolate.
   RagDatabase.file(String path)
-    : super(NativeDatabase.createInBackground(File(path)));
+    : _removeUnfinished = true,
+      super(NativeDatabase.createInBackground(File(path)));
+
+  /// A second view of an open database inside `computeWithDatabase`.
+  RagDatabase.worker(DatabaseConnection super.connection)
+    : _removeUnfinished = false;
+
+  final bool _removeUnfinished;
 
   @override
   int get schemaVersion => 1;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (m) async {
-      await m.createAll();
-      await customStatement('''
-CREATE VIRTUAL TABLE rag_chunks_fts USING fts5(
-  body, content='rag_chunks', content_rowid='id',
-  tokenize='unicode61 remove_diacritics 2')''');
-      await customStatement('''
-CREATE TRIGGER rag_chunks_ai AFTER INSERT ON rag_chunks BEGIN
-  INSERT INTO rag_chunks_fts(rowid, body) VALUES (new.id, new.body);
-END''');
-      await customStatement('''
-CREATE TRIGGER rag_chunks_ad AFTER DELETE ON rag_chunks BEGIN
-  INSERT INTO rag_chunks_fts(rag_chunks_fts, rowid, body)
-  VALUES ('delete', old.id, old.body);
-END''');
-    },
+    onCreate: (m) => m.createAll(),
+    onUpgrade: stepByStep(),
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
-      // A crash or cancel mid-index leaves a half-built document.
-      await (delete(
-        ragDocuments,
-      )..where((d) => d.status.equals(DocumentStatus.indexing.name))).go();
+      // A crash mid-index leaves a half-built document.
+      if (_removeUnfinished) {
+        await (delete(
+          ragDocuments,
+        )..where((d) => d.status.equals(DocumentStatus.indexing.name))).go();
+      }
     },
   );
 }

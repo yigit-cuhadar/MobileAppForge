@@ -16,6 +16,8 @@ class RagDocument extends Equatable {
     required this.pageCount,
     required this.addedAt,
     required this.status,
+    required this.embeddingModel,
+    required this.dimension,
   });
 
   final String id;
@@ -27,8 +29,21 @@ class RagDocument extends Equatable {
   final DateTime addedAt;
   final DocumentStatus status;
 
+  /// The embedding model that made its vectors, and their length.
+  final String embeddingModel;
+  final int dimension;
+
   @override
-  List<Object?> get props => [id, title, kind, pageCount, addedAt, status];
+  List<Object?> get props => [
+    id,
+    title,
+    kind,
+    pageCount,
+    addedAt,
+    status,
+    embeddingModel,
+    dimension,
+  ];
 }
 
 class Chunk extends Equatable {
@@ -92,15 +107,4 @@ class Source extends Equatable {
 
   @override
   List<Object?> get props => [documentId, title, page, snippet];
-}
-
-/// An answer and the sources it cites, in order of first citation.
-class RagAnswer extends Equatable {
-  const RagAnswer({required this.text, required this.sources});
-
-  final String text;
-  final List<Source> sources;
-
-  @override
-  List<Object?> get props => [text, sources];
 }

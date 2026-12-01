@@ -1,4 +1,3 @@
-import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -55,38 +54,33 @@ List<FusedHit> reciprocalRankFusion(
   return limit == null ? hits : hits.take(limit).toList();
 }
 
-/// 0 when either vector is zero or the lengths differ.
-double cosineSimilarity(List<double> a, List<double> b) {
-  if (a.length != b.length) return 0;
-  var dot = 0.0, normA = 0.0, normB = 0.0;
-  for (var i = 0; i < a.length; i++) {
-    dot += a[i] * b[i];
-    normA += a[i] * a[i];
-    normB += b[i] * b[i];
+/// [vector] scaled to length 1 as float32 (a zero vector stays zero), so the
+/// dot product of two of them is their cosine similarity.
+Float32List normalize(List<double> vector) {
+  var sum = 0.0;
+  for (final v in vector) {
+    sum += v * v;
   }
-  return normA == 0 || normB == 0 ? 0 : dot / (sqrt(normA) * sqrt(normB));
+  final scale = sum == 0 ? 1.0 : 1 / sqrt(sum);
+  return Float32List.fromList([for (final v in vector) v * scale]);
 }
 
-/// Float32, little-endian.
+/// Float32, little-endian, normalized.
 Uint8List encodeEmbedding(List<double> vector) =>
-    Float32List.fromList(vector).buffer.asUint8List();
+    normalize(vector).buffer.asUint8List();
 
-Float32List decodeEmbedding(Uint8List bytes) =>
-    Uint8List.fromList(bytes).buffer.asFloat32List();
+/// A view of [bytes] when its offset is aligned, else a copy.
+Float32List decodeEmbedding(Uint8List bytes) {
+  final length = bytes.lengthInBytes ~/ Float32List.bytesPerElement;
+  return bytes.offsetInBytes % Float32List.bytesPerElement == 0
+      ? Float32List.view(bytes.buffer, bytes.offsetInBytes, length)
+      : Uint8List.fromList(bytes).buffer.asFloat32List();
+}
 
-/// The ids of the [limit] embeddings most similar to [query], best first,
-/// computed in an isolate. Embeddings of another length are skipped.
-Future<List<int>> rankByCosine(
-  List<double> query,
-  Map<int, Uint8List> embeddings, {
-  required int limit,
-}) => Isolate.run(() {
-  final scored = <(int, double)>[];
-  for (final MapEntry(:key, :value) in embeddings.entries) {
-    final vector = decodeEmbedding(value);
-    if (vector.length != query.length) continue;
-    scored.add((key, cosineSimilarity(query, vector)));
+double dot(Float32List a, Float32List b) {
+  var sum = 0.0;
+  for (var i = 0; i < a.length; i++) {
+    sum += a[i] * b[i];
   }
-  scored.sort((a, b) => b.$2.compareTo(a.$2));
-  return [for (final (id, _) in scored.take(limit)) id];
-});
+  return sum;
+}

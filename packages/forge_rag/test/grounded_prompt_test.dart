@@ -50,7 +50,14 @@ void main() {
       ('docLease', 3),
     ]);
     expect(sources.first.snippet.length, 201);
+    expect(sources.first.snippet, endsWith('…'));
     expect(sources.last.snippet, 'Rent is due on the first.');
+  });
+
+  test('snippets are cut between characters, not inside one', () {
+    final emoji = [hit(1, 'T', 1, '👨‍👩‍👧' * 300)];
+    final snippet = parseCitations('[1]', emoji).single.snippet;
+    expect(snippet, '${'👨‍👩‍👧' * 200}…');
   });
 
   test('an answer without citations has no sources', () {

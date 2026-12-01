@@ -1,8 +1,15 @@
-import 'package:drift/drift.dart' show Variable;
+import 'package:drift/drift.dart' show Variable, driftRuntimeOptions;
+
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_llm/forge_llm.dart';
 import 'package:forge_rag/forge_rag.dart';
+import 'package:forge_rag/src/data/drift_document_index.dart';
+import 'package:forge_rag/src/data/rag_database.dart';
+import 'package:forge_rag/src/data/text_extractor.dart';
 
 class _Pages implements TextExtractor {
   _Pages(this.pages);
@@ -17,6 +24,8 @@ void main() {
   late RagDatabase db;
   late FakeLlmEngine engine;
 
+  setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
+
   setUp(() async {
     db = RagDatabase(NativeDatabase.memory());
     engine = FakeLlmEngine(embeddingSize: 16);
@@ -24,13 +33,18 @@ void main() {
   });
   tearDown(() => db.close());
 
-  DriftDocumentIndex indexOf(List<String> pages, {int embedBatchSize = 2}) =>
-      DriftDocumentIndex(
-        db,
-        engine,
-        extractor: _Pages(pages),
-        embedBatchSize: embedBatchSize,
-      );
+  DriftDocumentIndex indexOf(
+    List<String> pages, {
+    int embedBatchSize = 2,
+    String model = 'embed-v1',
+    LlmEngine? engineOverride,
+  }) => DriftDocumentIndex(
+    db,
+    engineOverride ?? engine,
+    embeddingModel: model,
+    extractor: _Pages(pages),
+    embedBatchSize: embedBatchSize,
+  );
 
   Future<RagDocument> add(
     DocumentIndex index,
@@ -167,4 +181,193 @@ void main() {
     engine.failure = const LlmNotLoadedFailure();
     expect((await index.search('text')).failureOrNull, isA<LlmFailure>());
   });
+
+  test('cancelling the stream midway drops the document', () async {
+    final index = indexOf([
+      List.filled(200, 'Some words here.').join(' '),
+    ], embedBatchSize: 1);
+    await index
+        .addDocument('/x/a.txt', SourceKind.text)
+        .firstWhere((e) => e is IndexEmbedding && e.done > 0);
+    expect(await index.documents().first, isEmpty);
+    expect(await db.select(db.ragChunks).get(), isEmpty);
+    expect(await ftsMatches('words'), 0);
+  });
+
+  test('a cancel after the document is complete keeps it', () async {
+    final index = indexOf(['Some words here.']);
+    await index
+        .addDocument('/x/a.txt', SourceKind.text)
+        .firstWhere((e) => e is IndexDone);
+    expect(await index.documents().first, hasLength(1));
+  });
+
+  test('chunks are written batch by batch while indexing', () async {
+    final index = indexOf([
+      List.filled(200, 'Some words here.').join(' '),
+    ], embedBatchSize: 1);
+    final counts = <int>[];
+    await for (final event in index.addDocument('/x/a.txt', SourceKind.text)) {
+      if (event is IndexEmbedding) {
+        counts.add((await db.select(db.ragChunks).get()).length);
+      }
+    }
+    expect(counts.first, 0);
+    expect(counts.last, greaterThan(1));
+    expect(counts, orderedEquals([...counts]..sort()));
+  });
+
+  test('an unfinished document is removed when the database opens', () async {
+    final dir = await Directory.systemTemp.createTemp('rag_open');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/rag.sqlite');
+    final first = RagDatabase(NativeDatabase(file));
+    await first
+        .into(first.ragDocuments)
+        .insert(
+          RagDocumentsCompanion.insert(
+            id: 'x',
+            title: 'x',
+            kind: SourceKind.text,
+            pageCount: 1,
+            addedAt: DateTime(2026),
+            status: DocumentStatus.indexing,
+            embeddingModel: 'm',
+            dimension: 2,
+          ),
+        );
+    await first
+        .into(first.ragChunks)
+        .insert(
+          RagChunksCompanion.insert(
+            documentId: 'x',
+            page: 1,
+            ordinal: 0,
+            body: 'leftover',
+            embedding: Uint8List(8),
+          ),
+        );
+    await first.close();
+
+    final second = RagDatabase(NativeDatabase(file));
+    addTearDown(second.close);
+    expect(await second.select(second.ragDocuments).get(), isEmpty);
+    expect(await second.select(second.ragChunks).get(), isEmpty);
+  });
+
+  test(
+    'another embedding model makes search fail, naming the documents',
+    () async {
+      final old = await add(indexOf(['Apples grow.']), 'old');
+      final index = indexOf(const [], model: 'embed-v2');
+      final failure = (await index.search('apples')).failureOrNull;
+      expect(failure, isA<EmbeddingMismatchFailure>());
+      final stale = (failure! as EmbeddingMismatchFailure).staleDocuments;
+      expect(stale.map((d) => d.id), [old.id]);
+      expect(stale.single.embeddingModel, 'embed-v1');
+      expect(stale.single.dimension, 16);
+    },
+  );
+
+  test(
+    'another vector length makes search fail even with the same id',
+    () async {
+      await add(indexOf(['Apples grow.']), 'old');
+      final other = FakeLlmEngine(embeddingSize: 4);
+      await other.load(const ModelSpec(path: 'x'));
+      final failure = (await indexOf(
+        const [],
+        engineOverride: other,
+      ).search('apples')).failureOrNull;
+      expect(failure, isA<EmbeddingMismatchFailure>());
+    },
+  );
+
+  test('the mismatch only counts the searched documents', () async {
+    final old = await add(indexOf(['Apples grow.']), 'old');
+    final fresh = await add(
+      indexOf(['Apples are red.'], model: 'embed-v2'),
+      'fresh',
+    );
+    final index = indexOf(const [], model: 'embed-v2');
+    expect(
+      (await index.search('apples', documentIds: {fresh.id})).isOk,
+      isTrue,
+    );
+    expect(
+      (await index.search('apples', documentIds: {old.id})).failureOrNull,
+      isA<EmbeddingMismatchFailure>(),
+    );
+  });
+
+  test('batches of different vector lengths fail the document', () async {
+    final odd = _ShrinkingEngine(embeddingSize: 16);
+    await odd.load(const ModelSpec(path: 'x'));
+    final index = indexOf(
+      [List.filled(200, 'Some words here.').join(' ')],
+      embedBatchSize: 1,
+      engineOverride: odd,
+    );
+    final events = await index
+        .addDocument('/x/a.txt', SourceKind.text)
+        .toList();
+    expect((events.last as IndexFailed).failure, isA<LlmInferenceFailure>());
+    expect(await index.documents().first, isEmpty);
+    expect(await db.select(db.ragChunks).get(), isEmpty);
+  });
+
+  group('keyword search treats FTS operators as plain words', () {
+    late DriftDocumentIndex index;
+    late RagDocument a;
+    late RagDocument b;
+
+    setUp(() async {
+      a = await add(indexOf(['Alpha beta gamma.']), 'a');
+      b = await add(indexOf(['Delta epsilon zeta.']), 'b');
+      index = indexOf(const []);
+    });
+
+    HitOrigin? originOf(List<SearchHit> hits, RagDocument doc) => hits
+        .where((h) => h.chunk.documentId == doc.id)
+        .map((h) => h.origin)
+        .firstOrNull;
+
+    Future<List<SearchHit>> hitsFor(String query) async =>
+        (await index.search(query)).valueOrNull!;
+
+    test('NEAR', () async {
+      final hits = await hitsFor('NEAR(alpha gamma, 3)');
+      expect(originOf(hits, a), HitOrigin.both);
+      expect(originOf(hits, b), HitOrigin.vector);
+    });
+
+    test('column filter', () async {
+      final hits = await hitsFor('body:delta');
+      expect(originOf(hits, b), HitOrigin.both);
+      expect(originOf(hits, a), HitOrigin.vector);
+    });
+
+    test('prefix star finds no prefix matches', () async {
+      final hits = await hitsFor('alp*');
+      expect(hits.map((h) => h.origin), everyElement(HitOrigin.vector));
+    });
+
+    test('minus does not exclude', () async {
+      final hits = await hitsFor('-alpha');
+      expect(originOf(hits, a), HitOrigin.both);
+    });
+  });
+}
+
+/// Embeds its first batch with 16 numbers and every later one with 8.
+class _ShrinkingEngine extends FakeLlmEngine {
+  _ShrinkingEngine({super.embeddingSize});
+
+  var _calls = 0;
+
+  @override
+  Future<List<List<double>>> embedBatch(List<String> texts) async {
+    final vectors = await super.embedBatch(texts);
+    return _calls++ == 0 ? vectors : [for (final v in vectors) v.sublist(0, 8)];
+  }
 }

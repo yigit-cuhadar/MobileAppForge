@@ -35,7 +35,7 @@ class FileTextExtractor implements TextExtractor {
     try {
       return [
         for (final page in document.pages)
-          (await page.loadStructuredText(ensureLoaded: true)).fullText,
+          await page.loadSearchText(ensureLoaded: true) ?? '',
       ];
     } finally {
       await document.dispose();

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_rag/forge_rag.dart';
+import 'package:forge_rag/src/data/text_extractor.dart';
 
 void main() {
   test('stripMarkdown removes syntax and keeps the words', () {

@@ -1,3 +1,4 @@
+import 'package:characters/characters.dart';
 import 'package:forge_llm/forge_llm.dart';
 
 import 'rag_models.dart';
@@ -38,24 +39,25 @@ final _citation = RegExp(r'\[(\d+(?:\s*[,;]\s*\d+)*)\]');
 
 /// The sources [answer] cites, in order of first citation, once each.
 /// Numbers outside [hits] are ignored.
-List<Source> parseCitations(
-  String answer,
-  List<SearchHit> hits, {
-  int snippetLength = 200,
-}) {
+List<Source> parseCitations(String answer, List<SearchHit> hits) {
   final seen = <int>{};
   final sources = <Source>[];
   for (final match in _citation.allMatches(answer)) {
     for (final part in match.group(1)!.split(RegExp(r'[,;]'))) {
-      final number = int.parse(part.trim());
-      if (number < 1 || number > hits.length || !seen.add(number)) continue;
+      final number = int.tryParse(part.trim());
+      if (number == null ||
+          number < 1 ||
+          number > hits.length ||
+          !seen.add(number)) {
+        continue;
+      }
       final hit = hits[number - 1];
       sources.add(
         Source(
           documentId: hit.chunk.documentId,
           title: hit.documentTitle,
           page: hit.chunk.page,
-          snippet: _snippet(hit.chunk.text, snippetLength),
+          snippet: _snippet(hit.chunk.text),
         ),
       );
     }
@@ -63,5 +65,11 @@ List<Source> parseCitations(
   return sources;
 }
 
-String _snippet(String text, int length) =>
-    text.length <= length ? text : '${text.substring(0, length).trimRight()}…';
+const _snippetLength = 200;
+
+String _snippet(String text) {
+  final characters = text.characters;
+  return characters.length <= _snippetLength
+      ? text
+      : '${characters.take(_snippetLength).toString().trimRight()}…';
+}

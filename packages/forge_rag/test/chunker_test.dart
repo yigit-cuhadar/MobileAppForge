@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:forge_rag/forge_rag.dart';
+import 'package:forge_rag/src/domain/chunker.dart';
 
 void main() {
   // One character per token keeps the arithmetic readable.
@@ -79,5 +79,25 @@ void main() {
     for (final draft in drafts) {
       expect(approximateTokens(draft.text), lessThanOrEqualTo(500));
     }
+  });
+
+  test('a word over the target is cut between characters', () {
+    final drafts = chunkPages(
+      ['ab ccccccccccccccc dd'],
+      targetTokens: 6,
+      overlap: 0,
+      countTokens: chars,
+    );
+    expect(drafts.map((d) => d.text), ['ab', 'cccccc', 'cccccc', 'ccc dd']);
+  });
+
+  test('Chinese and Japanese sentences end at 。！？', () {
+    final drafts = chunkPages(
+      ['今日は天気です。明日は雨です！本当ですか？'],
+      targetTokens: 9,
+      overlap: 0,
+      countTokens: chars,
+    );
+    expect(drafts.map((d) => d.text), ['今日は天気です。', '明日は雨です！', '本当ですか？']);
   });
 }

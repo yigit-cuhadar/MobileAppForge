@@ -67,6 +67,28 @@ class $RagDocumentsTable extends RagDocuments
         type: DriftSqlType.string,
         requiredDuringInsert: true,
       ).withConverter<DocumentStatus>($RagDocumentsTable.$converterstatus);
+  static const VerificationMeta _embeddingModelMeta = const VerificationMeta(
+    'embeddingModel',
+  );
+  @override
+  late final GeneratedColumn<String> embeddingModel = GeneratedColumn<String>(
+    'embedding_model',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dimensionMeta = const VerificationMeta(
+    'dimension',
+  );
+  @override
+  late final GeneratedColumn<int> dimension = GeneratedColumn<int>(
+    'dimension',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -75,6 +97,8 @@ class $RagDocumentsTable extends RagDocuments
     pageCount,
     addedAt,
     status,
+    embeddingModel,
+    dimension,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -117,6 +141,25 @@ class $RagDocumentsTable extends RagDocuments
     } else if (isInserting) {
       context.missing(_addedAtMeta);
     }
+    if (data.containsKey('embedding_model')) {
+      context.handle(
+        _embeddingModelMeta,
+        embeddingModel.isAcceptableOrUnknown(
+          data['embedding_model']!,
+          _embeddingModelMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_embeddingModelMeta);
+    }
+    if (data.containsKey('dimension')) {
+      context.handle(
+        _dimensionMeta,
+        dimension.isAcceptableOrUnknown(data['dimension']!, _dimensionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dimensionMeta);
+    }
     return context;
   }
 
@@ -154,6 +197,14 @@ class $RagDocumentsTable extends RagDocuments
           data['${effectivePrefix}status'],
         )!,
       ),
+      embeddingModel: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}embedding_model'],
+      )!,
+      dimension: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}dimension'],
+      )!,
     );
   }
 
@@ -175,6 +226,10 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
   final int pageCount;
   final DateTime addedAt;
   final DocumentStatus status;
+
+  /// The embedding model that made its vectors, and their length.
+  final String embeddingModel;
+  final int dimension;
   const DocumentRow({
     required this.id,
     required this.title,
@@ -182,6 +237,8 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
     required this.pageCount,
     required this.addedAt,
     required this.status,
+    required this.embeddingModel,
+    required this.dimension,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -200,6 +257,8 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
         $RagDocumentsTable.$converterstatus.toSql(status),
       );
     }
+    map['embedding_model'] = Variable<String>(embeddingModel);
+    map['dimension'] = Variable<int>(dimension);
     return map;
   }
 
@@ -211,6 +270,8 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
       pageCount: Value(pageCount),
       addedAt: Value(addedAt),
       status: Value(status),
+      embeddingModel: Value(embeddingModel),
+      dimension: Value(dimension),
     );
   }
 
@@ -230,6 +291,8 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
       status: $RagDocumentsTable.$converterstatus.fromJson(
         serializer.fromJson<String>(json['status']),
       ),
+      embeddingModel: serializer.fromJson<String>(json['embeddingModel']),
+      dimension: serializer.fromJson<int>(json['dimension']),
     );
   }
   @override
@@ -246,6 +309,8 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
       'status': serializer.toJson<String>(
         $RagDocumentsTable.$converterstatus.toJson(status),
       ),
+      'embeddingModel': serializer.toJson<String>(embeddingModel),
+      'dimension': serializer.toJson<int>(dimension),
     };
   }
 
@@ -256,6 +321,8 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
     int? pageCount,
     DateTime? addedAt,
     DocumentStatus? status,
+    String? embeddingModel,
+    int? dimension,
   }) => DocumentRow(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -263,6 +330,8 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
     pageCount: pageCount ?? this.pageCount,
     addedAt: addedAt ?? this.addedAt,
     status: status ?? this.status,
+    embeddingModel: embeddingModel ?? this.embeddingModel,
+    dimension: dimension ?? this.dimension,
   );
   DocumentRow copyWithCompanion(RagDocumentsCompanion data) {
     return DocumentRow(
@@ -272,6 +341,10 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
       pageCount: data.pageCount.present ? data.pageCount.value : this.pageCount,
       addedAt: data.addedAt.present ? data.addedAt.value : this.addedAt,
       status: data.status.present ? data.status.value : this.status,
+      embeddingModel: data.embeddingModel.present
+          ? data.embeddingModel.value
+          : this.embeddingModel,
+      dimension: data.dimension.present ? data.dimension.value : this.dimension,
     );
   }
 
@@ -283,13 +356,24 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
           ..write('kind: $kind, ')
           ..write('pageCount: $pageCount, ')
           ..write('addedAt: $addedAt, ')
-          ..write('status: $status')
+          ..write('status: $status, ')
+          ..write('embeddingModel: $embeddingModel, ')
+          ..write('dimension: $dimension')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, title, kind, pageCount, addedAt, status);
+  int get hashCode => Object.hash(
+    id,
+    title,
+    kind,
+    pageCount,
+    addedAt,
+    status,
+    embeddingModel,
+    dimension,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -299,7 +383,9 @@ class DocumentRow extends DataClass implements Insertable<DocumentRow> {
           other.kind == this.kind &&
           other.pageCount == this.pageCount &&
           other.addedAt == this.addedAt &&
-          other.status == this.status);
+          other.status == this.status &&
+          other.embeddingModel == this.embeddingModel &&
+          other.dimension == this.dimension);
 }
 
 class RagDocumentsCompanion extends UpdateCompanion<DocumentRow> {
@@ -309,6 +395,8 @@ class RagDocumentsCompanion extends UpdateCompanion<DocumentRow> {
   final Value<int> pageCount;
   final Value<DateTime> addedAt;
   final Value<DocumentStatus> status;
+  final Value<String> embeddingModel;
+  final Value<int> dimension;
   final Value<int> rowid;
   const RagDocumentsCompanion({
     this.id = const Value.absent(),
@@ -317,6 +405,8 @@ class RagDocumentsCompanion extends UpdateCompanion<DocumentRow> {
     this.pageCount = const Value.absent(),
     this.addedAt = const Value.absent(),
     this.status = const Value.absent(),
+    this.embeddingModel = const Value.absent(),
+    this.dimension = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   RagDocumentsCompanion.insert({
@@ -326,13 +416,17 @@ class RagDocumentsCompanion extends UpdateCompanion<DocumentRow> {
     required int pageCount,
     required DateTime addedAt,
     required DocumentStatus status,
+    required String embeddingModel,
+    required int dimension,
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        title = Value(title),
        kind = Value(kind),
        pageCount = Value(pageCount),
        addedAt = Value(addedAt),
-       status = Value(status);
+       status = Value(status),
+       embeddingModel = Value(embeddingModel),
+       dimension = Value(dimension);
   static Insertable<DocumentRow> custom({
     Expression<String>? id,
     Expression<String>? title,
@@ -340,6 +434,8 @@ class RagDocumentsCompanion extends UpdateCompanion<DocumentRow> {
     Expression<int>? pageCount,
     Expression<DateTime>? addedAt,
     Expression<String>? status,
+    Expression<String>? embeddingModel,
+    Expression<int>? dimension,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -349,6 +445,8 @@ class RagDocumentsCompanion extends UpdateCompanion<DocumentRow> {
       if (pageCount != null) 'page_count': pageCount,
       if (addedAt != null) 'added_at': addedAt,
       if (status != null) 'status': status,
+      if (embeddingModel != null) 'embedding_model': embeddingModel,
+      if (dimension != null) 'dimension': dimension,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -360,6 +458,8 @@ class RagDocumentsCompanion extends UpdateCompanion<DocumentRow> {
     Value<int>? pageCount,
     Value<DateTime>? addedAt,
     Value<DocumentStatus>? status,
+    Value<String>? embeddingModel,
+    Value<int>? dimension,
     Value<int>? rowid,
   }) {
     return RagDocumentsCompanion(
@@ -369,6 +469,8 @@ class RagDocumentsCompanion extends UpdateCompanion<DocumentRow> {
       pageCount: pageCount ?? this.pageCount,
       addedAt: addedAt ?? this.addedAt,
       status: status ?? this.status,
+      embeddingModel: embeddingModel ?? this.embeddingModel,
+      dimension: dimension ?? this.dimension,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -398,6 +500,12 @@ class RagDocumentsCompanion extends UpdateCompanion<DocumentRow> {
         $RagDocumentsTable.$converterstatus.toSql(status.value),
       );
     }
+    if (embeddingModel.present) {
+      map['embedding_model'] = Variable<String>(embeddingModel.value);
+    }
+    if (dimension.present) {
+      map['dimension'] = Variable<int>(dimension.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -413,6 +521,8 @@ class RagDocumentsCompanion extends UpdateCompanion<DocumentRow> {
           ..write('pageCount: $pageCount, ')
           ..write('addedAt: $addedAt, ')
           ..write('status: $status, ')
+          ..write('embeddingModel: $embeddingModel, ')
+          ..write('dimension: $dimension, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -828,16 +938,201 @@ class RagChunksCompanion extends UpdateCompanion<ChunkRow> {
   }
 }
 
+class RagChunksFts extends Table
+    with
+        TableInfo<RagChunksFts, RagChunksFt>,
+        VirtualTableInfo<RagChunksFts, RagChunksFt> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  RagChunksFts(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _bodyMeta = const VerificationMeta('body');
+  late final GeneratedColumn<String> body = GeneratedColumn<String>(
+    'body',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: '',
+  );
+  @override
+  List<GeneratedColumn> get $columns => [body];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'rag_chunks_fts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<RagChunksFt> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('body')) {
+      context.handle(
+        _bodyMeta,
+        body.isAcceptableOrUnknown(data['body']!, _bodyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_bodyMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => const {};
+  @override
+  RagChunksFt map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RagChunksFt(
+      body: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}body'],
+      )!,
+    );
+  }
+
+  @override
+  RagChunksFts createAlias(String alias) {
+    return RagChunksFts(attachedDatabase, alias);
+  }
+
+  @override
+  bool get dontWriteConstraints => true;
+  @override
+  String get moduleAndArgs =>
+      'fts5(body, content=\'rag_chunks\', content_rowid=\'id\', tokenize=\'unicode61 remove_diacritics 2\')';
+}
+
+class RagChunksFt extends DataClass implements Insertable<RagChunksFt> {
+  final String body;
+  const RagChunksFt({required this.body});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['body'] = Variable<String>(body);
+    return map;
+  }
+
+  RagChunksFtsCompanion toCompanion(bool nullToAbsent) {
+    return RagChunksFtsCompanion(body: Value(body));
+  }
+
+  factory RagChunksFt.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RagChunksFt(body: serializer.fromJson<String>(json['body']));
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{'body': serializer.toJson<String>(body)};
+  }
+
+  RagChunksFt copyWith({String? body}) => RagChunksFt(body: body ?? this.body);
+  RagChunksFt copyWithCompanion(RagChunksFtsCompanion data) {
+    return RagChunksFt(body: data.body.present ? data.body.value : this.body);
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RagChunksFt(')
+          ..write('body: $body')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => body.hashCode;
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RagChunksFt && other.body == this.body);
+}
+
+class RagChunksFtsCompanion extends UpdateCompanion<RagChunksFt> {
+  final Value<String> body;
+  final Value<int> rowid;
+  const RagChunksFtsCompanion({
+    this.body = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RagChunksFtsCompanion.insert({
+    required String body,
+    this.rowid = const Value.absent(),
+  }) : body = Value(body);
+  static Insertable<RagChunksFt> custom({
+    Expression<String>? body,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (body != null) 'body': body,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RagChunksFtsCompanion copyWith({Value<String>? body, Value<int>? rowid}) {
+    return RagChunksFtsCompanion(
+      body: body ?? this.body,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (body.present) {
+      map['body'] = Variable<String>(body.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RagChunksFtsCompanion(')
+          ..write('body: $body, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$RagDatabase extends GeneratedDatabase {
   _$RagDatabase(QueryExecutor e) : super(e);
   $RagDatabaseManager get managers => $RagDatabaseManager(this);
   late final $RagDocumentsTable ragDocuments = $RagDocumentsTable(this);
   late final $RagChunksTable ragChunks = $RagChunksTable(this);
+  late final RagChunksFts ragChunksFts = RagChunksFts(this);
+  late final Trigger ragChunksAi = Trigger(
+    'CREATE TRIGGER rag_chunks_ai AFTER INSERT ON rag_chunks BEGIN INSERT INTO rag_chunks_fts ("rowid", body) VALUES (new.id, new.body);END',
+    'rag_chunks_ai',
+  );
+  late final Trigger ragChunksAd = Trigger(
+    'CREATE TRIGGER rag_chunks_ad AFTER DELETE ON rag_chunks BEGIN INSERT INTO rag_chunks_fts (rag_chunks_fts, "rowid", body) VALUES (\'delete\', old.id, old.body);END',
+    'rag_chunks_ad',
+  );
+  late final Trigger ragChunksAu = Trigger(
+    'CREATE TRIGGER rag_chunks_au AFTER UPDATE OF body ON rag_chunks BEGIN INSERT INTO rag_chunks_fts (rag_chunks_fts, "rowid", body) VALUES (\'delete\', old.id, old.body);INSERT INTO rag_chunks_fts ("rowid", body) VALUES (new.id, new.body);END',
+    'rag_chunks_au',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
-  List<DatabaseSchemaEntity> get allSchemaEntities => [ragDocuments, ragChunks];
+  List<DatabaseSchemaEntity> get allSchemaEntities => [
+    ragDocuments,
+    ragChunks,
+    ragChunksFts,
+    ragChunksAi,
+    ragChunksAd,
+    ragChunksAu,
+  ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
     WritePropagation(
@@ -846,6 +1141,27 @@ abstract class _$RagDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('rag_chunks', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'rag_chunks',
+        limitUpdateKind: UpdateKind.insert,
+      ),
+      result: [TableUpdate('rag_chunks_fts', kind: UpdateKind.insert)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'rag_chunks',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('rag_chunks_fts', kind: UpdateKind.insert)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'rag_chunks',
+        limitUpdateKind: UpdateKind.update,
+      ),
+      result: [TableUpdate('rag_chunks_fts', kind: UpdateKind.insert)],
     ),
   ]);
 }
@@ -858,6 +1174,8 @@ typedef $$RagDocumentsTableCreateCompanionBuilder =
       required int pageCount,
       required DateTime addedAt,
       required DocumentStatus status,
+      required String embeddingModel,
+      required int dimension,
       Value<int> rowid,
     });
 typedef $$RagDocumentsTableUpdateCompanionBuilder =
@@ -868,6 +1186,8 @@ typedef $$RagDocumentsTableUpdateCompanionBuilder =
       Value<int> pageCount,
       Value<DateTime> addedAt,
       Value<DocumentStatus> status,
+      Value<String> embeddingModel,
+      Value<int> dimension,
       Value<int> rowid,
     });
 
@@ -935,6 +1255,16 @@ class $$RagDocumentsTableFilterComposer
     builder: (column) => ColumnWithTypeConverterFilters(column),
   );
 
+  ColumnFilters<String> get embeddingModel => $composableBuilder(
+    column: $table.embeddingModel,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get dimension => $composableBuilder(
+    column: $table.dimension,
+    builder: (column) => ColumnFilters(column),
+  );
+
   Expression<bool> ragChunksRefs(
     Expression<bool> Function($$RagChunksTableFilterComposer f) f,
   ) {
@@ -999,6 +1329,16 @@ class $$RagDocumentsTableOrderingComposer
     column: $table.status,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get embeddingModel => $composableBuilder(
+    column: $table.embeddingModel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get dimension => $composableBuilder(
+    column: $table.dimension,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$RagDocumentsTableAnnotationComposer
@@ -1027,6 +1367,14 @@ class $$RagDocumentsTableAnnotationComposer
 
   GeneratedColumnWithTypeConverter<DocumentStatus, String> get status =>
       $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get embeddingModel => $composableBuilder(
+    column: $table.embeddingModel,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get dimension =>
+      $composableBuilder(column: $table.dimension, builder: (column) => column);
 
   Expression<T> ragChunksRefs<T extends Object>(
     Expression<T> Function($$RagChunksTableAnnotationComposer a) f,
@@ -1088,6 +1436,8 @@ class $$RagDocumentsTableTableManager
                 Value<int> pageCount = const Value.absent(),
                 Value<DateTime> addedAt = const Value.absent(),
                 Value<DocumentStatus> status = const Value.absent(),
+                Value<String> embeddingModel = const Value.absent(),
+                Value<int> dimension = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RagDocumentsCompanion(
                 id: id,
@@ -1096,6 +1446,8 @@ class $$RagDocumentsTableTableManager
                 pageCount: pageCount,
                 addedAt: addedAt,
                 status: status,
+                embeddingModel: embeddingModel,
+                dimension: dimension,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -1106,6 +1458,8 @@ class $$RagDocumentsTableTableManager
                 required int pageCount,
                 required DateTime addedAt,
                 required DocumentStatus status,
+                required String embeddingModel,
+                required int dimension,
                 Value<int> rowid = const Value.absent(),
               }) => RagDocumentsCompanion.insert(
                 id: id,
@@ -1114,6 +1468,8 @@ class $$RagDocumentsTableTableManager
                 pageCount: pageCount,
                 addedAt: addedAt,
                 status: status,
+                embeddingModel: embeddingModel,
+                dimension: dimension,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -1499,6 +1855,126 @@ typedef $$RagChunksTableProcessedTableManager =
       ChunkRow,
       PrefetchHooks Function({bool documentId})
     >;
+typedef $RagChunksFtsCreateCompanionBuilder = RagChunksFtsCompanion Function({
+  required String body,
+  Value<int> rowid,
+});
+typedef $RagChunksFtsUpdateCompanionBuilder = RagChunksFtsCompanion Function({
+  Value<String> body,
+  Value<int> rowid,
+});
+
+class $RagChunksFtsFilterComposer
+    extends Composer<_$RagDatabase, RagChunksFts> {
+  $RagChunksFtsFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get body => $composableBuilder(
+    column: $table.body,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $RagChunksFtsOrderingComposer
+    extends Composer<_$RagDatabase, RagChunksFts> {
+  $RagChunksFtsOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get body => $composableBuilder(
+    column: $table.body,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $RagChunksFtsAnnotationComposer
+    extends Composer<_$RagDatabase, RagChunksFts> {
+  $RagChunksFtsAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get body =>
+      $composableBuilder(column: $table.body, builder: (column) => column);
+}
+
+class $RagChunksFtsTableManager
+    extends
+        RootTableManager<
+          _$RagDatabase,
+          RagChunksFts,
+          RagChunksFt,
+          $RagChunksFtsFilterComposer,
+          $RagChunksFtsOrderingComposer,
+          $RagChunksFtsAnnotationComposer,
+          $RagChunksFtsCreateCompanionBuilder,
+          $RagChunksFtsUpdateCompanionBuilder,
+          (
+            RagChunksFt,
+            BaseReferences<_$RagDatabase, RagChunksFts, RagChunksFt>,
+          ),
+          RagChunksFt,
+          PrefetchHooks Function()
+        > {
+  $RagChunksFtsTableManager(_$RagDatabase db, RagChunksFts table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $RagChunksFtsFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $RagChunksFtsOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $RagChunksFtsAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> body = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) => RagChunksFtsCompanion(body: body, rowid: rowid),
+          createCompanionCallback: ({
+            required String body,
+            Value<int> rowid = const Value.absent(),
+          }) => RagChunksFtsCompanion.insert(body: body, rowid: rowid),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<RagChunksFts, RagChunksFt>(table),
+                  BaseReferences<_$RagDatabase, RagChunksFts, RagChunksFt>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $RagChunksFtsProcessedTableManager =
+    ProcessedTableManager<
+      _$RagDatabase,
+      RagChunksFts,
+      RagChunksFt,
+      $RagChunksFtsFilterComposer,
+      $RagChunksFtsOrderingComposer,
+      $RagChunksFtsAnnotationComposer,
+      $RagChunksFtsCreateCompanionBuilder,
+      $RagChunksFtsUpdateCompanionBuilder,
+      (RagChunksFt, BaseReferences<_$RagDatabase, RagChunksFts, RagChunksFt>),
+      RagChunksFt,
+      PrefetchHooks Function()
+    >;
 
 class $RagDatabaseManager {
   final _$RagDatabase _db;
@@ -1507,4 +1983,6 @@ class $RagDatabaseManager {
       $$RagDocumentsTableTableManager(_db, _db.ragDocuments);
   $$RagChunksTableTableManager get ragChunks =>
       $$RagChunksTableTableManager(_db, _db.ragChunks);
+  $RagChunksFtsTableManager get ragChunksFts =>
+      $RagChunksFtsTableManager(_db, _db.ragChunksFts);
 }

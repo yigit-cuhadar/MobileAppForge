@@ -1,3 +1,5 @@
+import 'package:characters/characters.dart';
+
 /// Counts the tokens of a text; the app passes its model's tokenizer.
 typedef TokenCounter = int Function(String text);
 
@@ -37,6 +39,9 @@ List<ChunkDraft> chunkPages(
   return drafts;
 }
 
+// A space after . ! ?, or right after the full-width 。！？ that have none.
+final _sentenceEnd = RegExp(r'(?<=[.!?])\s+|(?<=[。！？])\s*');
+
 /// Sentences, each at most [target] tokens; a paragraph that fits stays one.
 List<String> _units(String page, int target, TokenCounter count) {
   final units = <String>[];
@@ -47,7 +52,7 @@ List<String> _units(String page, int target, TokenCounter count) {
       units.add(paragraph);
       continue;
     }
-    for (final sentence in paragraph.split(RegExp(r'(?<=[.!?])\s+'))) {
+    for (final sentence in paragraph.split(_sentenceEnd)) {
       units.addAll(_splitWords(sentence, target, count));
     }
   }
@@ -58,13 +63,30 @@ List<String> _splitWords(String text, int target, TokenCounter count) {
   if (count(text) <= target) return [text];
   final pieces = <String>[];
   var current = '';
-  for (final word in text.split(' ')) {
+  void add(String word) {
     final next = current.isEmpty ? word : '$current $word';
     if (current.isNotEmpty && count(next) > target) {
       pieces.add(current);
       current = word;
     } else {
       current = next;
+    }
+  }
+
+  for (final word in text.split(' ')) {
+    if (count(word) <= target) {
+      add(word);
+      continue;
+    }
+    // One word over the target: cut it between characters.
+    if (current.isNotEmpty) pieces.add(current);
+    current = '';
+    for (final character in word.characters) {
+      if (current.isNotEmpty && count('$current$character') > target) {
+        pieces.add(current);
+        current = '';
+      }
+      current += character;
     }
   }
   if (current.isNotEmpty) pieces.add(current);
