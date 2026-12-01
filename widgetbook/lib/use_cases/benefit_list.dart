@@ -57,3 +57,16 @@ Widget describedBenefits(BuildContext context) => _page(
     ),
   ]),
 );
+
+@widgetbook.UseCase(name: 'Described, title only', type: BenefitList)
+Widget describedTitleOnlyBenefits(BuildContext context) => _page(
+  const BenefitList.described([
+    (icon: ForgeIcons.star, title: '[PREMIUM FEATURE ONE]', detail: null),
+    (
+      icon: ForgeIcons.description,
+      title: '[PREMIUM FEATURE TWO]',
+      detail: null,
+    ),
+    (icon: ForgeIcons.check, title: '[PREMIUM FEATURE THREE]', detail: null),
+  ]),
+);
