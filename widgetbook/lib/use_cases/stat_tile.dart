@@ -215,11 +215,28 @@ Widget errorStatTile(BuildContext context) => _grid([
   ),
 ]);
 
-@widgetbook.UseCase(name: 'Tile with a title widget', type: StatTile)
-Widget trailingStatTile(BuildContext context) => _grid([
+@widgetbook.UseCase(name: 'Tile with a subtitle', type: StatTile)
+Widget subtitleStatTile(BuildContext context) => _grid([
   StatTile(
     title: 'Metric A',
-    titleTrailing: ForgeChip.menu(label: 'Item A', onPressed: () {}),
+    subtitle: InkWell(
+      onTap: () {},
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: Gap.sm),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: Gap.xs,
+          children: [
+            Text(
+              'Item A',
+              style: Theme.of(context).textTheme.bodyMedium!
+                  .copyWith(fontWeight: FontWeight.w500),
+            ),
+            const ForgeIcon(ForgeIcons.expandMore, size: 16),
+          ],
+        ),
+      ),
+    ),
     onTap: () {},
     figure: '104',
     unit: '[UNIT]',

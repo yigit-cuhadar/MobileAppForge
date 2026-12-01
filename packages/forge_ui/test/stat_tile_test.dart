@@ -10,7 +10,7 @@ void main() {
     ),
   );
 
-  testWidgets('a title widget takes the detail\'s place; the tile still taps', (
+  testWidgets('a subtitle sits under the title; it and the tile tap apart', (
     tester,
   ) async {
     var picked = 0, opened = 0;
@@ -18,34 +18,25 @@ void main() {
       tester,
       StatTile(
         title: 'Metric A',
-        titleTrailing: ForgeChip.menu(
-          label: 'Item A',
-          onPressed: () => picked++,
-        ),
+        subtitle: InkWell(onTap: () => picked++, child: const Text('Item A')),
         onTap: () => opened++,
         figure: '104',
         caption: 'First estimate',
       ),
     );
 
+    expect(
+      tester.getTopLeft(find.text('Item A')).dy,
+      greaterThan(tester.getBottomLeft(find.text('Metric A')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('104')).dy,
+      greaterThan(tester.getBottomLeft(find.text('Item A')).dy),
+    );
     await tester.tap(find.text('Item A'));
     expect(picked, 1);
     expect(opened, 0);
     await tester.tap(find.text('104'));
     expect(opened, 1);
-  });
-
-  test('a detail and a title widget are not both', () {
-    expect(
-      () => StatTile(
-        title: 'Metric A',
-        detail: 'Today',
-        titleTrailing: const SizedBox(),
-        onTap: () {},
-        figure: '1',
-        caption: 'c',
-      ),
-      throwsAssertionError,
-    );
   });
 }
