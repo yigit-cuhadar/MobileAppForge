@@ -162,6 +162,25 @@ Widget choiceListTagged(BuildContext context) => ListView(
   ],
 );
 
+@widgetbook.UseCase(name: 'List, trailing tag', type: ChoiceGrid)
+Widget choiceListTrailing(BuildContext context) => ListView(
+  padding: const EdgeInsets.all(Gap.md),
+  children: [
+    _LiveList(
+      form: _formKnob(context),
+      options: const [
+        ChoiceOption(label: 'Option one', hint: 'A detail'),
+        ChoiceOption(
+          label: 'Option two',
+          hint: 'A detail',
+          trailing: ForgeTag('[TAG]', kind: ForgeTagKind.premium),
+        ),
+        ChoiceOption(label: 'Option three', hint: 'A detail'),
+      ],
+    ),
+  ],
+);
+
 /// A neutral stand-in for the app's picture: a grey figure.
 class _Figure extends StatelessWidget {
   const _Figure();
