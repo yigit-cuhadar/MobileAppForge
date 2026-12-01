@@ -21,7 +21,7 @@ class StatTile extends StatelessWidget {
     super.key,
     required String this.title,
     this.detail,
-    this.titleTrailing,
+    this.subtitle,
     required VoidCallback this.onTap,
     required String this.figure,
     this.unit,
@@ -33,10 +33,6 @@ class StatTile extends StatelessWidget {
   }) : assert(
          (caption == null) != (change == null),
          'A tile has a caption or a change, not both.',
-       ),
-       assert(
-         detail == null || titleTrailing == null,
-         'A tile has a detail or a trailing widget, not both.',
        ),
        _form = _Form.tile,
        message = null,
@@ -52,7 +48,7 @@ class StatTile extends StatelessWidget {
     required String this.figure,
     this.unit,
     required String this.caption,
-  }) : titleTrailing = null,
+  }) : subtitle = null,
        _form = _Form.figure,
        chart = null,
        title = null,
@@ -76,7 +72,7 @@ class StatTile extends StatelessWidget {
     required String this.figure,
     this.change,
     this.changeIsGood,
-  }) : titleTrailing = null,
+  }) : subtitle = null,
        _form = _Form.compact,
        chart = null,
        title = label,
@@ -98,7 +94,7 @@ class StatTile extends StatelessWidget {
     required String label,
     required String this.change,
     required String fromTo,
-  }) : titleTrailing = null,
+  }) : subtitle = null,
        _form = _Form.change,
        chart = null,
        title = label,
@@ -117,7 +113,7 @@ class StatTile extends StatelessWidget {
 
   /// A [StatTile.compact] loading: two shimmering bars.
   const StatTile.compactLoading({super.key})
-    : titleTrailing = null,
+    : subtitle = null,
       _form = _Form.compactLoading,
       chart = null,
       title = null,
@@ -137,7 +133,7 @@ class StatTile extends StatelessWidget {
 
   /// A [StatTile.change] loading: two shimmering bars.
   const StatTile.changeLoading({super.key})
-    : titleTrailing = null,
+    : subtitle = null,
       _form = _Form.changeLoading,
       chart = null,
       title = null,
@@ -161,7 +157,7 @@ class StatTile extends StatelessWidget {
     required String this.title,
     this.detail,
     required VoidCallback this.onTap,
-  }) : titleTrailing = null,
+  }) : subtitle = null,
        _form = _Form.loading,
        chart = null,
        figure = null,
@@ -191,7 +187,7 @@ class StatTile extends StatelessWidget {
          (actionLabel == null) == (onAction == null),
          'An action needs both its label and its callback.',
        ),
-       titleTrailing = null,
+       subtitle = null,
        _form = _Form.empty,
        chart = null,
        figure = null,
@@ -213,7 +209,7 @@ class StatTile extends StatelessWidget {
     required String this.message,
     required VoidCallback this.onRetry,
     required String this.retryLabel,
-  }) : titleTrailing = null,
+  }) : subtitle = null,
        _form = _Form.error,
        chart = null,
        figure = null,
@@ -228,9 +224,9 @@ class StatTile extends StatelessWidget {
   final String? title;
   final String? detail;
 
-  /// A widget at the title row's end in the place of the [detail] text,
-  /// before the chevron (a [ForgeChip] that changes what the tile shows).
-  final Widget? titleTrailing;
+  /// A widget under the title row, above the figure (a line that names
+  /// what the tile shows and may change it with its own tap).
+  final Widget? subtitle;
   final VoidCallback? onTap;
   final String? figure;
   final String? unit;
@@ -341,6 +337,7 @@ class StatTile extends StatelessWidget {
           gap: Gap.xs,
           children: [
             if (_form == _Form.tile) _titleRow(context),
+            ?subtitle,
             if (chart case final chart?)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -454,9 +451,7 @@ class StatTile extends StatelessWidget {
       spacing: Gap.xs,
       children: [
         Expanded(child: Text(title!, style: text.titleMedium)),
-        if (titleTrailing case final trailing?)
-          trailing
-        else if (detail != null)
+        if (detail != null)
           Text(
             detail!,
             style: text.labelMedium!.copyWith(
