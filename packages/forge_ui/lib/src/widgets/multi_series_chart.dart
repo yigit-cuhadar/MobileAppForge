@@ -225,7 +225,7 @@ Paint _linePaint(Color color) => Paint()
 /// with a sample of their line, and an Add chip after them opens the app's
 /// list of more. A tap on the chart shows every series' value on the
 /// nearest day with an entry. Under the chart: the legend of an averaged
-/// series, a [range] control (a SegmentedControl), a muted [caption] and a
+/// series, a muted [caption] and a
 /// [lockedCaption] with a lock and a chevron that the app opens.
 /// [MultiSeriesChart.shared] puts its series on one scale under a legend.
 class MultiSeriesChart extends StatelessWidget {
@@ -243,7 +243,6 @@ class MultiSeriesChart extends StatelessWidget {
     required String this.addLabel,
     required VoidCallback this.onAdd,
     this.adding = false,
-    this.range,
     this.caption,
     this.lockedCaption,
     this.onLockedCaptionTap,
@@ -282,7 +281,6 @@ class MultiSeriesChart extends StatelessWidget {
        addLabel = null,
        onAdd = null,
        adding = false,
-       range = null,
        caption = null,
        lockedCaption = null,
        onLockedCaptionTap = null,
@@ -305,7 +303,6 @@ class MultiSeriesChart extends StatelessWidget {
       addLabel = null,
       onAdd = null,
       adding = false,
-      range = null,
       caption = null,
       lockedCaption = null,
       onLockedCaptionTap = null,
@@ -318,8 +315,8 @@ class MultiSeriesChart extends StatelessWidget {
       retryLabel = null;
 
   /// Nothing to chart yet: [emptyTitle], a [message] and up to two
-  /// [actions] (Buttons). Nothing in the chosen range keeps the [range]
-  /// control and the [lockedCaption] under them, as the filled form.
+  /// [actions] (Buttons). The [lockedCaption] stays under them, as in the
+  /// filled form.
   const MultiSeriesChart.empty({
     super.key,
     required this.title,
@@ -327,7 +324,6 @@ class MultiSeriesChart extends StatelessWidget {
     required String emptyTitle,
     required String this.message,
     this.actions = const [],
-    this.range,
     this.lockedCaption,
     this.onLockedCaptionTap,
   }) : assert((lockedCaption == null) == (onLockedCaptionTap == null)),
@@ -370,7 +366,6 @@ class MultiSeriesChart extends StatelessWidget {
        addLabel = null,
        onAdd = null,
        adding = false,
-       range = null,
        caption = null,
        lockedCaption = null,
        onLockedCaptionTap = null,
@@ -398,9 +393,6 @@ class MultiSeriesChart extends StatelessWidget {
 
   /// The list of more series is open: the Add chip shows chosen.
   final bool adding;
-
-  /// The range control under the chart.
-  final Widget? range;
 
   /// A muted line under the chart.
   final String? caption;
@@ -464,7 +456,6 @@ class MultiSeriesChart extends StatelessWidget {
           actions: actions,
           compact: true,
         ),
-        ?range,
         if (lockedCaption != null)
           _LockedCaption(text: lockedCaption!, onTap: onLockedCaptionTap!),
       ],
@@ -539,7 +530,6 @@ class MultiSeriesChart extends StatelessWidget {
       ),
       ChartEndLabels(start: startLabel!, end: endLabel!, size: 11),
       for (final s in averaged) _Legend(series: s, style: muted),
-      ?range,
       if (caption != null) Text(caption!, style: muted),
       if (lockedCaption != null)
         _LockedCaption(text: lockedCaption!, onTap: onLockedCaptionTap!),

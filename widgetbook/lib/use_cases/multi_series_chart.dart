@@ -58,7 +58,6 @@ String _date(DateTime day) => '[DATE]';
 Widget _chart(
   List<ChartSeries> series, {
   bool adding = false,
-  Widget? range,
   String? caption,
   String? lockedCaption,
 }) => MultiSeriesChart(
@@ -74,7 +73,6 @@ Widget _chart(
   addLabel: 'Add',
   onAdd: () {},
   adding: adding,
-  range: range,
   caption: caption,
   lockedCaption: lockedCaption,
   onLockedCaptionTap: lockedCaption == null ? null : () {},
@@ -165,21 +163,10 @@ Widget onePointSeries(BuildContext context) {
   ]);
 }
 
-@widgetbook.UseCase(name: 'Range and locked caption', type: MultiSeriesChart)
-Widget rangeSeries(BuildContext context) => _page([
+@widgetbook.UseCase(name: 'Locked caption', type: MultiSeriesChart)
+Widget lockedCaptionSeries(BuildContext context) => _page([
   _chart(
     [_a, _b],
-    range: ForgeSegmentedControl<int>(
-      segments: const [
-        ForgeSegment(value: 0, label: '12 weeks'),
-        ForgeSegment(value: 1, label: '6 months', locked: true),
-        ForgeSegment(value: 2, label: '1 year', locked: true),
-        ForgeSegment(value: 3, label: 'All', locked: true),
-      ],
-      selected: 0,
-      onChanged: (_) {},
-      onLocked: (_) {},
-    ),
     lockedCaption:
         context.knobs.boolean(label: 'Locked caption', initialValue: true)
         ? 'See older results with Premium'
@@ -299,23 +286,12 @@ Widget emptySeries(BuildContext context) => _page([
   ),
 ]);
 
-@widgetbook.UseCase(name: 'Empty range', type: MultiSeriesChart)
-Widget emptyRangeSeries(BuildContext context) => _page([
+@widgetbook.UseCase(name: 'Empty with locked caption', type: MultiSeriesChart)
+Widget emptyLockedCaptionSeries(BuildContext context) => _page([
   MultiSeriesChart.empty(
     title: '12 weeks',
     emptyTitle: 'Nothing in this range',
     message: 'Nothing to show in this range yet.',
-    range: ForgeSegmentedControl<int>(
-      segments: const [
-        ForgeSegment(value: 0, label: '12 weeks'),
-        ForgeSegment(value: 1, label: '6 months', locked: true),
-        ForgeSegment(value: 2, label: '1 year', locked: true),
-        ForgeSegment(value: 3, label: 'All', locked: true),
-      ],
-      selected: 0,
-      onChanged: (_) {},
-      onLocked: (_) {},
-    ),
     lockedCaption: 'See older results with Premium',
     onLockedCaptionTap: () {},
   ),

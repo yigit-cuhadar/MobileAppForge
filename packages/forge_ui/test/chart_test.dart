@@ -522,7 +522,6 @@ void main() {
       VoidCallback? onAdd,
       bool target = false,
       List<ChartSeries>? series,
-      Widget? range,
       String? lockedCaption,
       VoidCallback? onLockedCaptionTap,
     }) => MultiSeriesChart(
@@ -553,7 +552,6 @@ void main() {
       onSeriesTap: onSeriesTap ?? (_) {},
       addLabel: 'Add',
       onAdd: onAdd ?? () {},
-      range: range,
       lockedCaption: lockedCaption,
       onLockedCaptionTap: onLockedCaptionTap,
       semanticLabel: 'Series over 12 weeks',
@@ -692,21 +690,14 @@ void main() {
       expect(retries, 1);
     });
 
-    testWidgets('the range sits under the chart and the locked caption opens', (
-      tester,
-    ) async {
+    testWidgets('the locked caption opens', (tester) async {
       var opened = 0;
       await pump(
         tester,
         chart(
-          range: const Text('Range'),
           lockedCaption: 'See older results',
           onLockedCaptionTap: () => opened++,
         ),
-      );
-      expect(
-        tester.getTopLeft(find.text('Range')).dy,
-        greaterThan(plot(tester).bottom),
       );
       expect(find.byType(ForgeIcon), findsWidgets);
       await tester.tap(find.text('See older results'));
@@ -788,7 +779,7 @@ void main() {
       });
     }
 
-    testWidgets('empty keeps the range and the locked caption', (tester) async {
+    testWidgets('empty keeps the locked caption', (tester) async {
       var opened = 0;
       await pump(
         tester,
@@ -796,20 +787,11 @@ void main() {
           title: 'Series',
           emptyTitle: 'Nothing in this range',
           message: 'Nothing to show in this range yet.',
-          range: const Text('Range'),
           lockedCaption: 'See older results',
           onLockedCaptionTap: () => opened++,
         ),
       );
       expect(find.text('Nothing in this range'), findsOneWidget);
-      expect(
-        tester.getTopLeft(find.text('Range')).dy,
-        greaterThan(
-          tester
-              .getBottomLeft(find.text('Nothing to show in this range yet.'))
-              .dy,
-        ),
-      );
       await tester.tap(find.text('See older results'));
       expect(opened, 1);
     });
