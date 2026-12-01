@@ -33,10 +33,13 @@ abstract interface class LlmEngine {
 
   /// Streams the answer: [TokenEvent]s and [ToolCallEvent]s, then one
   /// [DoneEvent]. Calling [stop] ends it early with `StopReason.cancelled`.
-  /// One chat runs at a time.
+  /// One chat runs at a time (`LlmBusyFailure`); [load] or [unload] during
+  /// one ends it with `LlmNotLoadedFailure`.
   Stream<LlmEvent> chat(ChatRequest request);
 
-  /// Ends the running [chat], if any.
+  /// Ends the running [chat], if any; without one it does nothing. The
+  /// runtime cancels per engine, so it may also cancel an [embed] running at
+  /// that moment.
   Future<void> stop();
 
   /// The model must be an embedding model, or one the runtime can embed with.

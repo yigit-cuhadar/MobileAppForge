@@ -2,6 +2,8 @@ import 'package:forge_core/forge_core.dart';
 
 /// Why an engine call failed. The engine throws these (a [Failure] passes
 /// through `guard` unchanged) and its chat stream ends with one as an error.
+/// A chat stopped with `stop()` is no failure: it ends with a `DoneEvent` of
+/// `StopReason.cancelled`.
 sealed class LlmFailure extends Failure {
   const LlmFailure(super.message, {super.cause});
 }
@@ -17,16 +19,15 @@ final class LlmOutOfMemoryFailure extends LlmFailure {
   const LlmOutOfMemoryFailure(super.message, {super.cause});
 }
 
-/// A call needed a loaded model and none was.
+/// A call needed a loaded model and none was, or the model was unloaded
+/// or replaced while a chat ran.
 final class LlmNotLoadedFailure extends LlmFailure {
   const LlmNotLoadedFailure([super.message = 'No model is loaded']);
 }
 
-/// A load or embedding was stopped before it finished. A chat stopped with
-/// `stop()` is not a failure: it ends with a `DoneEvent` of
-/// `StopReason.cancelled`.
-final class LlmCancelledFailure extends LlmFailure {
-  const LlmCancelledFailure([super.message = 'Cancelled']);
+/// A chat was started while another one ran.
+final class LlmBusyFailure extends LlmFailure {
+  const LlmBusyFailure([super.message = 'A chat is already running']);
 }
 
 /// The model loaded but a generation, embedding or tokenization failed.

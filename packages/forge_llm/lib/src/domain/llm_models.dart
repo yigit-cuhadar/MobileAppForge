@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 enum ChatRole { system, user, assistant, tool }
@@ -7,6 +8,9 @@ class ChatMessage {
     required this.role,
     required this.text,
     this.images = const [],
+    this.toolCalls = const [],
+    this.toolName,
+    this.callId,
   });
 
   const ChatMessage.system(String text)
@@ -15,16 +19,27 @@ class ChatMessage {
   const ChatMessage.user(String text, {List<Uint8List> images = const []})
     : this(role: ChatRole.user, text: text, images: images);
 
-  const ChatMessage.assistant(String text)
-    : this(role: ChatRole.assistant, text: text);
+  /// [toolCalls] are the calls this turn made, replayed in the history.
+  const ChatMessage.assistant(
+    String text, {
+    List<ToolCallEvent> toolCalls = const [],
+  }) : this(role: ChatRole.assistant, text: text, toolCalls: toolCalls);
 
-  const ChatMessage.tool(String text) : this(role: ChatRole.tool, text: text);
+  /// The result of the call [name] (with [callId], when it had one).
+  const ChatMessage.tool(String text, {required String name, String? callId})
+    : this(role: ChatRole.tool, text: text, toolName: name, callId: callId);
 
   final ChatRole role;
   final String text;
 
   /// Encoded images (JPEG, PNG); the loaded model needs a projector.
   final List<Uint8List> images;
+
+  final List<ToolCallEvent> toolCalls;
+
+  /// Of a tool result: the function that was called.
+  final String? toolName;
+  final String? callId;
 }
 
 class SamplingParams {
@@ -119,10 +134,31 @@ final class TokenEvent extends LlmEvent {
 }
 
 final class ToolCallEvent extends LlmEvent {
-  const ToolCallEvent(this.name, this.arguments);
+  const ToolCallEvent(this.name, this.rawArguments, {this.id});
 
+  factory ToolCallEvent.json(
+    String name,
+    Map<String, Object?> arguments, {
+    String? id,
+  }) => ToolCallEvent(name, jsonEncode(arguments), id: id);
+
+  final String? id;
   final String name;
-  final Map<String, Object?> arguments;
+
+  /// The arguments as the model wrote them.
+  final String rawArguments;
+
+  /// [rawArguments] decoded; null when they are not a JSON object, so the
+  /// caller decides what a malformed call means.
+  Map<String, Object?>? get arguments {
+    if (rawArguments.trim().isEmpty) return const {};
+    try {
+      final decoded = jsonDecode(rawArguments);
+      return decoded is Map ? decoded.cast<String, Object?>() : null;
+    } on FormatException {
+      return null;
+    }
+  }
 }
 
 /// The last event of every chat.

@@ -12,7 +12,7 @@ void main() {
 
   test('streams the tokens, the tool calls, then the stats', () async {
     engine.toolCalls = [
-      const ToolCallEvent('now', {'zone': 'utc'}),
+      ToolCallEvent.json('now', {'zone': 'utc'}),
     ];
     final events = await engine.chat(request).toList();
     expect(events[0], isA<TokenEvent>().having((e) => e.text, 'text', 'Hello'));
@@ -42,10 +42,65 @@ void main() {
     expect(engine.embed('x'), throwsA(isA<LlmNotLoadedFailure>()));
   });
 
-  test('failure fails the load and the chat', () async {
-    engine.failure = const LlmLoadFailure('bad file');
-    expect(engine.load(const ModelSpec(path: 'x')), throwsA(isA<LlmFailure>()));
-    expect(engine.chat(request).toList(), throwsA(isA<LlmLoadFailure>()));
+  test(
+    'failure fails the load, leaving nothing loaded, and the rest',
+    () async {
+      engine.failure = const LlmLoadFailure('bad file');
+      await expectLater(
+        engine.load(const ModelSpec(path: 'x')),
+        throwsA(isA<LlmLoadFailure>()),
+      );
+      expect(engine.isLoaded, isFalse);
+      await engine.load(const ModelSpec(path: 'y')).catchError((_) {});
+      engine.failure = null;
+      await engine.load(const ModelSpec(path: 'y'));
+      engine.failure = const LlmInferenceFailure('boom');
+      expect(
+        engine.chat(request).toList(),
+        throwsA(isA<LlmInferenceFailure>()),
+      );
+      expect(engine.embed('x'), throwsA(isA<LlmInferenceFailure>()));
+      expect(engine.embedBatch(['x']), throwsA(isA<LlmInferenceFailure>()));
+      expect(engine.countTokens('x'), throwsA(isA<LlmInferenceFailure>()));
+    },
+  );
+
+  test('failAfter fails the chat in the middle', () async {
+    engine
+      ..failure = const LlmInferenceFailure('boom')
+      ..failAfter = 1;
+    final events = <LlmEvent>[];
+    await expectLater(
+      engine.chat(request).forEach(events.add),
+      throwsA(isA<LlmInferenceFailure>()),
+    );
+    expect(events, hasLength(1));
+  });
+
+  test('a second concurrent chat is busy', () async {
+    engine.eventDelay = const Duration(milliseconds: 5);
+    final first = engine.chat(request).toList();
+    await Future<void>.delayed(Duration.zero);
+    await expectLater(
+      engine.chat(request).toList(),
+      throwsA(isA<LlmBusyFailure>()),
+    );
+    await first;
+    expect(await engine.chat(request).toList(), isNotEmpty);
+  });
+
+  test('unloading during a chat fails it', () async {
+    engine.eventDelay = const Duration(milliseconds: 5);
+    final chat = engine.chat(request).toList();
+    await Future<void>.delayed(Duration.zero);
+    await engine.unload();
+    await expectLater(chat, throwsA(isA<LlmNotLoadedFailure>()));
+  });
+
+  test('stop without a chat does nothing to the next one', () async {
+    await engine.stop();
+    final done = (await engine.chat(request).toList()).last as DoneEvent;
+    expect(done.stats.stopReason, StopReason.end);
   });
 
   test('embeddings are deterministic unit vectors', () async {
