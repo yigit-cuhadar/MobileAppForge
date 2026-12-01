@@ -22,7 +22,8 @@
 ///   [ForgeNumberField], [ForgeSearchField], [ForgeSwitch],
 ///   [ForgeSegmentedControl], [ForgeChip].
 /// - Structure: [ForgeAppBar], [ForgeNavigationBar], [SurfaceCard],
-///   [SectionCard], [SettingsGroup], [ListRow].
+///   [SectionCard], [SettingsGroup], [ListRow],
+///   [LockedContent] (real content blurred behind a lock and one action).
 /// - Overlays: [showForgeBottomSheet], [showForgeDialog], [showForgeMenu],
 ///   [showForgeSnackbar], [showChoiceSheet], [showNumberSheet]. A sheet opens
 ///   on the root navigator, so its content does not see providers placed
@@ -86,6 +87,7 @@ export 'src/widgets/forge_switch.dart' hide CheckboxMark;
 export 'src/widgets/forge_tag.dart';
 export 'src/widgets/forge_text_field.dart';
 export 'src/widgets/link_account_sheet.dart';
+export 'src/widgets/locked_content.dart';
 export 'src/widgets/list_row.dart' hide ListRowFlush;
 export 'src/widgets/mini_bar.dart';
 export 'src/widgets/month_grid.dart';
