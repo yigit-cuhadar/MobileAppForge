@@ -34,7 +34,7 @@ jobs:
         run: |
           git config --global user.name ci
           git config --global user.email ci@example.invalid
-          tools/new_app.sh smoke_app com.example --local
+          tools/new_app.sh smoke_app com.example --team=TEAM000000 --local
           cd apps/smoke_app
           dart format --output=none --set-exit-if-changed lib test
           flutter analyze
@@ -45,7 +45,7 @@ jobs:
           flutter analyze
       - name: Template scaffolds and analyzes without functions
         run: |
-          tools/new_app.sh smoke_bare com.example --local --no-functions
+          tools/new_app.sh smoke_bare com.example --team=TEAM000000 --local --no-functions
           cd apps/smoke_bare
           dart format --output=none --set-exit-if-changed lib test
           flutter analyze
