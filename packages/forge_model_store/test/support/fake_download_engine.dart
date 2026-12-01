@@ -5,13 +5,15 @@ import 'package:forge_model_store/src/data/download_engine.dart';
 class FakeDownloadEngine implements DownloadEngine {
   final _updates = StreamController<DownloadUpdate>.broadcast(sync: true);
   final enqueued = <DownloadJob>[];
+
+  /// Task ids without the attempt's stamp: `m:model`.
   final cancelled = <String>[];
   final forgotten = <String>[];
   final paused = <String>[];
 
   /// What [start] reports as left over by an earlier launch.
   List<DownloadUpdate> leftovers = [];
-  bool canPause = true;
+  bool pausable = true;
   bool canResume = true;
   bool canEnqueue = true;
 
@@ -20,21 +22,25 @@ class FakeDownloadEngine implements DownloadEngine {
 
   void emit(DownloadUpdate update) => _updates.add(update);
 
-  DownloadJob job(String taskId) =>
-      enqueued.lastWhere((j) => j.taskId == taskId);
+  static String kindOf(String taskId) =>
+      taskId.substring(0, taskId.lastIndexOf(':'));
 
-  void status(String taskId, DownloadStatus status) => emit(
+  /// The latest job of `m:model`.
+  DownloadJob job(String kind) =>
+      enqueued.lastWhere((j) => kindOf(j.taskId) == kind);
+
+  void status(String kind, DownloadStatus status) => emit(
     DownloadUpdate(
-      taskId: taskId,
-      metaData: job(taskId).metaData,
+      taskId: job(kind).taskId,
+      metaData: job(kind).metaData,
       status: status,
     ),
   );
 
-  void progress(String taskId, double progress) => emit(
+  void progress(String kind, double progress) => emit(
     DownloadUpdate(
-      taskId: taskId,
-      metaData: job(taskId).metaData,
+      taskId: job(kind).taskId,
+      metaData: job(kind).metaData,
       progress: progress,
     ),
   );
@@ -49,17 +55,20 @@ class FakeDownloadEngine implements DownloadEngine {
   }
 
   @override
+  Future<bool> canPause(String taskId) async => pausable;
+
+  @override
   Future<bool> pause(String taskId) async {
-    if (canPause) paused.add(taskId);
-    return canPause;
+    if (pausable) paused.add(kindOf(taskId));
+    return pausable;
   }
 
   @override
   Future<bool> resume(String taskId) async => canResume;
 
   @override
-  Future<void> cancel(String taskId) async => cancelled.add(taskId);
+  Future<void> cancel(String taskId) async => cancelled.add(kindOf(taskId));
 
   @override
-  Future<void> forget(String taskId) async => forgotten.add(taskId);
+  Future<void> forget(String taskId) async => forgotten.add(kindOf(taskId));
 }

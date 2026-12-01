@@ -21,9 +21,11 @@ abstract interface class ModelStore {
   /// follow it with [watch].
   Future<Result<void>> download(ModelEntry entry);
 
-  /// Fails when the server cannot resume the download.
+  /// Fails with a [ValidationFailure], and pauses nothing, when the model is
+  /// not downloading or a file's server cannot resume it.
   Future<Result<void>> pause(String id);
 
+  /// Fails with a [ValidationFailure] when the model is not paused.
   Future<Result<void>> resume(String id);
 
   /// Stops a download and drops what it fetched.
@@ -32,7 +34,7 @@ abstract interface class ModelStore {
   /// Removes a model's files, whatever its state.
   Future<Result<void>> delete(String id);
 
-  /// Disk the models take, partial downloads aside.
+  /// Disk the installed models take; downloads in progress are not counted.
   Future<Result<int>> usedBytes();
 
   /// Where the installed model's file is, else null.

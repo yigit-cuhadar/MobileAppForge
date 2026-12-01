@@ -43,9 +43,33 @@ void main() {
     expect(store.pathOf('m'), isNull);
   });
 
-  test('downloadFailure fails download', () async {
+  test('downloadFailure fails download and shows as Failed', () async {
     store.downloadFailure = const NetworkFailure();
 
     expect((await store.download(entry)).failureOrNull, isA<NetworkFailure>());
+    expect((await store.watch().first)['m'], isA<Failed>());
   });
+
+  test('download on a paused model resumes it with its progress', () async {
+    await store.download(entry);
+    store.advance('m', 0.4);
+    await store.pause('m');
+
+    await store.download(entry);
+
+    expect(await store.watch().first, {'m': const Downloading(400, 1000)});
+  });
+
+  test(
+    'pause and resume on the wrong state fail, as pauseFailure does',
+    () async {
+      expect((await store.pause('m')).failureOrNull, isA<ValidationFailure>());
+      expect((await store.resume('m')).failureOrNull, isA<ValidationFailure>());
+      await store.download(entry);
+      store.pauseFailure = const ValidationFailure('no ranges');
+
+      expect((await store.pause('m')).failureOrNull, isA<ValidationFailure>());
+      expect(await store.watch().first, {'m': const Downloading(0, 1000)});
+    },
+  );
 }

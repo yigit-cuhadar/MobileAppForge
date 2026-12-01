@@ -10,6 +10,9 @@ import 'package:forge_model_store/src/data/download_engine.dart';
 import 'support/fake_download_engine.dart';
 import 'support/fixtures.dart';
 
+int _stampOf(FakeDownloadEngine e) =>
+    int.parse(e.enqueued.last.taskId.split(':').last);
+
 void main() {
   late Directory support;
   late FakeDownloadEngine engine;
@@ -53,7 +56,7 @@ void main() {
       expect((await store.download(entry)).isOk, isTrue);
 
       final job = engine.enqueued.single;
-      expect(job.taskId, 'm:model');
+      expect(job.taskId, startsWith('m:model:'));
       expect(job.url, entry.file.url);
       expect(job.directory, 'models/m');
       expect(job.filename, 'model.gguf');
@@ -64,7 +67,10 @@ void main() {
     test('queues the projector too, and counts both in the progress', () async {
       await store.download(entryOf('m', projector: 'mm'));
 
-      expect(engine.enqueued.map((j) => j.taskId), ['m:model', 'm:projector']);
+      expect(engine.enqueued.map((j) => FakeDownloadEngine.kindOf(j.taskId)), [
+        'm:model',
+        'm:projector',
+      ]);
       expect(engine.job('m:projector').filename, 'projector.gguf');
       engine.progress('m:model', 0.5);
       expect(stateOf('m'), const Downloading(500, 1500));
@@ -149,12 +155,40 @@ void main() {
   group('pause and resume', () {
     test('pause fails when the server cannot resume', () async {
       await store.download(entryOf('m'));
-      engine.canPause = false;
+      engine.pausable = false;
 
       final result = await store.pause('m');
 
       expect(result.failureOrNull, isA<ValidationFailure>());
       expect(stateOf('m'), isA<Downloading>());
+      expect(engine.paused, isEmpty);
+    });
+
+    test('pause pauses nothing when one of two files cannot resume', () async {
+      await store.download(entryOf('m', projector: 'mm'));
+      engine.pausable = false;
+      engine.status('m:projector', DownloadStatus.complete);
+
+      // The finished file is not asked; the other one cannot pause.
+      expect((await store.pause('m')).isOk, isFalse);
+      expect(engine.paused, isEmpty);
+    });
+
+    test('resume and pause on nothing fail', () async {
+      expect((await store.resume('m')).failureOrNull, isA<ValidationFailure>());
+      expect((await store.pause('m')).failureOrNull, isA<ValidationFailure>());
+    });
+
+    test('a restarted task moves a paused download to downloading', () async {
+      await store.download(entryOf('m'));
+      engine.progress('m:model', 0.4);
+      await store.pause('m');
+
+      engine.status('m:model', DownloadStatus.paused);
+      expect(stateOf('m'), const Paused(400, 1000));
+      engine.status('m:model', DownloadStatus.running);
+
+      expect(stateOf('m'), const Downloading(400, 1000));
     });
 
     test('resume continues the paused task', () async {
@@ -199,7 +233,10 @@ void main() {
         writeFile(entry.id, e.key, e.value);
       }
       for (final job in List.of(engine.enqueued)) {
-        engine.status(job.taskId, DownloadStatus.complete);
+        engine.status(
+          FakeDownloadEngine.kindOf(job.taskId),
+          DownloadStatus.complete,
+        );
       }
       await settle();
     }
@@ -275,62 +312,151 @@ void main() {
   });
 
   group('after a restart', () {
-    test('a paused download comes back from its task', () async {
-      final entry = entryOf('m');
-      await store.download(entry);
-      final meta = engine.job('m:model').metaData;
-      engine = FakeDownloadEngine()
-        ..leftovers = [
-          DownloadUpdate(
-            taskId: 'm:model',
-            metaData: meta,
-            status: DownloadStatus.paused,
-            progress: 0.25,
-          ),
-        ];
+    DownloadUpdate record(
+      ModelEntry entry,
+      String kind,
+      DownloadStatus status, {
+      double? progress,
+      int stamp = 5,
+    }) => DownloadUpdate(
+      taskId: '${entry.id}:$kind:$stamp',
+      metaData: jsonEncode(entry.toJson()),
+      status: status,
+      progress: progress,
+    );
 
+    Future<BackgroundModelStore> restart(List<DownloadUpdate> records) async {
+      engine = FakeDownloadEngine()..leftovers = records;
       final next = newStore();
       await next.initialize();
+      return next;
+    }
+
+    test('a paused download comes back with its progress', () async {
+      final entry = entryOf('m');
+      await store.download(entry);
+      engine.progress('m:model', 0.25);
+      await store.pause('m');
+      await settle();
+
+      // The plugin reports no progress for a paused task.
+      final next = await restart([
+        record(entry, 'model', DownloadStatus.paused, stamp: _stampOf(engine)),
+      ]);
 
       expect(await next.watch().first, {'m': const Paused(250, 1000)});
     });
 
-    test('a download that finished meanwhile is verified', () async {
+    test(
+      'a download that completed while the app was dead is verified',
+      () async {
+        final entry = entryOf('m');
+        writeFile('m', 'model.gguf', 'weights');
+
+        final next = await restart([
+          record(entry, 'model', DownloadStatus.complete, progress: 1),
+        ]);
+        await settle();
+
+        expect(next.pathOf('m'), '${support.path}/models/m/model.gguf');
+        expect(engine.forgotten, ['m:model']);
+      },
+    );
+
+    test(
+      'two files, one complete: verifies when the other completes',
+      () async {
+        final entry = entryOf('m', projector: 'mm');
+        writeFile('m', 'model.gguf', 'weights');
+        writeFile('m', 'projector.gguf', 'mm');
+
+        final next = await restart([
+          record(entry, 'model', DownloadStatus.complete, progress: 1),
+          record(entry, 'projector', DownloadStatus.running, progress: 0.9),
+        ]);
+        await settle();
+        expect(await next.watch().first, {'m': const Downloading(1450, 1500)});
+
+        engine.emit(record(entry, 'projector', DownloadStatus.complete));
+        await settle();
+
+        expect(next.pathOf('m'), isNotNull);
+      },
+    );
+
+    test('keeps only the newest attempt of a model', () async {
+      final entry = entryOf('m');
+
+      final next = await restart([
+        record(entry, 'model', DownloadStatus.running, stamp: 1, progress: 0.9),
+        record(entry, 'model', DownloadStatus.running, stamp: 2, progress: 0.1),
+      ]);
+
+      expect(await next.watch().first, {'m': const Downloading(100, 1000)});
+      expect(engine.cancelled, ['m:model']);
+    });
+
+    test('forgets a leftover record of an installed model', () async {
       final entry = entryOf('m');
       await store.download(entry);
       writeFile('m', 'model.gguf', 'weights');
-      final meta = engine.job('m:model').metaData;
-      engine = FakeDownloadEngine();
-      final next = newStore();
-      await next.initialize();
+      engine.status('m:model', DownloadStatus.complete);
+      await settle();
+
+      final next = await restart([
+        record(entry, 'model', DownloadStatus.complete, progress: 1),
+      ]);
+
+      expect(next.pathOf('m'), isNotNull);
+      expect(engine.forgotten, ['m:model']);
+    });
+
+    test('deletes folders that are neither installed nor active', () async {
+      writeFile('orphan', 'model.gguf', 'junk');
+      writeFile('keep', 'model.gguf', 'weights');
+      final entry = entryOf('keep');
+
+      await restart([record(entry, 'model', DownloadStatus.running)]);
+
+      expect(exists('orphan'), isFalse);
+      expect(exists('keep'), isTrue);
+    });
+
+    test('ignores tasks of another package or with a broken record', () async {
+      final next = await restart([
+        const DownloadUpdate(taskId: 'other', metaData: '', progress: 0.5),
+        const DownloadUpdate(taskId: 'x:model:1', metaData: '{nope'),
+        DownloadUpdate(
+          taskId: 'y:model:1',
+          metaData: jsonEncode(entryOf('z').toJson()),
+        ),
+      ]);
+
+      expect(await next.watch().first, isEmpty);
+    });
+  });
+
+  group('attempts', () {
+    test('updates of an earlier attempt do not touch a new one', () async {
+      final entry = entryOf('m');
+      await store.download(entry);
+      final old = engine.job('m:model');
+      engine.status('m:model', DownloadStatus.failed);
+      await settle();
+      await store.download(entry);
 
       engine.emit(
         DownloadUpdate(
-          taskId: 'm:model',
-          metaData: meta,
-          status: DownloadStatus.complete,
+          taskId: old.taskId,
+          metaData: old.metaData,
+          status: DownloadStatus.failed,
+          progress: 0.9,
         ),
       );
       await settle();
 
-      expect(next.pathOf('m'), isNotNull);
-    });
-
-    test('ignores tasks of another package or with a broken record', () async {
-      engine = FakeDownloadEngine()
-        ..leftovers = [
-          const DownloadUpdate(taskId: 'other', metaData: '', progress: 0.5),
-          const DownloadUpdate(taskId: 'x:model', metaData: '{nope'),
-          DownloadUpdate(
-            taskId: 'y:model',
-            metaData: jsonEncode(entryOf('z').toJson()),
-          ),
-        ];
-
-      final next = newStore();
-      await next.initialize();
-
-      expect(await next.watch().first, isEmpty);
+      expect(stateOf('m'), const Downloading(0, 1000));
+      expect(engine.enqueued[0].taskId, isNot(engine.enqueued[1].taskId));
     });
   });
 
@@ -373,13 +499,14 @@ void main() {
     });
   });
 
-  test('usedBytes sums the model files, not the index', () async {
+  test('usedBytes counts installed models only', () async {
     await store.download(entryOf('m'));
+    expect((await store.usedBytes()).valueOrNull, 0);
     writeFile('m', 'model.gguf', 'weights');
     engine.status('m:model', DownloadStatus.complete);
     await settle();
-    writeFile('other', 'model.gguf', '12345');
+    await store.download(entryOf('n'));
 
-    expect((await store.usedBytes()).valueOrNull, 'weights'.length + 5);
+    expect((await store.usedBytes()).valueOrNull, 1000);
   });
 }

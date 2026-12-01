@@ -14,8 +14,12 @@ class FakeModelStore implements ModelStore {
   final _book = ModelStateBook();
   final _entries = <String, ModelEntry>{};
 
-  /// Returned by [download] until cleared, e.g. `UnknownFailure()`.
+  /// Returned by [download] until cleared, e.g. `UnknownFailure()`; the
+  /// model then reads [Failed], as when the real store's download fails.
   Failure? downloadFailure;
+
+  /// Returned by [pause] until cleared, as when the server cannot resume.
+  Failure? pauseFailure;
 
   @override
   Future<Result<void>> initialize() async => const Ok(null);
@@ -45,29 +49,40 @@ class FakeModelStore implements ModelStore {
 
   @override
   Future<Result<void>> download(ModelEntry entry) async {
-    if (downloadFailure case final failure?) return Err(failure);
-    if (_book.of(entry.id) case Installed() || Downloading() || Verifying()) {
-      return const Ok(null);
+    final id = entry.id;
+    switch (_book.of(id)) {
+      case Installed() || Downloading() || Verifying():
+        return const Ok(null);
+      case Paused():
+        return resume(id);
+      case NotInstalled() || Failed():
     }
-    _entries[entry.id] = entry;
-    _book.set(entry.id, Downloading(0, entry.totalBytes));
+    _entries[id] = entry;
+    if (downloadFailure case final failure?) {
+      _book.set(id, Failed(failure));
+      return Err(failure);
+    }
+    _book.set(id, Downloading(0, entry.totalBytes));
     return const Ok(null);
   }
 
   @override
   Future<Result<void>> pause(String id) async {
+    if (pauseFailure case final failure?) return Err(failure);
     if (_book.of(id) case Downloading(:final received, :final total)) {
       _book.set(id, Paused(received, total));
+      return const Ok(null);
     }
-    return const Ok(null);
+    return const Err(ValidationFailure('Not downloading'));
   }
 
   @override
   Future<Result<void>> resume(String id) async {
     if (_book.of(id) case Paused(:final received, :final total)) {
       _book.set(id, Downloading(received, total));
+      return const Ok(null);
     }
-    return const Ok(null);
+    return const Err(ValidationFailure('Not paused'));
   }
 
   @override

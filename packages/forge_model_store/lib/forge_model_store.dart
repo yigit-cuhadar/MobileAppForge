@@ -2,7 +2,7 @@
 /// Hugging Face hosts them), checks their sha256 and keeps them on the
 /// device. Loading them is up to the caller; this package only stores files.
 ///
-/// Register `ModelStoreModule()` and await `sl<ModelStore>().initialize()`
+/// Register `ModelStoreModule()` (app tests register a [FakeModelStore] instead) and await `sl<ModelStore>().initialize()`
 /// once at startup. The app keeps its catalog as a JSON list (for instance
 /// in Remote Config) and reads it with [parseCatalog], which drops bad
 /// entries one by one and names them. [fitOf] says whether a model suits the

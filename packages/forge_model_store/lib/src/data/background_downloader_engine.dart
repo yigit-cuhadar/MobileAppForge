@@ -8,11 +8,6 @@ import 'download_engine.dart';
 /// on Android.
 class BackgroundDownloaderEngine implements DownloadEngine {
   static const _group = 'forge_model_store';
-  static const _unfinished = {
-    DownloadStatus.enqueued,
-    DownloadStatus.running,
-    DownloadStatus.paused,
-  };
 
   final _downloader = FileDownloader();
   final _updates = StreamController<DownloadUpdate>.broadcast();
@@ -46,15 +41,26 @@ class BackgroundDownloaderEngine implements DownloadEngine {
     await _downloader.trackTasksInGroup(_group);
     await _downloader.resumeFromBackground();
     final records = await _downloader.database.allRecords(group: _group);
+    // A force-quit on iOS drops running tasks from the system queue; the
+    // plugin's own rescheduling covers every group, so do it for this one.
+    final live = {
+      for (final t in await _downloader.allTasks(group: _group)) t.taskId,
+    };
+    for (final r in records) {
+      final unfinished =
+          r.status == TaskStatus.enqueued || r.status == TaskStatus.running;
+      if (unfinished && !live.contains(r.taskId)) {
+        await _downloader.enqueue(r.task);
+      }
+    }
     return [
       for (final r in records)
-        if (_unfinished.contains(_statusOf(r.status)))
-          DownloadUpdate(
-            taskId: r.taskId,
-            metaData: r.task.metaData,
-            status: _statusOf(r.status),
-            progress: r.progress >= 0 && r.progress <= 1 ? r.progress : null,
-          ),
+        DownloadUpdate(
+          taskId: r.taskId,
+          metaData: r.task.metaData,
+          status: _statusOf(r.status),
+          progress: r.progress >= 0 && r.progress <= 1 ? r.progress : null,
+        ),
     ];
   }
 
@@ -73,6 +79,16 @@ class BackgroundDownloaderEngine implements DownloadEngine {
       metaData: job.metaData,
     ),
   );
+
+  @override
+  Future<bool> canPause(String taskId) async {
+    final task = await _taskOf(taskId);
+    if (task == null) return false;
+    // Completes only once the task runs; a queued one must not block.
+    return _downloader
+        .taskCanResume(task)
+        .timeout(const Duration(seconds: 5), onTimeout: () => false);
+  }
 
   @override
   Future<bool> pause(String taskId) async {

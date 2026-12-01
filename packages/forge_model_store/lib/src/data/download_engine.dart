@@ -40,15 +40,20 @@ class DownloadUpdate {
 abstract interface class DownloadEngine {
   Stream<DownloadUpdate> get updates;
 
-  /// Starts tracking tasks and returns those an earlier launch left
-  /// unfinished. Updates that arrived while the app was away follow on
-  /// [updates]; listen before calling.
+  /// Starts tracking tasks and returns every task record an earlier launch
+  /// left, finished or not, with the status it had; progress is null when
+  /// unknown (a paused task's is). Unfinished tasks the system dropped, such
+  /// as after a force-quit, are queued again. Updates that arrived while the
+  /// app was away follow on [updates]; listen before calling.
   Future<List<DownloadUpdate>> start();
 
   /// False when the task could not be queued.
   Future<bool> enqueue(DownloadJob job);
 
-  /// False when the task cannot be paused.
+  /// Whether the server lets the running task resume after a pause.
+  Future<bool> canPause(String taskId);
+
+  /// False when the task could not be paused.
   Future<bool> pause(String taskId);
 
   /// False when there is nothing to resume.
