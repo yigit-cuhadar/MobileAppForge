@@ -37,6 +37,16 @@ void main() {
       }
     });
 
+    test('rejects long and deeply nested input', () {
+      expect(() => evaluateExpression('${'1+' * 500}1'), throwsFormatException);
+      expect(evaluateExpression('${'(' * 50}1${')' * 50}'), 1);
+      expect(
+        () => evaluateExpression('${'(' * 150}1${')' * 150}'),
+        throwsFormatException,
+      );
+      expect(() => evaluateExpression('${'-' * 200}1'), throwsFormatException);
+    });
+
     test('rejects division by zero and non-finite results', () {
       expect(() => evaluateExpression('1 / 0'), throwsFormatException);
       expect(() => evaluateExpression('1 % 0'), throwsFormatException);

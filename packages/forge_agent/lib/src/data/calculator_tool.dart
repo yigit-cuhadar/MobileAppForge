@@ -7,13 +7,20 @@ import '../domain/agent_tool.dart';
 /// Evaluates `+ - * / % ^`, parentheses, unary signs and decimals, with no
 /// code evaluation. `^` is right-associative and binds tighter than a
 /// unary minus, so `-2^2` is -4. Throws a [FormatException] on anything
-/// else, on a division by zero and on a result that is not finite.
+/// else, on a division by zero, on a result that is not finite, on more
+/// than 1000 characters and on nesting deeper than 100.
 double evaluateExpression(String expression) {
+  if (expression.length > _maxLength) {
+    throw const FormatException('The expression is too long');
+  }
   final parser = _Parser(expression);
   final value = parser.parse();
   if (!value.isFinite) throw const FormatException('The result is not finite');
   return value;
 }
+
+const _maxLength = 1000;
+const _maxNesting = 100;
 
 class _Parser {
   _Parser(this._source);
@@ -60,10 +67,18 @@ class _Parser {
     }
   }
 
+  var _depth = 0;
+
+  // Every nesting (parenthesis, sign, exponent) passes through here.
   double _unary() {
-    if (_eat('-')) return -_unary();
-    if (_eat('+')) return _unary();
-    return _power();
+    if (++_depth > _maxNesting + 1) _fail('The expression is nested too deep');
+    try {
+      if (_eat('-')) return -_unary();
+      if (_eat('+')) return _unary();
+      return _power();
+    } finally {
+      _depth--;
+    }
   }
 
   double _power() {

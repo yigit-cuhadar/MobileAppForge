@@ -35,7 +35,9 @@ class HttpMcpClient implements McpClient {
   var _nextId = 0;
 
   @override
-  Future<Result<void>> connect() => _guard(() async {
+  Future<Result<void>> connect() => _guard(_handshake);
+
+  Future<void> _handshake() async {
     _sessionId = null;
     _version = null;
     final result = await _request('initialize', {
@@ -45,7 +47,7 @@ class HttpMcpClient implements McpClient {
     });
     _version = result['protocolVersion'] as String? ?? _protocolVersion;
     await _post({'jsonrpc': '2.0', 'method': 'notifications/initialized'});
-  });
+  }
 
   @override
   Future<Result<List<McpToolInfo>>> listTools() => _guard(() async {
@@ -82,7 +84,7 @@ class HttpMcpClient implements McpClient {
     final structured = result['structuredContent'];
     final text = [
       for (final part in result['content'] as List? ?? const [])
-        if (part is Map && part['type'] == 'text') part['text'] as String,
+        if (part is Map<Object?, Object?>) ?_describe(part),
     ].join('\n');
     return ToolResult(
       text.isEmpty && structured != null ? jsonEncode(structured) : text,
@@ -124,17 +126,42 @@ class HttpMcpClient implements McpClient {
     'MCP-Protocol-Version': ?_version,
   };
 
+  /// A content part as text for the model; null for kinds it cannot read.
+  static String? _describe(Map<Object?, Object?> part) =>
+      switch (part['type']) {
+        'text' => part['text'] as String?,
+        'resource' => (part['resource'] as Map?)?['text'] as String?,
+        'resource_link' => '${part['name'] ?? 'resource'}: ${part['uri']}',
+        'image' => '[image: ${part['mimeType']}]',
+        'audio' => '[audio: ${part['mimeType']}]',
+        _ => null,
+      };
+
+  static const _sessionExpired = Object();
+
+  /// After a 404 on a session the server forgot, connects again once and
+  /// repeats the request.
   Future<Map<String, Object?>> _request(
     String method,
-    Map<String, Object?> params,
-  ) async {
+    Map<String, Object?> params, {
+    bool retried = false,
+  }) async {
     final id = ++_nextId;
-    final response = await _post({
-      'jsonrpc': '2.0',
-      'id': id,
-      'method': method,
-      'params': params,
-    });
+    final http.Response response;
+    try {
+      response = await _post({
+        'jsonrpc': '2.0',
+        'id': id,
+        'method': method,
+        'params': params,
+      });
+    } on McpFailure catch (e) {
+      if (e.cause != _sessionExpired || retried || method == 'initialize') {
+        rethrow;
+      }
+      await _handshake();
+      return _request(method, params, retried: true);
+    }
     final message = _messageFor(id, response);
     final error = message['error'];
     if (error is Map) {
@@ -144,6 +171,7 @@ class HttpMcpClient implements McpClient {
   }
 
   Future<http.Response> _post(Map<String, Object?> body) async {
+    final sentSession = _sessionId != null;
     final response = await _http
         .post(url, headers: _headers(), body: jsonEncode(body))
         .timeout(timeout);
@@ -151,6 +179,9 @@ class HttpMcpClient implements McpClient {
     final status = response.statusCode;
     if (status == 401 || status == 403) {
       throw AuthFailure('MCP server refused access', code: 'mcp-$status');
+    }
+    if (status == 404 && sentSession) {
+      throw const McpFailure('MCP session expired', cause: _sessionExpired);
     }
     if (status < 200 || status >= 300) {
       throw McpFailure('MCP server answered HTTP $status');
@@ -165,11 +196,12 @@ class HttpMcpClient implements McpClient {
         ? _sseData(body)
         : [body];
     for (final raw in messages) {
+      if (raw.trim().isEmpty) continue;
       final Object? decoded;
       try {
         decoded = jsonDecode(raw);
-      } on FormatException catch (e) {
-        throw McpFailure('MCP server sent invalid JSON', cause: e);
+      } on FormatException {
+        continue;
       }
       if (decoded is Map && decoded['id'] == id) {
         return decoded.cast<String, Object?>();

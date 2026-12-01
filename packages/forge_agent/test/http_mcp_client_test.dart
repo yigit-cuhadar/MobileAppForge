@@ -111,7 +111,7 @@ void main() {
         'result': {
           'content': [
             {'type': 'text', 'text': 'line 1'},
-            {'type': 'image', 'data': 'x'},
+            {'type': 'image', 'data': 'x', 'mimeType': 'image/png'},
             {'type': 'text', 'text': 'line 2'},
           ],
           'structuredContent': {'n': 2},
@@ -119,7 +119,7 @@ void main() {
       }),
     );
     final result = (await client.callTool('t', {'q': 1})).valueOrNull!;
-    expect(result.text, 'line 1\nline 2');
+    expect(result.text, 'line 1\n[image: image/png]\nline 2');
     expect(result.data, {'n': 2});
     expect(result.isError, isFalse);
     final sent = jsonDecode(requests.single.body) as Map;
@@ -128,6 +128,102 @@ void main() {
       'name': 't',
       'arguments': {'q': 1},
     });
+  });
+
+  test('other content parts are described for the model', () async {
+    final client = clientFor(
+      (body, request) => _json({
+        'jsonrpc': '2.0',
+        'id': body['id'],
+        'result': {
+          'content': [
+            {
+              'type': 'resource',
+              'resource': {'uri': 'u', 'text': 'inline'},
+            },
+            {'type': 'resource_link', 'uri': 'file:///a', 'name': 'a'},
+            {'type': 'image', 'data': 'x', 'mimeType': 'image/png'},
+            {'type': 'audio', 'data': 'x', 'mimeType': 'audio/wav'},
+          ],
+        },
+      }),
+    );
+    final result = (await client.callTool('t', {})).valueOrNull!;
+    expect(
+      result.text,
+      'inline\na: file:///a\n[image: image/png]\n[audio: audio/wav]',
+    );
+  });
+
+  test('empty and undecodable events are skipped', () async {
+    final client = clientFor(
+      (body, request) => http.Response(
+        'data: \n\ndata: {broken\n\n'
+        'data: ${jsonEncode({
+          'jsonrpc': '2.0',
+          'id': body['id'],
+          'result': {'tools': []},
+        })}\n\n',
+        200,
+        headers: {'content-type': 'text/event-stream'},
+      ),
+    );
+    expect((await client.listTools()).valueOrNull, isEmpty);
+  });
+
+  test('a stream without the answer fails', () async {
+    final client = clientFor(
+      (body, request) => http.Response(
+        'data: {broken\n\n',
+        200,
+        headers: {'content-type': 'text/event-stream'},
+      ),
+    );
+    expect((await client.listTools()).failureOrNull, isA<McpFailure>());
+  });
+
+  test('an expired session connects again once and retries', () async {
+    var sessions = 0;
+    var expired = true;
+    final client = clientFor((body, request) {
+      if (body['method'] == 'initialize') {
+        sessions++;
+        return _json(
+          {
+            'jsonrpc': '2.0',
+            'id': body['id'],
+            'result': {'protocolVersion': '2025-03-26'},
+          },
+          headers: {'mcp-session-id': 'S$sessions'},
+        );
+      }
+      if (body['method'] == 'tools/list') {
+        if (expired && request.headers['Mcp-Session-Id'] == 'S1') {
+          expired = false;
+          return http.Response('', 404);
+        }
+        return _json({
+          'jsonrpc': '2.0',
+          'id': body['id'],
+          'result': {'tools': []},
+        });
+      }
+      return http.Response('', 202);
+    });
+    await client.connect();
+    expect((await client.listTools()).isOk, isTrue);
+    expect(sessions, 2);
+    expect(requests.last.headers['Mcp-Session-Id'], 'S2');
+  });
+
+  test('a second 404 is a failure', () async {
+    final client = clientFor((body, request) {
+      if (body['method'] == 'initialize') return initialize(body);
+      if (body['method'] == 'tools/list') return http.Response('', 404);
+      return http.Response('', 202);
+    });
+    await client.connect();
+    expect((await client.listTools()).failureOrNull, isA<McpFailure>());
   });
 
   test('a tool error stays a result', () async {

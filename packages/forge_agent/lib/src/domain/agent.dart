@@ -12,11 +12,14 @@ class Agent {
   Agent(
     this._engine, {
     required this._approve,
-    this.toolTimeout = const Duration(seconds: 30),
+    this.toolTimeout = const Duration(seconds: 45),
   });
 
   final LlmEngine _engine;
   final ApprovalHook _approve;
+
+  /// How long one tool call may take. Longer than the 30 s of `HttpMcpClient`,
+  /// so a slow MCP server answers with its own failure first.
   final Duration toolTimeout;
 
   Completer<void>? _stopped;
@@ -38,22 +41,42 @@ class Agent {
     var steps = 0;
     var toolCalls = 0;
     var completionTokens = 0;
+    final pending = <ToolCallEvent>[];
     var anonymousCalls = 0;
-
-    AgentDone done(AgentStopReason reason, {Failure? failure}) => AgentDone(
-      AgentStats(
-        steps: steps,
-        toolCalls: toolCalls,
-        completionTokens: completionTokens,
-      ),
-      reason,
-      newMessages: List.unmodifiable(added),
-      failure: failure,
-    );
+    final numbered = RegExp(r'^call_(\d+)$');
+    for (final message in history) {
+      for (final id in [
+        message.callId,
+        for (final c in message.toolCalls) c.id,
+      ]) {
+        final n = id == null ? null : numbered.firstMatch(id)?.group(1);
+        if (n != null && int.parse(n) > anonymousCalls) {
+          anonymousCalls = int.parse(n);
+        }
+      }
+    }
 
     void add(ChatMessage message) {
       messages.add(message);
       added.add(message);
+      pending.removeWhere((call) => call.id == message.callId);
+    }
+
+    // A call left without a result would break the history of the next run.
+    AgentDone done(AgentStopReason reason, {Failure? failure}) {
+      for (final call in [...pending]) {
+        add(ChatMessage.tool('Cancelled.', name: call.name, callId: call.id));
+      }
+      return AgentDone(
+        AgentStats(
+          steps: steps,
+          toolCalls: toolCalls,
+          completionTokens: completionTokens,
+        ),
+        reason,
+        newMessages: List.unmodifiable(added),
+        failure: failure,
+      );
     }
 
     // Null when stop() came first.
@@ -89,6 +112,7 @@ class Agent {
           return;
         }
         add(ChatMessage.assistant(text.toString(), toolCalls: calls));
+        pending.addAll(calls);
         if (calls.isEmpty) {
           yield done(AgentStopReason.answered);
           return;
@@ -147,7 +171,13 @@ class Agent {
             }
           }
           yield ToolCallFinished(id, result);
-          add(ChatMessage.tool(result.text, name: call.name, callId: id));
+          add(
+            ChatMessage.tool(
+              result.isError ? 'Error: ${result.text}' : result.text,
+              name: call.name,
+              callId: id,
+            ),
+          );
         }
       }
       yield done(AgentStopReason.stepLimit);
@@ -176,7 +206,10 @@ class Agent {
     try {
       return await tool.call(arguments).timeout(toolTimeout);
     } on TimeoutException {
-      return const ToolResult.error('The tool took too long and was stopped.');
+      return const ToolResult.error(
+        'The tool did not answer in time; it may still have run, '
+        'do not retry without asking the user.',
+      );
     } catch (error) {
       return ToolResult.error('The tool failed: $error');
     }

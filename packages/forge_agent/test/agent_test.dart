@@ -309,8 +309,61 @@ void main() {
     expect(events.last, isA<ToolCallAwaitingApproval>());
     await agent.stop();
     await finished;
-    expect(_done(events).stopReason, AgentStopReason.cancelled);
+    final done = _done(events);
+    expect(done.stopReason, AgentStopReason.cancelled);
     expect(tool.calls, isEmpty);
+    expect(done.newMessages.map((m) => m.role), [
+      ChatRole.assistant,
+      ChatRole.tool,
+    ]);
+    expect(done.newMessages.last.callId, 'a');
+    expect(done.newMessages.last.text, 'Cancelled.');
+  });
+
+  test('a failure while calls wait leaves no dangling call', () async {
+    final engine = _ScriptedEngine([
+      _turn([], [ToolCallEvent.json('save', {}, id: 'a')]),
+    ]);
+    final agent = Agent(engine, approve: (_) async => throw StateError('x'));
+    final events = await agent
+        .run(
+          [const ChatMessage.user('hi')],
+          tools: [_Tool('save', changesSomething: true)],
+        )
+        .toList();
+    final done = _done(events);
+    expect(done.stopReason, AgentStopReason.failed);
+    expect(done.newMessages.last.callId, 'a');
+  });
+
+  test('error results are marked for the model', () async {
+    final engine = _ScriptedEngine([
+      _turn([], [ToolCallEvent.json('nope', {}, id: 'a')]),
+      _turn(['ok']),
+    ]);
+    await _run(agentFor(engine), []);
+    expect(engine.requests[1].messages.last.text, startsWith('Error: '));
+  });
+
+  test('generated ids continue past those in the history', () async {
+    final engine = _ScriptedEngine([
+      _turn([], [ToolCallEvent.json('look', {})]),
+      _turn(['ok']),
+    ]);
+    await agentFor(engine)
+        .run(
+          [
+            const ChatMessage.user('hi'),
+            ChatMessage.assistant(
+              '',
+              toolCalls: [ToolCallEvent.json('look', {}, id: 'call_4')],
+            ),
+            const ChatMessage.tool('x', name: 'look', callId: 'call_4'),
+          ],
+          tools: [_Tool('look')],
+        )
+        .toList();
+    expect(engine.requests[1].messages[3].toolCalls.single.id, 'call_5');
   });
 
   test('an engine failure ends the run as failed', () async {
