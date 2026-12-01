@@ -47,7 +47,17 @@ void main() {
     store.watch().listen(states.add);
   });
 
-  tearDown(() => support.delete(recursive: true));
+  // An index write a test did not wait for may still be renaming its file.
+  tearDown(() async {
+    for (var attempt = 0; ; attempt++) {
+      try {
+        return await support.delete(recursive: true);
+      } on FileSystemException {
+        if (attempt == 20) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
+  });
 
   group('download', () {
     test('queues the model file in its folder', () async {
