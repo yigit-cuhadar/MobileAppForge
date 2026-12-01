@@ -130,36 +130,43 @@ void main() {
 
     tearDown(() => messenger.setMockMethodCallHandler(pressMethods, null));
 
-    Future<void> nativeSays(Object? action) => messenger.handlePlatformMessage(
-      pressMethods.name,
-      pressMethods.codec.encodeMethodCall(MethodCall('press', action)),
-      (_) {},
-    );
+    Future<void> nativeSays(Object? action, {Object? at = 5000}) =>
+        messenger.handlePlatformMessage(
+          pressMethods.name,
+          pressMethods.codec.encodeMethodCall(
+            MethodCall('press', {'action': action, 'at': at}),
+          ),
+          (_) {},
+        );
 
     test('those pressed while the app did not run are taken on '
         'listening', () async {
-      kept = ['extend', 'skip'];
-      final actions = <String>[];
-      final subscription = activity.presses().listen(
-        (press) => actions.add(press.action),
-      );
+      kept = ['1000:extend', '2500:skip', 'soon:lost', 'nothing'];
+      final presses = <LiveActivityPress>[];
+      final subscription = activity.presses().listen(presses.add);
       await pumpEventQueue();
       expect(calls.single.method, 'takePresses');
-      expect(actions, ['extend', 'skip']);
+      expect([for (final press in presses) press.action], ['extend', 'skip']);
+      expect(
+        [for (final press in presses) press.at.millisecondsSinceEpoch],
+        [1000, 2500],
+      );
       await subscription.cancel();
     });
 
     test('later ones come as the plugin sends them', () async {
-      final actions = <String>[];
+      final presses = <LiveActivityPress>[];
       final subscription = activity.presses().listen((press) {
-        actions.add(press.action);
+        presses.add(press);
         press.handled();
       });
       await pumpEventQueue();
       await nativeSays('shorten');
       await nativeSays(3);
+      await nativeSays('extend', at: 'now');
       await pumpEventQueue();
-      expect(actions, ['shorten']);
+      expect(presses.single.action, 'shorten');
+      expect(presses.single.at, DateTime.fromMillisecondsSinceEpoch(5000));
       await subscription.cancel();
     });
 

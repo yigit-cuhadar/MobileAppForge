@@ -114,18 +114,19 @@ public class ForgeLiveActivityPlugin: NSObject, FlutterPlugin, FlutterSceneLifeC
   /// process, also when it launched the app in the background without
   /// Flutter: the activity shows [contentAfterPress] at once, and Dart gets
   /// the press now when it listens, else once it does (kept until then,
-  /// also across launches). Returns once Dart has handled it, so iOS keeps
+  /// also across launches), with the time it was pressed. Returns once Dart has handled it, so iOS keeps
   /// the app awake until then.
   @MainActor public static func press(_ action: String) async {
+    let at = Int((Date().timeIntervalSince1970 * 1000).rounded())
     if #available(iOS 16.2, *), let contentAfterPress {
       await Activities.update { contentAfterPress(action, $0) }
     }
     guard let presses else {
-      KeptPresses.keep(action)
+      KeptPresses.keep(action, at: at)
       return
     }
     let taken = await withCheckedContinuation { continuation in
-      presses.invokeMethod("press", arguments: action) { result in
+      presses.invokeMethod("press", arguments: ["action": action, "at": at]) { result in
         continuation.resume(
           returning: !(result is FlutterError)
             && (result as AnyObject?) !== FlutterMethodNotImplemented
@@ -133,7 +134,7 @@ public class ForgeLiveActivityPlugin: NSObject, FlutterPlugin, FlutterSceneLifeC
       }
     }
     if !taken {
-      KeptPresses.keep(action)
+      KeptPresses.keep(action, at: at)
     }
   }
 
@@ -218,9 +219,10 @@ private enum Activities {
 private enum KeptPresses {
   private static let key = "forgeLiveActivityPresses"
 
-  static func keep(_ action: String) {
+  /// As "<milliseconds since the epoch>:<action>".
+  static func keep(_ action: String, at: Int) {
     let kept = UserDefaults.standard.stringArray(forKey: key) ?? []
-    UserDefaults.standard.set(kept + [action], forKey: key)
+    UserDefaults.standard.set(kept + ["\(at):\(action)"], forKey: key)
   }
 
   static func take() -> [String] {

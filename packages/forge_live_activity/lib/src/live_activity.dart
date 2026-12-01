@@ -9,10 +9,15 @@ import 'package:forge_core/forge_core.dart';
 /// answered, so [handled] is called once it is applied and what follows
 /// from it is done (at most [LiveActivity.pressWait] is waited for).
 final class LiveActivityPress {
-  LiveActivityPress(this.action, {this._onHandled});
+  LiveActivityPress(this.action, {DateTime? at, this._onHandled})
+    : at = at ?? DateTime.now();
 
   /// The app's name for the button, as its intent passes it.
   final String action;
+
+  /// When the button was pressed, which is earlier than the app hears of
+  /// it when it did not run.
+  final DateTime at;
   final void Function()? _onHandled;
 
   void handled() => _onHandled?.call();
@@ -87,8 +92,17 @@ class LiveActivity {
     Future<void> takeKept() async {
       try {
         final kept = await _presses.invokeListMethod<String>('takePresses');
-        for (final action in kept ?? const <String>[]) {
-          controller.add(LiveActivityPress(action));
+        for (final entry in kept ?? const <String>[]) {
+          // "<milliseconds since the epoch>:<action>".
+          final split = entry.indexOf(':');
+          final ms = split < 0 ? null : int.tryParse(entry.substring(0, split));
+          if (ms == null) continue;
+          controller.add(
+            LiveActivityPress(
+              entry.substring(split + 1),
+              at: DateTime.fromMillisecondsSinceEpoch(ms),
+            ),
+          );
         }
       } on PlatformException catch (error) {
         Log.e('live_activity', 'Presses not taken: ${error.message}');
@@ -99,12 +113,16 @@ class LiveActivity {
       onListen: () {
         _presses.setMethodCallHandler((call) async {
           if (call.method != 'press') return;
-          final action = call.arguments;
-          if (action is! String) return;
+          final arguments = call.arguments;
+          if (arguments is! Map) return;
+          final action = arguments['action'];
+          final ms = arguments['at'];
+          if (action is! String || ms is! int) return;
           final handled = Completer<void>();
           controller.add(
             LiveActivityPress(
               action,
+              at: DateTime.fromMillisecondsSinceEpoch(ms),
               onHandled: () {
                 if (!handled.isCompleted) handled.complete();
               },
