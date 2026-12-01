@@ -55,6 +55,7 @@ class Chart extends StatelessWidget {
     required String this.startLabel,
     required String this.endLabel,
     required String this.semanticLabel,
+    this.plotWrapper,
   }) : _state = _State.line,
        band = null,
        card = true,
@@ -86,6 +87,7 @@ class Chart extends StatelessWidget {
     this.card = true,
     this.smallLabels = false,
     required String this.semanticLabel,
+    this.plotWrapper,
   }) : _state = _State.bar,
        values = null,
        pointLabel = null,
@@ -108,6 +110,7 @@ class Chart extends StatelessWidget {
     this.current,
     this.target,
     required String this.semanticLabel,
+    this.plotWrapper,
   }) : _state = _State.barDense,
        band = null,
        card = true,
@@ -125,6 +128,7 @@ class Chart extends StatelessWidget {
   /// The title row stays; the chart and its end labels shimmer.
   const Chart.loading({super.key, required this.title, this.detail})
     : _state = _State.loading,
+      plotWrapper = null,
       band = null,
       card = true,
       smallLabels = false,
@@ -152,6 +156,7 @@ class Chart extends StatelessWidget {
     required String this.message,
     this.actions = const [],
   }) : _state = _State.empty,
+       plotWrapper = null,
        band = null,
        card = true,
        smallLabels = false,
@@ -178,6 +183,7 @@ class Chart extends StatelessWidget {
     required VoidCallback this.onRetry,
     required String this.retryLabel,
   }) : _state = _State.error,
+       plotWrapper = null,
        band = null,
        card = true,
        smallLabels = false,
@@ -204,6 +210,10 @@ class Chart extends StatelessWidget {
 
   /// What the chart shows, for screen readers.
   final String? semanticLabel;
+
+  /// Draws the chart itself, its plot and end labels, inside what it
+  /// returns, such as [LockedContent]: the title row stays outside, sharp.
+  final Widget Function(Widget plot)? plotWrapper;
   final List<ChartBar>? bars;
   final int? current;
 
@@ -281,13 +291,24 @@ class Chart extends StatelessWidget {
         ),
       ],
     };
+    final wrapper = plotWrapper;
     final column = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Gap.sm,
       children: [
         ChartTitleRow(title: title, detail: detail),
-        ...children,
+        if (wrapper == null)
+          ...children
+        else
+          wrapper(
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: Gap.sm,
+              children: children,
+            ),
+          ),
       ],
     );
     if (!card) return column;
