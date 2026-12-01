@@ -139,6 +139,25 @@ class MeshRenderer {
     _lastWidth = null;
   }
 
+  /// minX, minY, minZ, maxX, maxY, maxZ of the mesh as last posed, leaving
+  /// out the vertices of the parts [skipped] marks non-zero.
+  Float64List posedBounds(Uint8List skipped) {
+    final p = _positions, parts = model.vertexParts;
+    final out = Float64List.fromList([
+      for (var c = 0; c < 3; c++) double.infinity,
+      for (var c = 0; c < 3; c++) double.negativeInfinity,
+    ]);
+    for (var v = 0; v < parts.length; v++) {
+      if (skipped[parts[v]] != 0) continue;
+      for (var c = 0; c < 3; c++) {
+        final x = p[v * 3 + c];
+        if (x < out[c]) out[c] = x;
+        if (x > out[c + 3]) out[c + 3] = x;
+      }
+    }
+    return out;
+  }
+
   /// Projects every vertex and rebuilds [drawIndices] for the given view.
   /// Does nothing when the view and the pose are unchanged since the last
   /// call.

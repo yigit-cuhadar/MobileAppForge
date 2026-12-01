@@ -28,6 +28,13 @@
 /// has the members of a [ModelMotion] and is shown through a small wrapper
 /// in the app.
 ///
+/// ## Stills
+///
+/// [renderModelStill] draws a model once, off screen, into a `dart:ui`
+/// `Image` of a given pixel size: in its rest pose or posed by a
+/// [ModelMotion] at a moment, with part colours and a camera framing that
+/// pose. It is for thumbnails; the caller caches the image and disposes it.
+///
 /// ## App setup
 ///
 /// None: no plugins and no platform code. Unset colours come from the
@@ -37,5 +44,6 @@ library;
 export 'src/clip.dart' show ModelClip;
 export 'src/model.dart' show Model3D;
 export 'src/motion.dart';
+export 'src/render/model_still.dart' show renderModelStill;
 export 'src/widget/model_viewer.dart';
 export 'src/widget/model_viewer_controller.dart';
