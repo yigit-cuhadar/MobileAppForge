@@ -18,7 +18,7 @@ import sys
 import numpy as np
 
 import recipe
-from pose import SIDES, Rig, keyed, normalized, on_floor
+from pose import SIDES, Rig, keyed, normalized, on_floor, trunk_rel
 
 REACH = 0.005  # metres a hand or foot may end from its target
 FLOOR = -0.001
@@ -94,6 +94,12 @@ def check(path):
             for value, number in pose.get("values", {}).items():
                 if value not in declared or not isinstance(number, (int, float)):
                     bad(f"{label} sets {value!r}, which no kit of the recipe declares as a number")
+            for limb in ("hand", "hand_L", "hand_R", "foot", "foot_L", "foot_R"):
+                try:
+                    trunk_rel(pose.get(limb, {}).get("rel"))
+                except ValueError as error:
+                    bad(f"{label}: {error}")
+                    broken = True
             for hand in ("hand", "hand_L", "hand_R"):
                 thumb = pose.get(hand, {}).get("thumb", (0, 0))
                 if len(thumb) not in (2, 3) or not all(isinstance(v, (int, float)) for v in thumb):
@@ -123,8 +129,13 @@ def check(path):
     ]
     for mistake, label, keys, ring in clips:
         times = [t for t, _ in keys]
+        if len(keys) < 2:
+            bad(f"{label}: a clip needs two keys")
+            continue
         if times[0] != 0 or times != sorted(times):
             bad(f"{label}: keys must start at 0 and run forward")
+        if any(b <= a for a, b in zip(times, times[1:])):
+            bad(f"{label}: key times must rise")
         uses = [(kits[use["kit"]], use) for use in recipe.uses_of(spec, mistake) if use["kit"] in kits]
         if not ends_where_it_starts(keys, travel, uses):
             bad(f"{label}: keys must end on the first pose" + (", every foot travel further on" if travel else ""))
@@ -174,6 +185,10 @@ def check(path):
         # A foot that stands does not slide: it may turn on the spot, and it
         # stands somewhere else only after a key that lifts it. With travel
         # the feet are given in the floor's frame, so this holds there.
+        poses = [normalized(pose) for _, pose in keys]
+        for k in range(1, len(poses)):
+            if any(poses[k - 1][f"knee_{side}"] is not None and poses[k][f"knee_{side}"] is None for side, _ in SIDES):
+                bad(f"{label}: key {k} steps a foot given in a bone or drops a knee")
         for side, _ in SIDES:
             feet = [normalized(pose)[f"foot_{side}"] for _, pose in keys]
             for here, there in zip(feet, feet[1:]):

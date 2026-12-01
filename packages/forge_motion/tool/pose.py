@@ -20,6 +20,19 @@ SIDES = (("L", 1.0), ("R", -1.0))
 # How far the grip point sits from the wrist: along the fingers, into the palm.
 # A hand's `hold` replaces it, for a bar that rests on the fingers.
 GRIP = (0.064, 0.036)
+# The bones a hand or foot may be given in (`rel`).
+TRUNK = ("pelvis", "lumbar", "chest", "neck", "head")
+
+
+def trunk_rel(rel):
+    """A pose's `rel` if the solver accepts it, with forge_motion's messages."""
+    if rel is None:
+        return None
+    if not isinstance(rel, str):
+        raise ValueError("rel is not a string")
+    if rel not in TRUNK:
+        raise ValueError(f"rel must name a trunk bone: {rel}")
+    return rel
 
 
 def unit(v):
@@ -144,6 +157,8 @@ def normalized(pose):
                     value = mirrored(value)
             out[f"{key}_{side}"] = value
         foot = out[f"foot_{side}"]
+        trunk_rel(foot.get("rel"))
+        trunk_rel(out[f"hand_{side}"].get("rel"))
         out[f"foot_{side}"] = {"yaw": np.float64(10), "pitch": np.float64(0), "roll": np.float64(0), "floor": np.float64(0), "rel": None} | foot
         out[f"hand_{side}"] = hand = {"curl": np.float64(0), "rel": None, "hold": np.array(GRIP), "thumb": None} | out[f"hand_{side}"]
         if hand["thumb"] is not None and len(hand["thumb"]) == 2:

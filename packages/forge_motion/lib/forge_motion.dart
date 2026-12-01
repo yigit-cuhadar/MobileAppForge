@@ -200,7 +200,9 @@
 /// outside the trunk; more than 256 joints or 65536 gear vertices; and a rig
 /// without exactly the bones above.
 ///
-/// `tool/validate.py` checks the rest before anything ships: statuses and
+/// `tool/validate.py` refuses a `rel` outside the trunk, fewer than two keys,
+/// times that do not rise and a dropped knee as well, and checks the rest
+/// before anything ships: statuses and
 /// notes; fields no pose or use may have; a value a pose sets that no kit of
 /// the recipe declares as a number; that keys start at 0 and end on the first
 /// pose; that every mistake line is animated or says why not; and, solved on

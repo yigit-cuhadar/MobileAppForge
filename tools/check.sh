@@ -33,6 +33,7 @@ for p in "$@"; do
     # Dart solver's golden answers say.
     if [ "$p" = forge_motion ]; then
       python3 tool/validate.py --kits test/fixtures/kits.json test/fixtures/recipes/*.json
+      python3 -m unittest discover -s tool
       python3 tool/golden.py --check test/fixtures/rig.json test/fixtures/kits.json \
         test/fixtures/golden.json test/fixtures/recipes/*.json
     fi

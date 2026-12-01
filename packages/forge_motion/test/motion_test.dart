@@ -268,5 +268,41 @@ void main() {
         throwsFormatException,
       );
     });
+
+    // The cases tool/validate.py refuses too (tool/test_refused.py).
+    group('refuses what validate.py refuses', () {
+      final refused = fixture('refused.json');
+      Map<String, Object?> merge(
+        Map<String, Object?> base,
+        Map<String, Object?> change,
+      ) => {
+        ...base,
+        for (final MapEntry(:key, :value) in change.entries)
+          key:
+              value is Map<String, Object?> && base[key] is Map<String, Object?>
+              ? merge(base[key]! as Map<String, Object?>, value)
+              : value,
+      };
+      for (final c
+          in (refused['cases']! as List<Object?>)
+              .cast<Map<String, Object?>>()) {
+        test(c['name'], () {
+          final spec = merge(
+            recipe(refused['recipe']! as String),
+            c['change']! as Map<String, Object?>,
+          );
+          expect(
+            () => Motion(rig: rig, kits: kits, recipe: spec),
+            throwsA(
+              isA<FormatException>().having(
+                (e) => e.message,
+                'message',
+                c['error'],
+              ),
+            ),
+          );
+        });
+      }
+    });
   });
 }

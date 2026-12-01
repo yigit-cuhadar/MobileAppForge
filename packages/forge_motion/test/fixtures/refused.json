@@ -1,0 +1,35 @@
+{
+ "recipe": "lie_and_press",
+ "cases": [
+  {
+   "name": "hand_rel_clavicle",
+   "change": {"poses": {"top": {"hand": {"rel": "clavicle_L"}}}},
+   "error": "rel must name a trunk bone: clavicle_L"
+  },
+  {
+   "name": "foot_rel_thigh",
+   "change": {"poses": {"top": {"foot_R": {"at": [0.3, -0.4], "rel": "thigh_R"}}}},
+   "error": "rel must name a trunk bone: thigh_R"
+  },
+  {
+   "name": "rel_not_a_string",
+   "change": {"poses": {"top": {"hand": {"rel": 5}}}},
+   "error": "rel is not a string"
+  },
+  {
+   "name": "one_key",
+   "change": {"keys": [[0, "top"]]},
+   "error": "a clip needs two keys"
+  },
+  {
+   "name": "keys_at_the_same_time",
+   "change": {"keys": [[0, "top"], [1.5, "bottom"], [1.5, "top"], [3.1, "top"]]},
+   "error": "key times must rise"
+  },
+  {
+   "name": "knee_dropped",
+   "change": {"poses": {"top": {"knee": [0, -1, 0]}, "bottom": {"knee": null}}},
+   "error": "key 1 steps a foot given in a bone or drops a knee"
+  }
+ ]
+}
