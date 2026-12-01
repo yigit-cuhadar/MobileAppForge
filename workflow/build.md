@@ -2,8 +2,9 @@
 
 ## Scaffold (once per app)
 
-1. `tools/new_app.sh <name> <org> --github` — confirm the repo name with the
-   user first; it creates a private GitHub repo. The app starts with
+1. `tools/new_app.sh <name> <org> --team=<id> --github`, the Apple team
+   from `LOCAL.md` — confirm the repo name with the user first; it creates
+   a private GitHub repo. The app starts with
    email and, on iOS, Sign in with Apple (Android would need a Services
    ID), Settings (Help & feedback, analytics consent, Delete account) and
    `functions/` exporting `forge_functions`' `deleteAccount` and
@@ -39,7 +40,7 @@
        has no API for keys, the owner creates one (Certificates, Identifiers
        & Profiles › Keys, Sign in with Apple, primary App ID the app's) or
        adds the app to an existing one, and downloads its `.p8`. Fill
-       `teamId` and `keyId` in `functions/src/config.ts` (`clientId` is the
+       `keyId` in `functions/src/config.ts` (`clientId` is the
        bundle id already). No Services ID: the app offers Apple on iOS only.
      - Store the `.p8` as the `APPLE_SIGN_IN_KEY` secret in both projects:
        `firebase functions:secrets:set APPLE_SIGN_IN_KEY --project <id>

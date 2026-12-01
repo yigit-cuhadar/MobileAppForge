@@ -21,6 +21,6 @@ Then:
 
 - Derive the Firestore data model (collections, fields, access rules) and the
   ordered feature list. Order by dependency, core loop first.
-- Run `tools/new_app.sh <name> <org>` only after the user approves the name;
+- Run `tools/new_app.sh <name> <org> --team=<id>` only after the user approves the name;
   write `SPEC.md` in the new app. Until then keep the draft in the chat.
 - Present the spec summary and get explicit approval before the build phase.

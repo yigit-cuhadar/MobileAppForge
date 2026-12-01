@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Creates apps/<name> from the template.
-# Usage: tools/new_app.sh <name> <org> [--bundle-id=<id>] [--local]
-#          [--no-functions] [--github]
+# Usage: tools/new_app.sh <name> <org> --team=<id> [--bundle-id=<id>]
+#          [--local] [--no-functions] [--github]
 #   <name>     snake_case app name, e.g. habit_tracker
 #   <org>      reverse-domain prefix, e.g. com.yigitcuhadar
+#   --team=<id>  the Apple Developer team that signs the app (LOCAL.md);
+#              flutter create would take whatever team this Mac's keychain has
 #   --bundle-id=<id>  exact iOS bundle id / Android applicationId, when it
 #              should not be <org>.<name>. Permanent once published.
 #   --local    depend on packages by path instead of the latest forge tag
@@ -13,17 +15,19 @@
 #   --github   create the private repo yigit-cuhadar/<name> and push
 set -euo pipefail
 name="${1:?app name}"; org="${2:?org, e.g. com.example}"; shift 2
-local=false; github=false; functions=true; bundle=""
+local=false; github=false; functions=true; bundle=""; team=""
 for arg in "$@"; do
   case "$arg" in
     --local) local=true ;;
     --no-functions) functions=false ;;
     --github) github=true ;;
     --bundle-id=*) bundle="${arg#*=}" ;;
+    --team=*) team="${arg#*=}" ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
 done
 
+[ -n "$team" ] || { echo "--team=<Apple team id> is required" >&2; exit 2; }
 forge="$(cd "$(dirname "$0")/.." && pwd)"
 app="$forge/apps/$name"
 [ -e "$app" ] && { echo "$app already exists" >&2; exit 1; }
@@ -73,6 +77,11 @@ printf '\n# MobileAppForge\npubspec_overrides.yaml\nfirebase-debug.log\n.firebas
 
 # Sign in with Apple: the Runner's entitlements (from the template).
 perl -pi -e 's|^(\s*)(INFOPLIST_FILE = Runner/Info.plist;)|$1CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;\n$1$2|' \
+  ios/Runner.xcodeproj/project.pbxproj
+
+# Sign with the given team everywhere, never one picked from the keychain.
+perl -pi -e 's/^(\s*)DEVELOPMENT_TEAM = [^;]*;\n//' ios/Runner.xcodeproj/project.pbxproj
+perl -pi -e "s|^(\\s*)(PRODUCT_BUNDLE_IDENTIFIER = )|\\1DEVELOPMENT_TEAM = $team;\\n\\1\\2|" \
   ios/Runner.xcodeproj/project.pbxproj
 
 # Firebase needs iOS 15+.
@@ -157,7 +166,8 @@ if $functions; then
   # The Sign in with Apple client deletion revokes: the iOS bundle id.
   ios_bundle="$(sed -n -E '/RunnerTests;/!s/.*PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);.*/\1/p' \
     ios/Runner.xcodeproj/project.pbxproj | head -1)"
-  sed -i.bak "s/{{BUNDLE_ID}}/$ios_bundle/" functions/src/config.ts
+  sed -i.bak -e "s/{{BUNDLE_ID}}/$ios_bundle/" -e "s/FILL_IN_APPLE_TEAM_ID/$team/" \
+    functions/src/config.ts
   rm functions/package.json.bak functions/src/config.ts.bak
   (cd functions && npm install)
 fi
