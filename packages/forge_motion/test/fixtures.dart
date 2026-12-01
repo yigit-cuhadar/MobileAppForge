@@ -9,6 +9,8 @@ Map<String, Object?> _json(String path) =>
     jsonDecode(File('test/fixtures/$path').readAsStringSync())
         as Map<String, Object?>;
 
+Map<String, Object?> fixture(String path) => _json(path);
+
 final rigJson = _json('rig.json');
 final rig = MotionRig.fromJson(rigJson);
 final kits = _json('kits.json');
