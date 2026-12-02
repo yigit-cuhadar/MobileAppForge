@@ -898,7 +898,7 @@ class _PlotState extends State<_Plot> {
   double Function(double) _scale(ChartSeries s) {
     if (s.bars) {
       final max = s.points.fold(0.0, (m, p) => math.max(m, p.value));
-      return (v) => scaleY(v, 0, max, _Plot.barTop, _Plot.baseline);
+      return (v) => scaleBarY(v, max, _Plot.barTop, _Plot.baseline);
     }
     final all = [
       for (final p in s.points) p.value,

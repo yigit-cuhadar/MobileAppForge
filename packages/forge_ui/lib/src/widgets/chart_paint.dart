@@ -37,6 +37,13 @@ double scaleY(double value, double min, double max, double top, double bottom) {
   return bottom - (value - min) / (max - min) * (bottom - top);
 }
 
+/// Where a bar of [value] starts, measured up from [bottom] (at zero) to
+/// [top] (at [max]). Bars stand on zero rather than on their own lowest
+/// value, so a [max] of zero leaves nothing to draw: every bar sits on
+/// [bottom], where [scaleY] would put a range with no height half way up.
+double scaleBarY(double value, double max, double top, double bottom) =>
+    max <= 0 ? bottom : scaleY(value, 0, max, top, bottom);
+
 /// The index of the x in [xs] nearest to [x].
 int nearest(List<double> xs, double x) {
   var best = 0;
