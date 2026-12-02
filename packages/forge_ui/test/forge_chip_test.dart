@@ -426,4 +426,44 @@ void main() {
       }
     }
   });
+
+  testWidgets('a day toggle fills in accent while selected, no check', (
+    tester,
+  ) async {
+    double contrast(Color a, Color b) {
+      final (x, y) = (a.computeLuminance(), b.computeLuminance());
+      return (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05);
+    }
+
+    final p = ForgeTheme.light().extension<ForgeStyle>()!.colors;
+    for (final selected in [false, true]) {
+      var taps = 0;
+      await pump(
+        tester,
+        ForgeChip.day(label: 'Mo', selected: selected, onPressed: () => taps++),
+      );
+
+      final box =
+          tester
+                  .widget<Container>(
+                    find
+                        .descendant(
+                          of: find.byType(ForgeChip),
+                          matching: find.byType(Container),
+                        )
+                        .first,
+                  )
+                  .decoration!
+              as BoxDecoration;
+      final ink = tester.widget<Text>(find.text('Mo')).style!.color!;
+
+      expect(box.color, selected ? p.accent : p.surface);
+      expect(ink, selected ? p.onAccent : p.ink);
+      expect(icon(ForgeIcons.check), findsNothing);
+      expect(contrast(ink, box.color!), greaterThanOrEqualTo(4.5));
+
+      await tester.tap(find.byType(ForgeChip));
+      expect(taps, 1);
+    }
+  });
 }

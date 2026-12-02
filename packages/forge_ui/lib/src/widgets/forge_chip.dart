@@ -48,7 +48,8 @@ class ForgeChip extends StatelessWidget {
        sample = null,
        removeHint = null,
        _menu = false,
-       _add = false;
+       _add = false,
+       _day = false;
 
   /// An unset filter that opens a menu or sheet of its values: the filter's
   /// name with a ▾ after it.
@@ -67,7 +68,8 @@ class ForgeChip extends StatelessWidget {
        removeHint = null,
        tone = ForgeChipTone.neutral,
        _menu = true,
-       _add = false;
+       _add = false,
+       _day = false;
 
   /// Adds an item to a row of chips: a + before the [label], both in
   /// ink-muted.
@@ -83,7 +85,8 @@ class ForgeChip extends StatelessWidget {
       removeHint = null,
       tone = ForgeChipTone.neutral,
       _menu = false,
-      _add = true;
+      _add = true,
+      _day = false;
 
   /// A small 28px chip for a chart series: the series' [sample] (a short
   /// line in its colour, or an icon) before the label, no check.
@@ -102,7 +105,30 @@ class ForgeChip extends StatelessWidget {
        removeHint = null,
        tone = ForgeChipTone.neutral,
        _menu = false,
-       _add = false;
+       _add = false,
+       _day = false;
+
+  /// One toggle of a row of equal chips, such as the weekdays of a week:
+  /// the [label] centred and, while [selected], an accent fill with its
+  /// label on it, so the row reads at a glance. The app gives each chip the
+  /// same width (an [Expanded] per chip); the label never wraps.
+  const ForgeChip.day({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    required this.selected,
+  }) : showCheck = false,
+       count = null,
+       locked = false,
+       leading = null,
+       onOptions = null,
+       optionsLabel = null,
+       sample = null,
+       removeHint = null,
+       tone = ForgeChipTone.neutral,
+       _menu = false,
+       _add = false,
+       _day = true;
 
   /// An active filter above a list: the chosen look with a close icon on
   /// the right; tapping it calls [onRemoved]. Screen readers announce
@@ -123,7 +149,8 @@ class ForgeChip extends StatelessWidget {
        sample = null,
        tone = ForgeChipTone.neutral,
        _menu = false,
-       _add = false;
+       _add = false,
+       _day = false;
 
   final String label;
   final VoidCallback onPressed;
@@ -151,6 +178,7 @@ class ForgeChip extends StatelessWidget {
   final String? removeHint;
   final bool _menu;
   final bool _add;
+  final bool _day;
 
   bool get _removable => removeHint != null;
 
@@ -192,28 +220,33 @@ class ForgeChip extends StatelessWidget {
         ),
       );
     }
-    final look = switch (tone) {
-      ForgeChipTone.neutral => _neutralLook(
-        p,
-        selected
-            ? p.onAccentSoft
-            : _add
-            ? p.inkMuted
-            : p.ink,
-      ),
-      ForgeChipTone.success => _tonedLook(p, p.success),
-      ForgeChipTone.danger => _tonedLook(p, p.danger),
-    };
+    final look = _day
+        ? _dayLook(p)
+        : switch (tone) {
+            ForgeChipTone.neutral => _neutralLook(
+              p,
+              selected
+                  ? p.onAccentSoft
+                  : _add
+                  ? p.inkMuted
+                  : p.ink,
+            ),
+            ForgeChipTone.success => _tonedLook(p, p.success),
+            ForgeChipTone.danger => _tonedLook(p, p.danger),
+          };
     final ink = look.ink;
     return _frame(
       look,
       height: height,
-      padding: EdgeInsets.only(
-        left: Gap.md,
-        right: _removable || _menu || _options ? Gap.sm : Gap.md,
-      ),
+      padding: _day
+          ? const EdgeInsets.symmetric(horizontal: Gap.xs)
+          : EdgeInsets.only(
+              left: Gap.md,
+              right: _removable || _menu || _options ? Gap.sm : Gap.md,
+            ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: _day ? MainAxisSize.max : MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
         spacing: _menu ? Gap.xs : Gap.sm,
         children: [
           if (locked) ForgeIcon(ForgeIcons.lock, size: 14, color: ink),
@@ -229,9 +262,12 @@ class ForgeChip extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
+              textAlign: _day ? TextAlign.center : null,
               style: text.bodySmall!.copyWith(
                 color: ink,
-                fontWeight: FontWeight.w500,
+                fontWeight: _day && selected
+                    ? FontWeight.w600
+                    : FontWeight.w500,
               ),
             ),
           ),
@@ -267,6 +303,12 @@ class ForgeChip extends StatelessWidget {
       ),
     );
   }
+
+  // A day toggle is read in a row of seven, so its selected state is the
+  // accent fill itself, not a tint with a check.
+  _Look _dayLook(ForgePalette p) => selected
+      ? _Look(p.accent, Border.all(color: p.accent, width: 1.5), p.onAccent)
+      : _Look(p.surface, Border.all(color: p.lineStrong), p.ink);
 
   _Look _neutralLook(ForgePalette p, Color ink) => selected
       ? _Look(p.accentSoft, Border.all(color: p.accent, width: 1.5), ink)
