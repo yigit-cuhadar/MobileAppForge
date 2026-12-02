@@ -12,6 +12,8 @@ import 'bare_decoration.dart';
 /// A sunken 50px pill with round minus and plus buttons at its ends and the
 /// value in mono with its [unit] small under it, with the fewest decimals
 /// that show it exactly: "60" and "62.5" on a 2.5 step, "82.5" on a 5 step.
+/// The value is the largest thing in the pill and the buttons stay out of
+/// its way, so a glance reads the number first.
 ///
 /// The buttons move the value by [step], kept within [min] and [max]; at a
 /// bound its button fades and stops. Tapping the value types it: a 2px
@@ -72,9 +74,9 @@ class StepperField extends StatefulWidget {
   final FocusNode? focusNode;
 
   static const double height = 50;
-  static const double buttonSize = 36;
+  static const double buttonSize = 30;
   static const double compactHeight = 40;
-  static const double compactButtonSize = 30;
+  static const double compactButtonSize = 26;
 
   /// The field while its value loads: a shimmering full-width pill.
   static Widget loading({Key? key}) =>
@@ -183,9 +185,9 @@ class _StepperFieldState extends State<StepperField> {
     final error = widget.errorText;
     final value = widget.value;
     final valueStyle = style.data.copyWith(
-      fontSize: 18,
-      height: 22 / 18,
-      fontWeight: FontWeight.w500,
+      fontSize: widget.compact ? 18 : 24,
+      height: widget.compact ? 22 / 18 : 28 / 24,
+      fontWeight: widget.compact ? FontWeight.w500 : FontWeight.w600,
       color: colors.ink,
     );
     final height = widget.compact
