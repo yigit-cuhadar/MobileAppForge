@@ -157,4 +157,45 @@ void main() {
       colors.inkMuted,
     );
   });
+
+  testWidgets('a label and figure that no longer fit one line stack', (
+    tester,
+  ) async {
+    Future<void> pumpAt(double scale, double width) => tester.pumpWidget(
+      MaterialApp(
+        theme: ForgeTheme.light(),
+        home: MediaQuery(
+          data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+          child: Scaffold(
+            body: SizedBox(
+              width: width,
+              child: const BandBar(
+                label: 'Hamstrings',
+                valueLabel: '17 sets · 12 + 10 assisting',
+                value: 0.6,
+                low: 0.5,
+                high: 1,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await pumpAt(1, 600);
+    final label = find.text('Hamstrings');
+    final value = find.text('17 sets · 12 + 10 assisting');
+    expect(
+      tester.getTopLeft(value).dx,
+      greaterThan(tester.getTopLeft(label).dx),
+    );
+
+    await pumpAt(2, 200);
+    expect(
+      tester.getTopLeft(value).dy,
+      greaterThan(tester.getTopLeft(label).dy),
+    );
+    expect(tester.getTopLeft(value).dx, tester.getTopLeft(label).dx);
+    expect(tester.takeException(), isNull);
+  });
 }

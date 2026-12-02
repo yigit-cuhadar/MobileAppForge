@@ -269,3 +269,41 @@ class _TonesState extends State<_Tones> {
     ),
   );
 }
+
+@widgetbook.UseCase(name: 'Day toggles', type: ForgeChip)
+Widget dayToggles(BuildContext context) => const _DayToggles();
+
+class _DayToggles extends StatefulWidget {
+  const _DayToggles();
+
+  @override
+  State<_DayToggles> createState() => _DayTogglesState();
+}
+
+class _DayTogglesState extends State<_DayToggles> {
+  final _picked = {'Mo', 'We', 'Fr'};
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(Gap.md),
+      child: Row(
+        spacing: Gap.xs,
+        children: [
+          for (final label in ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'])
+            Expanded(
+              child: ForgeChip.day(
+                label: label,
+                selected: _picked.contains(label),
+                onPressed: () => setState(
+                  () => _picked.contains(label)
+                      ? _picked.remove(label)
+                      : _picked.add(label),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}

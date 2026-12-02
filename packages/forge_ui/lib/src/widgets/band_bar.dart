@@ -107,15 +107,11 @@ class BandBar extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: _compact ? Gap.xs : Gap.sm,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(child: Text(label, style: labelStyle)),
-            Text(
-              valueLabel,
-              style: valueStyle.copyWith(color: colors.inkMuted),
-            ),
-          ],
+        _Heading(
+          label: label,
+          labelStyle: labelStyle,
+          valueLabel: valueLabel,
+          valueStyle: valueStyle.copyWith(color: colors.inkMuted),
         ),
         SizedBox(
           height: _height,
@@ -177,4 +173,57 @@ class BandBar extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A bar's label with its figure at the right, and under it when the two
+/// no longer fit one line: at a large text size the label would otherwise
+/// wrap under the figure and run into it.
+class _Heading extends StatelessWidget {
+  const _Heading({
+    required this.label,
+    required this.labelStyle,
+    required this.valueLabel,
+    required this.valueStyle,
+  });
+
+  final String label;
+  final TextStyle labelStyle;
+  final String valueLabel;
+  final TextStyle valueStyle;
+
+  double _width(BuildContext context, String text, TextStyle style) =>
+      (TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout()).width;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final fits =
+          _width(context, label, labelStyle) +
+              Gap.sm +
+              _width(context, valueLabel, valueStyle) <=
+          constraints.maxWidth;
+      final value = Text(valueLabel, style: valueStyle);
+      return fits
+          ? Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(child: Text(label, style: labelStyle)),
+                value,
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(label, style: labelStyle),
+                value,
+              ],
+            );
+    },
+  );
 }
