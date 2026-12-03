@@ -4,7 +4,8 @@ Built with MobileAppForge. This repo is cloned at `apps/{{APP_NAME}}` inside the
 forge; follow the forge's `AGENTS.md`.
 
 - State of the app and what to do next: `SPEC.md`.
-- Signs in with email, and with Apple on iOS (`Runner.entitlements`).
+- Signs in with email, and with Apple on iOS and macOS (the Runners'
+  entitlements).
 - Starts with Settings (from Home): Help & feedback (`forge_support`) and
   the analytics consent switch (`forge_account`). `firestore.rules` allows
   only their writes; a feature widens them.
