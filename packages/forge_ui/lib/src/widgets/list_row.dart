@@ -605,7 +605,12 @@ class ListRowDateBox extends StatelessWidget {
           ),
           Text(
             day,
-            style: style.data.copyWith(fontSize: 16, height: 1.25, color: ink),
+            style: style.data.copyWith(
+              fontSize: 16,
+              height: 1.25,
+              fontWeight: FontWeight.w500,
+              color: ink,
+            ),
           ),
         ],
       ),

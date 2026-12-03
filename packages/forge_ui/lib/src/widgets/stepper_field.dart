@@ -184,7 +184,7 @@ class _StepperFieldState extends State<StepperField> {
     final enabled = widget.enabled;
     final error = widget.errorText;
     final value = widget.value;
-    final valueStyle = style.data.copyWith(
+    final valueStyle = style.mono.copyWith(
       fontSize: widget.compact ? 18 : 24,
       height: widget.compact ? 22 / 18 : 28 / 24,
       fontWeight: widget.compact ? FontWeight.w500 : FontWeight.w600,

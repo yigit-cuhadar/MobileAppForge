@@ -66,6 +66,19 @@ void main() {
     expect(find.text('82.5'), findsOneWidget);
   });
 
+  testWidgets('the value is the one use of the mono face', (tester) async {
+    for (final compact in [false, true]) {
+      await pump(tester, value: 82.5, compact: compact);
+
+      final style = ForgeStyle.of(tester.element(find.byType(StepperField)));
+      final value = tester.widget<Text>(find.text('82.5')).style!;
+      expect(value.fontFamily, style.mono.fontFamily);
+      expect(value.fontFeatures, style.mono.fontFeatures);
+      expect(value.fontSize, compact ? 18 : 24);
+      expect(value.fontWeight, compact ? FontWeight.w500 : FontWeight.w600);
+    }
+  });
+
   testWidgets('at the lower bound minus fades and stops', (tester) async {
     await pump(tester, value: 0, step: 1, min: 0);
 

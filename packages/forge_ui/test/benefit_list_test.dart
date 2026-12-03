@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_ui/forge_ui.dart';
 
 void main() {
+  const tabular = FontFeature.tabularFigures();
+
   Future<void> pump(WidgetTester tester, Widget child) => tester.pumpWidget(
     MaterialApp(
       theme: ForgeTheme.light(),
@@ -10,7 +12,7 @@ void main() {
     ),
   );
 
-  testWidgets('numbered marks each line with its number in mono', (
+  testWidgets('numbered marks each line with its number in tabular figures', (
     tester,
   ) async {
     await pump(tester, const BenefitList.numbered(['One', 'Two', 'Three']));
@@ -18,7 +20,8 @@ void main() {
     final style = ForgeStyle.of(tester.element(find.byType(BenefitList)));
     for (final n in ['1', '2', '3']) {
       final number = tester.widget<Text>(find.text(n));
-      expect(number.style!.fontFamily, style.data.fontFamily);
+      expect(number.style!.fontFeatures, contains(tabular));
+      expect(number.style!.fontWeight, style.data.fontWeight);
       expect(number.style!.color, style.colors.onAccentSoft);
     }
     expect(find.byType(ForgeIcon), findsNothing);

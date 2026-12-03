@@ -42,9 +42,11 @@ class ChartBar {
 /// bar to bar, and letting go hides it. A tap on a bar shows the same until
 /// a tap on it again or anywhere else.
 class Chart extends StatelessWidget {
-  /// A 2px accent line with a dot per point, no grid, [startLabel] and
-  /// [endLabel] under its ends. A tap rings the nearest point and shows its
-  /// [pointLabel] in a dark tag above it.
+  /// A 2px accent line over a 7% accent area with a dot per point, no
+  /// grid, [startValue] above its first point and [endValue] above its last
+  /// (the last point's dot ringed), [startLabel] and [endLabel] under its
+  /// ends; a line of one point shows its dot alone. A tap rings the nearest
+  /// point and shows its [pointLabel] in a dark tag above it.
   const Chart.line({
     super.key,
     required this.title,
@@ -52,6 +54,8 @@ class Chart extends StatelessWidget {
     required List<double> this.values,
     required String Function(int index) this.pointLabel,
     this.target,
+    required String this.startValue,
+    required String this.endValue,
     required String this.startLabel,
     required String this.endLabel,
     required String this.semanticLabel,
@@ -91,6 +95,8 @@ class Chart extends StatelessWidget {
   }) : _state = _State.bar,
        values = null,
        pointLabel = null,
+       startValue = null,
+       endValue = null,
        startLabel = null,
        endLabel = null,
        _messageTitle = null,
@@ -117,6 +123,8 @@ class Chart extends StatelessWidget {
        smallLabels = false,
        values = null,
        pointLabel = null,
+       startValue = null,
+       endValue = null,
        startLabel = null,
        endLabel = null,
        _messageTitle = null,
@@ -134,6 +142,8 @@ class Chart extends StatelessWidget {
       smallLabels = false,
       values = null,
       pointLabel = null,
+      startValue = null,
+      endValue = null,
       startLabel = null,
       endLabel = null,
       semanticLabel = null,
@@ -163,6 +173,8 @@ class Chart extends StatelessWidget {
        _messageTitle = emptyTitle,
        values = null,
        pointLabel = null,
+       startValue = null,
+       endValue = null,
        startLabel = null,
        endLabel = null,
        semanticLabel = null,
@@ -190,6 +202,8 @@ class Chart extends StatelessWidget {
        _messageTitle = errorTitle,
        values = null,
        pointLabel = null,
+       startValue = null,
+       endValue = null,
        startLabel = null,
        endLabel = null,
        semanticLabel = null,
@@ -205,6 +219,10 @@ class Chart extends StatelessWidget {
 
   /// The goal, on the values' scale.
   final double? target;
+
+  /// The first and the last value, written above the line's ends.
+  final String? startValue;
+  final String? endValue;
   final String? startLabel;
   final String? endLabel;
 
@@ -236,6 +254,8 @@ class Chart extends StatelessWidget {
           values: values!,
           pointLabel: pointLabel!,
           target: target,
+          startValue: startValue!,
+          endValue: endValue!,
           semanticLabel: semanticLabel!,
         ),
         ChartEndLabels(start: startLabel!, end: endLabel!, size: 10),
@@ -325,18 +345,25 @@ class _LineChart extends StatefulWidget {
     required this.values,
     required this.pointLabel,
     required this.target,
+    required this.startValue,
+    required this.endValue,
     required this.semanticLabel,
   });
 
   final List<double> values;
   final String Function(int index) pointLabel;
   final double? target;
+  final String startValue;
+  final String endValue;
   final String semanticLabel;
 
   static const height = 150.0;
 
   /// Room at the sides and ends for the ringed dot.
   static const inset = 6.0;
+
+  /// The last point's dot.
+  static const endDot = 4.5;
 
   @override
   State<_LineChart> createState() => _LineChartState();
@@ -357,51 +384,67 @@ class _LineChartState extends State<_LineChart> {
   Widget build(BuildContext context) {
     final style = ForgeStyle.of(context);
     final colors = style.colors;
-    return Semantics(
-      container: true,
-      label: widget.semanticLabel,
-      child: SizedBox(
-        height: _LineChart.height,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final size = Size(constraints.maxWidth, _LineChart.height);
-            final points = _points(size);
-            final selected = _selected;
-            return GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapDown: points.isEmpty
-                  ? null
-                  : (details) => setState(
-                      () => _selected = nearest([
-                        for (final p in points) p.dx,
-                      ], details.localPosition.dx),
-                    ),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fill(
-                    child: CustomPaint(
-                      painter: _LinePainter(
-                        points: points,
-                        targetY: _targetY(size),
-                        selected: selected,
-                        line: colors.accent,
-                        target: colors.success,
-                        surface: colors.surface,
+    // The last value can stand above the highest point.
+    return Padding(
+      padding: EdgeInsets.only(
+        top: PointValueLabel.room(context, top: _LineChart.inset),
+      ),
+      child: Semantics(
+        container: true,
+        label: widget.semanticLabel,
+        child: SizedBox(
+          height: _LineChart.height,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final size = Size(constraints.maxWidth, _LineChart.height);
+              final points = _points(size);
+              final selected = _selected;
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: points.isEmpty
+                    ? null
+                    : (details) => setState(
+                        () => _selected = nearest([
+                          for (final p in points) p.dx,
+                        ], details.localPosition.dx),
                       ),
-                    ),
-                  ),
-                  if (selected != null)
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
                     Positioned.fill(
-                      child: CustomSingleChildLayout(
-                        delegate: _TagLayout(points[selected]),
-                        child: _Tag(widget.pointLabel(selected)),
+                      child: CustomPaint(
+                        painter: _LinePainter(
+                          points: points,
+                          targetY: _targetY(size),
+                          selected: selected,
+                          line: colors.accent,
+                          target: colors.success,
+                          surface: colors.surface,
+                        ),
                       ),
                     ),
-                ],
-              ),
-            );
-          },
+                    if (points.length > 1) ...[
+                      PointValueLabel.first(
+                        at: points.first,
+                        text: widget.startValue,
+                      ),
+                      PointValueLabel.last(
+                        at: points.last,
+                        text: widget.endValue,
+                      ),
+                    ],
+                    if (selected != null)
+                      Positioned.fill(
+                        child: CustomSingleChildLayout(
+                          delegate: _TagLayout(points[selected]),
+                          child: _Tag(widget.pointLabel(selected)),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -478,12 +521,15 @@ class _LinePainter extends CustomPainter {
       ..strokeWidth = 2
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
+    paintLineArea(canvas, points, size.height, line);
     canvas.drawPath(Path()..addPolygon(points, false), stroke);
     final fill = Paint()..color = line;
     for (final (i, p) in points.indexed) {
       if (i == selected) {
         canvas.drawCircle(p, selectedDot, Paint()..color = surface);
         canvas.drawCircle(p, selectedDot, stroke);
+      } else if (i == points.length - 1) {
+        paintEndDot(canvas, p, _LineChart.endDot, line, surface);
       } else {
         canvas.drawCircle(p, dot, fill);
         canvas.drawCircle(p, dot, stroke);

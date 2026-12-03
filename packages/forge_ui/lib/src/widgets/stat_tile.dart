@@ -411,7 +411,7 @@ class StatTile extends StatelessWidget {
   static const double _chartWidth = 140;
 
   static TextStyle _figureStyle(TextTheme text, [Color? color]) =>
-      text.titleMedium!.copyWith(
+      text.headlineSmall!.copyWith(
         fontSize: 24,
         height: 32 / 24,
         letterSpacing: -0.72,

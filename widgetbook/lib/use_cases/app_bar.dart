@@ -97,11 +97,9 @@ Widget _valueBar(BuildContext context, {required bool loading}) => Scaffold(
       label: 'Minimise',
       onPressed: () {},
     ),
+    title: context.knobs.string(label: 'Title', initialValue: 'Item title'),
+    subtitle: context.knobs.string(label: 'Subtitle', initialValue: '[DETAIL]'),
     value: context.knobs.string(label: 'Value', initialValue: '24:16'),
-    subtitle: context.knobs.string(
-      label: 'Subtitle',
-      initialValue: 'Item title · [DETAIL]',
-    ),
     actions: [
       ForgeButton(
         label: 'Done',

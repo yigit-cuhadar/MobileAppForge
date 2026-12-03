@@ -22,6 +22,9 @@ abstract final class ForgeIcons {
   static const block = ForgeIconData(
     '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
   );
+  static const calculate = ForgeIconData(
+    '<rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M8.5 8h7M8.5 12.5h.01M12 12.5h.01M15.5 12.5h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/>',
+  );
   static const check = ForgeIconData('<path d="M5 12.5l4.5 4.5L19 7.5"/>');
   static const checkCircle = ForgeIconData(
     '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',

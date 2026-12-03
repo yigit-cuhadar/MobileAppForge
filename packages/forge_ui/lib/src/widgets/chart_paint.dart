@@ -44,6 +44,148 @@ double scaleY(double value, double min, double max, double top, double bottom) {
 double scaleBarY(double value, double max, double top, double bottom) =>
     max <= 0 ? bottom : scaleY(value, 0, max, top, bottom);
 
+/// The area of a single series' line: [points] down to [bottom], in [color]
+/// at 7%.
+void paintLineArea(
+  Canvas canvas,
+  List<Offset> points,
+  double bottom,
+  Color color,
+) {
+  if (points.length < 2) return;
+  canvas.drawPath(
+    Path()..addPolygon([
+      ...points,
+      Offset(points.last.dx, bottom),
+      Offset(points.first.dx, bottom),
+    ], true),
+    Paint()..color = color.withValues(alpha: 0.07),
+  );
+}
+
+/// The dot on a line's last point: [color] to [radius], with a 2px ring in
+/// the [surface] colour.
+void paintEndDot(
+  Canvas canvas,
+  Offset at,
+  double radius,
+  Color color,
+  Color surface,
+) {
+  canvas
+    ..drawCircle(at, radius, Paint()..color = color)
+    ..drawCircle(
+      at,
+      radius,
+      Paint()
+        ..color = surface
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+}
+
+/// A value written above a line's point, 11px: the first one medium in
+/// ink-muted at the plot's left edge, the last one semibold in ink with its
+/// right edge at the point. A [dot] colour puts a small dot before it, for
+/// the values of several series. Positioned, so it goes in the plot's Stack.
+class PointValueLabel extends StatelessWidget {
+  const PointValueLabel.first({super.key, required this.at, required this.text})
+    : last = false,
+      dot = null;
+
+  const PointValueLabel.last({
+    super.key,
+    required this.at,
+    required this.text,
+    this.dot,
+  }) : last = true;
+
+  /// The point the value belongs to, in the Stack's coordinates.
+  final Offset at;
+  final String text;
+  final bool last;
+  final Color? dot;
+
+  /// How far above the point the label's bottom sits.
+  static const double firstRise = 5;
+  static const double lastRise = 12;
+
+  /// The gap kept between labels that stack.
+  static const double gap = 4;
+
+  /// A dot before the text: its size and the space after it.
+  static const double _dotSize = 6;
+
+  static TextStyle _style(ForgeStyle style, bool last) => style.data.copyWith(
+    fontSize: 11,
+    height: 1,
+    fontWeight: last ? FontWeight.w600 : FontWeight.w500,
+    color: last ? style.colors.ink : style.colors.inkMuted,
+  );
+
+  /// The size of a last-value label of [text], with a dot or not, at the
+  /// current text size.
+  static Size measure(BuildContext context, String text, {bool dot = false}) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: _style(ForgeStyle.of(context), true)),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final size = Size(
+      painter.width + (dot ? _dotSize + Gap.xs : 0),
+      painter.height,
+    );
+    painter.dispose();
+    return size;
+  }
+
+  /// The room a plot needs above it for labels [stacked] high, whose
+  /// highest point sits [top] below the plot's top.
+  static double room(BuildContext context, {int stacked = 1, double top = 0}) {
+    final label = MediaQuery.textScalerOf(context).scale(11);
+    return math.max(0, label + lastRise + (stacked - 1) * (label + gap) - top);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = ForgeStyle.of(context);
+    final label = Text(
+      text,
+      maxLines: 1,
+      softWrap: false,
+      style: _style(style, last),
+    );
+    final dot = this.dot;
+    return Positioned(
+      left: last ? at.dx : 0,
+      top: at.dy - (last ? lastRise : firstRise),
+      child: FractionalTranslation(
+        translation: Offset(last ? -1 : 0, -1),
+        // The chart's own label tells screen readers what it shows.
+        child: ExcludeSemantics(
+          child: dot == null
+              ? label
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: Gap.xs,
+                  children: [
+                    Container(
+                      width: _dotSize,
+                      height: _dotSize,
+                      decoration: BoxDecoration(
+                        color: dot,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    label,
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The index of the x in [xs] nearest to [x].
 int nearest(List<double> xs, double x) {
   var best = 0;

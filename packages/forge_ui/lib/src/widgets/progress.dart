@@ -147,7 +147,7 @@ class Progress extends StatelessWidget {
     }
     final text = Theme.of(context).textTheme;
     // stat-style, in sans at 22px.
-    final figureStyle = text.titleMedium!.copyWith(
+    final figureStyle = text.headlineSmall!.copyWith(
       fontSize: 22,
       height: 26 / 22,
       letterSpacing: -0.44,

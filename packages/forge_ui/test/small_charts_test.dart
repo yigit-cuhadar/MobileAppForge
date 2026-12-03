@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_ui/forge_ui.dart';
 
+import 'line_paint_matchers.dart';
+
 void main() {
   Future<void> pump(WidgetTester tester, Widget child) => tester.pumpWidget(
     MaterialApp(
@@ -60,16 +62,15 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('the scaled line shows its scale and reads its label', (
-      tester,
-    ) async {
+    testWidgets('the scaled line shows its end values, no axis, and reads '
+        'its label', (tester) async {
       final semantics = tester.ensureSemantics();
       await pump(
         tester,
         const TrendLine.scaled(
           values: [72.5, 71, 70.4],
-          highLabel: '72.5',
-          lowLabel: '70.4',
+          startValue: '72.5',
+          endValue: '70.4',
           startLabel: 'Aug 26',
           endLabel: 'Nov 18',
           semanticLabel: 'Metric, last 12 weeks',
@@ -80,12 +81,101 @@ void main() {
         expect(find.text(label), findsOneWidget);
       }
       expect(find.bySemanticsLabel('Metric, last 12 weeks'), findsOneWidget);
-      // The dates sit under the line's ends, right of the values.
+      // The first value stands at the line's left edge and the last at its
+      // right, both above the line; the dates sit under it.
+      final line = tester.getRect(find.byType(CustomPaint).last);
+      expect(tester.getTopLeft(find.text('72.5')).dx, line.left);
+      expect(tester.getTopRight(find.text('70.4')).dx, lessThan(line.right));
       expect(
-        tester.getTopLeft(find.text('Aug 26')).dx,
-        greaterThan(tester.getTopRight(find.text('72.5')).dx),
+        tester.getBottomLeft(find.text('72.5')).dy,
+        lessThan(tester.getTopLeft(find.text('Aug 26')).dy),
       );
+      expect(tester.getTopLeft(find.text('Aug 26')).dx, line.left);
+      // No axis column to the left of the line.
+      expect(line.left, tester.getTopLeft(find.byType(TrendLine)).dx);
       semantics.dispose();
+    });
+
+    Finder trendPaint() => find.byWidgetPredicate(
+      (w) =>
+          w is CustomPaint &&
+          w.painter.runtimeType.toString() == '_TrendPainter',
+    );
+
+    testWidgets('the small form draws the area, the 2px line and a ringed '
+        'dot of 4', (tester) async {
+      await pump(tester, const TrendLine(values: [1, 3, 2]));
+
+      expect(
+        trendPaint(),
+        paintsLineWithEndDot(
+          color: colors(tester).accent,
+          surface: colors(tester).surface,
+          radius: 4,
+        ),
+      );
+      expect(trendPaint(), paintsExactlyCountTimes(#drawLine, 0));
+    });
+
+    testWidgets('the scaled form draws a ringed dot of 4.5 and one baseline, '
+        'not the old high and low lines', (tester) async {
+      await pump(
+        tester,
+        const TrendLine.scaled(
+          values: [72.5, 71, 70.4],
+          startValue: '72.5',
+          endValue: '70.4',
+          startLabel: 'Aug 26',
+          endLabel: 'Nov 18',
+          semanticLabel: 'Metric, last 12 weeks',
+        ),
+      );
+
+      expect(
+        trendPaint(),
+        paintsLineWithEndDot(
+          color: colors(tester).accent,
+          surface: colors(tester).surface,
+          radius: 4.5,
+        ),
+      );
+      final height = tester.getSize(trendPaint()).height;
+      expect(
+        trendPaint(),
+        paints..line(
+          p1: Offset(0, height),
+          p2: Offset(tester.getSize(trendPaint()).width, height),
+          color: colors(tester).surfaceSunken,
+        ),
+      );
+      expect(trendPaint(), paintsExactlyCountTimes(#drawLine, 1));
+    });
+
+    testWidgets('the scaled form of one point shows its dot alone, no values', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        const TrendLine.scaled(
+          values: [72.5],
+          startValue: 'FIRST',
+          endValue: 'LAST',
+          startLabel: 'Aug 26',
+          endLabel: 'Nov 18',
+          semanticLabel: 'Metric',
+        ),
+      );
+
+      expect(find.text('FIRST'), findsNothing);
+      expect(find.text('LAST'), findsNothing);
+      expect(find.text('Aug 26'), findsOneWidget);
+      expect(trendPaint(), paints..circle(color: colors(tester).accent));
+    });
+
+    testWidgets('the small form has no labels', (tester) async {
+      await pump(tester, const TrendLine(values: [1, 3, 2]));
+
+      expect(find.byType(Text), findsNothing);
     });
   });
 

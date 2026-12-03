@@ -247,8 +247,9 @@ void main() {
         label: 'Minimise',
         onPressed: onLeading,
       ),
+      title: 'Push',
+      subtitle: 'Exercise 1 of 6',
       value: '24:16',
-      subtitle: 'Item title · 1 of 6',
       actions: [
         ForgeButton(
           label: 'Done',
@@ -264,16 +265,42 @@ void main() {
       ],
     );
 
-    testWidgets('shows the value over its subtitle, 68 high', (tester) async {
+    testWidgets('puts the title over its subtitle, then the value, then '
+        'the actions', (tester) async {
       await pump(tester, bar());
 
-      expect(find.text('24:16'), findsOneWidget);
-      expect(find.text('Item title · 1 of 6'), findsOneWidget);
-      expect(
-        tester.getTopLeft(find.text('Item title · 1 of 6')).dy,
-        greaterThanOrEqualTo(tester.getBottomLeft(find.text('24:16')).dy),
+      final title = tester.getRect(find.text('Push'));
+      final subtitle = tester.getRect(find.text('Exercise 1 of 6'));
+      final value = tester.getRect(find.text('24:16'));
+      final done = tester.getRect(find.text('Done'));
+      final more = tester.getRect(find.byType(ForgeAppBarAction).last);
+      expect(subtitle.top, greaterThanOrEqualTo(title.bottom));
+      expect(subtitle.left, title.left);
+      expect(value.left, greaterThan(title.right));
+      expect(done.left, greaterThan(value.right));
+      expect(more.left, greaterThan(done.right));
+      expect(tester.getSize(find.byType(ForgeAppBar)).height, 52);
+      final style = tester.widget<Text>(find.text('24:16')).style!;
+      expect(style.fontSize, 17);
+      expect(style.fontWeight, FontWeight.w600);
+    });
+
+    testWidgets('the subtitle is optional', (tester) async {
+      await pump(
+        tester,
+        ForgeAppBar.value(
+          leading: ForgeAppBarAction.icon(
+            icon: ForgeIcons.expandMore,
+            label: 'Minimise',
+            onPressed: () {},
+          ),
+          title: 'Push',
+          value: '24:16',
+        ),
       );
-      expect(tester.getSize(find.byType(ForgeAppBar)).height, 68);
+
+      expect(find.text('Push'), findsOneWidget);
+      expect(find.text('24:16'), findsOneWidget);
     });
 
     testWidgets('the leading icon and the action fire', (tester) async {

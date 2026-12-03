@@ -8,33 +8,34 @@ import '../theme/forge_style.dart';
 import 'chart_paint.dart';
 
 /// A small 2px accent line through [values], oldest first, spread evenly
-/// across, its last point marked with a dot: the shape of a trend whose
-/// numbers show beside it. Decorative, so screen readers skip it.
+/// across, over a 7% accent area and its last point marked with a ringed
+/// dot: the shape of a trend whose numbers show beside it. Decorative, so
+/// screen readers skip it.
 class TrendLine extends StatelessWidget {
   const TrendLine({super.key, required this.values})
-    : highLabel = null,
-      lowLabel = null,
+    : startValue = null,
+      endValue = null,
       startLabel = null,
       endLabel = null,
       semanticLabel = null;
 
-  /// The line with its scale: [highLabel] and [lowLabel] (the highest and
-  /// lowest value) at the left of faint lines at those values,
-  /// [startLabel] and [endLabel] (the first and last point's dates) under
-  /// its ends. Screen readers hear [semanticLabel].
+  /// The line with its numbers: [startValue] above the first point and
+  /// [endValue] above the last, one faint baseline, and [startLabel] and
+  /// [endLabel] (the first and last point's dates) under its ends. Screen
+  /// readers hear [semanticLabel]. A line of one point shows its dot alone.
   const TrendLine.scaled({
     super.key,
     required this.values,
-    required String this.highLabel,
-    required String this.lowLabel,
+    required String this.startValue,
+    required String this.endValue,
     required String this.startLabel,
     required String this.endLabel,
     required String this.semanticLabel,
   });
 
   final List<double> values;
-  final String? highLabel;
-  final String? lowLabel;
+  final String? startValue;
+  final String? endValue;
   final String? startLabel;
   final String? endLabel;
   final String? semanticLabel;
@@ -42,69 +43,103 @@ class TrendLine extends StatelessWidget {
   static const double _height = 48;
   static const double _scaledHeight = 72;
 
-  /// The line height of a label whose style sets none.
-  static const double _lineHeight = 1.2;
+  /// The room above the scaled line for its labels.
+  static const double _labelRoom = 18;
+
+  /// Room at the sides and ends for the dot, so it is never cut.
+  static const double _inset = 4;
+
+  static List<Offset> _points(List<double> values, Size size) {
+    if (values.isEmpty) return const [];
+    final min = values.reduce(math.min);
+    final max = values.reduce(math.max);
+    final xs = spreadX(values.length, _inset, size.width - _inset);
+    return [
+      for (final (i, value) in values.indexed)
+        Offset(xs[i], scaleY(value, min, max, _inset, size.height - _inset)),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
     final style = ForgeStyle.of(context);
     final colors = style.colors;
-    Widget line({required bool guides, required double height}) => SizedBox(
-      height: height,
-      width: double.infinity,
-      child: CustomPaint(
-        painter: _TrendPainter(
-          values: values,
-          color: colors.accent,
-          guides: guides ? colors.surfaceSunken : null,
+    final startValue = this.startValue;
+    if (startValue == null) {
+      return ExcludeSemantics(
+        child: SizedBox(
+          height: _height,
+          width: double.infinity,
+          child: CustomPaint(
+            painter: _TrendPainter(
+              values: values,
+              color: colors.accent,
+              surface: colors.surface,
+              baseline: null,
+              dot: 4,
+            ),
+          ),
         ),
-      ),
-    );
-    final highLabel = this.highLabel;
-    if (highLabel == null) {
-      return ExcludeSemantics(child: line(guides: false, height: _height));
+      );
     }
+    final scaler = MediaQuery.textScalerOf(context);
+    // Larger text grows the line with its labels.
+    final height = _scaledHeight + 2 * (scaler.scale(11) - 11);
     final label = style.data.copyWith(fontSize: 11, color: colors.inkMuted);
-    // Larger text grows the line so its two labels still fit beside it.
-    final labelHeight = MediaQuery.textScalerOf(context)
-        .scale(label.fontSize! * (label.height ?? _lineHeight));
-    final height = math.max(_scaledHeight, 2 * labelHeight + Gap.sm);
     return Semantics(
       container: true,
       label: semanticLabel,
       child: ExcludeSemantics(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: Gap.sm,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 6,
           children: [
-            SizedBox(
-              height: height,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(highLabel, style: label),
-                  Text(lowLabel!, style: label),
-                ],
+            Padding(
+              padding: EdgeInsets.only(top: scaler.scale(_labelRoom)),
+              child: SizedBox(
+                height: height,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final size = Size(constraints.maxWidth, height);
+                    final points = _points(values, size);
+                    return Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned.fill(
+                          child: CustomPaint(
+                            painter: _TrendPainter(
+                              values: values,
+                              color: colors.accent,
+                              surface: colors.surface,
+                              baseline: colors.surfaceSunken,
+                              dot: 4.5,
+                            ),
+                          ),
+                        ),
+                        if (points.length > 1) ...[
+                          PointValueLabel.first(
+                            at: points.first,
+                            text: startValue,
+                          ),
+                          PointValueLabel.last(
+                            at: points.last,
+                            text: endValue!,
+                          ),
+                        ],
+                      ],
+                    );
+                  },
+                ),
               ),
             ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 6,
-                children: [
-                  line(guides: true, height: height),
-                  // The end date goes under the start when both do not fit.
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    spacing: Gap.sm,
-                    children: [
-                      Text(startLabel!, style: label),
-                      Text(endLabel!, style: label),
-                    ],
-                  ),
-                ],
-              ),
+            // The end date goes under the start when both do not fit.
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: Gap.sm,
+              children: [
+                Text(startLabel!, style: label),
+                Text(endLabel!, style: label),
+              ],
             ),
           ],
         ),
@@ -117,54 +152,50 @@ class _TrendPainter extends CustomPainter {
   const _TrendPainter({
     required this.values,
     required this.color,
-    required this.guides,
+    required this.surface,
+    required this.baseline,
+    required this.dot,
   });
 
   final List<double> values;
   final Color color;
+  final Color surface;
 
-  /// The colour of the faint lines at the highest and lowest value; none
-  /// when null.
-  final Color? guides;
-
-  static const _strokeWidth = 2.0;
-  static const _dotRadius = 4.0;
+  /// The colour of the faint line along the bottom; none when null.
+  final Color? baseline;
+  final double dot;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (values.isEmpty) return;
-    // Room for the dot, so it is never cut at the edges.
-    const inset = _dotRadius;
-    if (guides case final guides?) {
-      final paint = Paint()
-        ..color = guides
-        ..strokeWidth = 1;
-      // At the highest and the lowest value.
-      for (final y in [inset, size.height - inset]) {
-        canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
-      }
+    final points = TrendLine._points(values, size);
+    if (points.isEmpty) return;
+    paintLineArea(canvas, points, size.height, color);
+    if (baseline case final baseline?) {
+      canvas.drawLine(
+        Offset(0, size.height),
+        Offset(size.width, size.height),
+        Paint()
+          ..color = baseline
+          ..strokeWidth = 1,
+      );
     }
-    final min = values.reduce(math.min);
-    final max = values.reduce(math.max);
-    final xs = spreadX(values.length, inset, size.width - inset);
-    final points = [
-      for (final (i, value) in values.indexed)
-        Offset(xs[i], scaleY(value, min, max, inset, size.height - inset)),
-    ];
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = _strokeWidth
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    canvas
-      ..drawPath(Path()..addPolygon(points, false), paint)
-      ..drawCircle(points.last, _dotRadius, Paint()..color = color);
+    canvas.drawPath(
+      Path()..addPolygon(points, false),
+      Paint()
+        ..color = color
+        ..strokeWidth = 2
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+    paintEndDot(canvas, points.last, dot, color, surface);
   }
 
   @override
   bool shouldRepaint(_TrendPainter old) =>
       old.color != color ||
-      old.guides != guides ||
+      old.surface != surface ||
+      old.baseline != baseline ||
+      old.dot != dot ||
       !listEquals(old.values, values);
 }

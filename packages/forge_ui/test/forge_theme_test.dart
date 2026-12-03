@@ -44,18 +44,31 @@ void main() {
     expect(shape.side.color, outlined.dark.line);
   });
 
-  test('uses the preset families, with tabular mono figures', () {
+  test('figures are sans with tabular digits; mono is its own role', () {
     final theme = ForgeTheme.light(preset);
     expect(theme.textTheme.titleLarge!.fontFamily, preset.sans);
     expect(theme.textTheme.titleLarge!.fontSize, 17);
     expect(theme.appBarTheme.centerTitle, isTrue);
     final style = theme.extension<ForgeStyle>()!;
-    expect(style.data.fontFamily, preset.mono);
-    expect(
-      style.data.fontFeatures,
-      contains(const FontFeature.tabularFigures()),
-    );
-    expect(theme.textTheme.headlineSmall!.fontFamily, preset.mono);
+    const tabular = FontFeature.tabularFigures();
+    for (final figure in [
+      style.data,
+      style.dataLg,
+      theme.textTheme.headlineSmall!,
+    ]) {
+      expect(figure.fontFamily, preset.sans);
+      expect(figure.fontFeatures, contains(tabular));
+    }
+    expect(style.data.fontSize, 12);
+    expect(style.data.fontWeight, FontWeight.w400);
+    expect(style.dataLg.fontSize, 22);
+    expect(style.dataLg.fontWeight, FontWeight.w600);
+    expect(theme.textTheme.headlineSmall!.fontSize, 28);
+    expect(theme.textTheme.headlineSmall!.fontWeight, FontWeight.w600);
+    expect(style.mono.fontFamily, preset.mono);
+    expect(style.mono.fontFeatures, contains(tabular));
+    expect(style.mono.fontSize, 12);
+    expect(style.mono.fontWeight, FontWeight.w400);
   });
 
   test('has two in-page headings: hero 30/34 and heading 22/28', () {

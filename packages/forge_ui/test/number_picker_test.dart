@@ -196,21 +196,23 @@ void main() {
       expect(find.text('200'), findsOneWidget);
     });
 
-    testWidgets('the value stays in mono through a drag', (tester) async {
-      await pump(tester, ruler(step: 1, value: 80));
-      final mono = ForgeStyle.of(tester.element(find.byType(NumberPicker)))
-          .data
-          .fontFamily;
-      String? family(String value) => tester
-          .renderObject<RenderParagraph>(find.text(value))
-          .text
-          .style
-          ?.fontFamily;
+    testWidgets(
+      'the value keeps tabular figures and medium weight through a drag',
+      (tester) async {
+        await pump(tester, ruler(step: 1, value: 80));
+        TextStyle? style(String value) =>
+            tester.renderObject<RenderParagraph>(find.text(value)).text.style;
 
-      expect(family('80'), mono);
-      await drag(tester, const Offset(-unit * 2, 0));
-      expect(family('82'), mono);
-    });
+        for (final value in ['80', '82']) {
+          if (value == '82') await drag(tester, const Offset(-unit * 2, 0));
+          expect(
+            style(value)?.fontFeatures,
+            contains(const FontFeature.tabularFigures()),
+          );
+          expect(style(value)?.fontWeight, FontWeight.w500);
+        }
+      },
+    );
 
     testWidgets('never reports past max when the range is no whole number '
         'of steps', (tester) async {

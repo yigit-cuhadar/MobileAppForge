@@ -147,7 +147,7 @@ class ForgeMenu extends StatelessWidget {
 }
 
 /// The info form: a title line and rows of facts, label left and value
-/// right in mono; no actions. A long value wraps, right-aligned. A [note]
+/// right; no actions. A long value wraps, right-aligned. A [note]
 /// takes a row of its own under the facts, in ink-muted.
 class ForgeInfoCard extends StatelessWidget {
   const ForgeInfoCard({

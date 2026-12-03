@@ -14,8 +14,10 @@ Widget filledSparkline(BuildContext context) => _page(
     figure: '[VALUE]',
     caption: '[DETAIL] · Nov 10',
     values: const [92, 91, 89, 90, 86, 85, 82, 83, 80, 78, 77, 75],
-    startLabel: '12 weeks ago · [VALUE]',
-    endLabel: 'now · [VALUE]',
+    startValue: '[VALUE]',
+    endValue: '[VALUE]',
+    startLabel: '12 weeks ago',
+    endLabel: 'now',
     semanticLabel: 'Value over the last 12 weeks',
   ),
 );

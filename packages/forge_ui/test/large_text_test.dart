@@ -110,8 +110,9 @@ void main() {
         label: 'Minimise',
         onPressed: () {},
       ),
+      title: 'Push',
+      subtitle: 'Exercise 1 of 6',
       value: '24:16',
-      subtitle: 'Item title · 1 of 6',
       actions: [
         ForgeButton(
           label: 'Finish',
@@ -132,35 +133,42 @@ void main() {
 
         final height = tester.getSize(find.byType(ForgeAppBar)).height;
         if (scale == 1) {
-          expect(height, ForgeAppBar.valueHeight);
+          expect(height, ForgeAppBar.height);
         } else {
-          expect(height, greaterThan(ForgeAppBar.valueHeight));
+          expect(height, greaterThan(ForgeAppBar.height));
         }
       });
     }
 
-    testWidgets('keeps its actions beside the value at normal text', (
-      tester,
-    ) async {
+    testWidgets('keeps the value and actions beside the title at normal '
+        'text', (tester) async {
       await pump(tester, 1, bar());
 
       expect(
         tester.getRect(find.text('Finish')).top,
-        lessThan(tester.getRect(find.text('24:16')).bottom),
+        lessThan(tester.getRect(find.text('Push')).bottom),
+      );
+      expect(
+        tester.getRect(find.text('24:16')).left,
+        greaterThan(tester.getRect(find.text('Push')).right),
       );
     });
 
-    testWidgets('puts its actions under the value at large text', (
-      tester,
-    ) async {
+    testWidgets('puts the value and actions under the title block at large '
+        'text', (tester) async {
       await pump(tester, 3, bar());
 
-      final finish = tester.getRect(find.text('Finish'));
+      final value = tester.getRect(find.text('24:16'));
+      final subtitle = tester.getRect(find.text('Exercise 1 of 6'));
+      expect(value.top, greaterThan(subtitle.bottom));
       expect(
-        finish.top,
-        greaterThan(tester.getRect(find.text('Item title · 1 of 6')).bottom),
+        tester.getRect(find.text('Finish')).top,
+        greaterThan(subtitle.bottom),
       );
-      // At the end of the bar.
+      // The value, then the actions (after it, or under it when they
+      // wrap), at the end of the bar.
+      final finish = tester.getRect(find.text('Finish'));
+      expect(finish.left > value.right || finish.top >= value.bottom, isTrue);
       expect(
         tester.getRect(find.byType(ForgeAppBarAction).last).right,
         tester.getRect(find.byType(ForgeAppBar)).right - Gap.xs,
@@ -188,7 +196,7 @@ void main() {
       );
 
       final barRect = tester.getRect(find.byType(ForgeAppBar));
-      expect(barRect.height, greaterThan(ForgeAppBar.valueHeight));
+      expect(barRect.height, greaterThan(ForgeAppBar.height));
       expect(tester.getRect(find.text('Body')).top, barRect.bottom);
     });
   });

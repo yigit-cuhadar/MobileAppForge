@@ -22,8 +22,8 @@ Widget plainTrendLine(BuildContext context) =>
 Widget scaledTrendLine(BuildContext context) => _card(
   const TrendLine.scaled(
     values: _values,
-    highLabel: '72.5',
-    lowLabel: '70.6',
+    startValue: '72.5',
+    endValue: '70.6',
     startLabel: 'Aug 26',
     endLabel: 'Nov 18',
     semanticLabel: '[VALUE], last 12 weeks',

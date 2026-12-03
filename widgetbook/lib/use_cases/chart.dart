@@ -18,8 +18,10 @@ Widget lineChart(BuildContext context) => _page(
     target: context.knobs.boolean(label: 'Target', initialValue: true)
         ? 52
         : null,
+    startValue: '[VALUE]',
+    endValue: '[VALUE]',
     startLabel: '12 weeks ago',
-    endLabel: 'now · [VALUE]',
+    endLabel: 'now',
     semanticLabel: 'Value over 12 weeks with a target line',
   ),
 );
@@ -31,6 +33,8 @@ Widget lineChartLocked(BuildContext context) => _page(
     title: 'Value',
     values: _values,
     pointLabel: (i) => '[VALUE] · week ${i + 1}',
+    startValue: '[VALUE]',
+    endValue: '[VALUE]',
     startLabel: '12 weeks ago',
     endLabel: 'now',
     semanticLabel: 'Value over 12 weeks',

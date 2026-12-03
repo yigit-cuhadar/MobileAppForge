@@ -17,7 +17,7 @@ import 'numbers.dart';
 /// ends a drag under way. The last step is the last one that does not pass
 /// [max].
 class NumberPicker extends StatefulWidget {
-  /// The chosen value large in mono with smaller faded neighbours above and
+  /// The chosen value large with smaller faded neighbours above and
   /// below; dragging up picks larger values.
   const NumberPicker.wheel({
     super.key,
@@ -294,7 +294,7 @@ class _NumberPickerState extends State<NumberPicker>
         style: style.data.copyWith(
           fontSize: _along(d, _wheelSizes),
           height: 1,
-          fontWeight: centre ? FontWeight.w600 : FontWeight.w400,
+          fontWeight: centre ? FontWeight.w600 : FontWeight.w500,
           color: (centre ? colors.ink : colors.inkMuted).withValues(
             alpha: _along(d, _wheelOpacities),
           ),

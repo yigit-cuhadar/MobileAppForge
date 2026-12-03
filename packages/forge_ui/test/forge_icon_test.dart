@@ -10,6 +10,7 @@ const _all = [
   ForgeIcons.backspace,
   ForgeIcons.barChart,
   ForgeIcons.block,
+  ForgeIcons.calculate,
   ForgeIcons.check,
   ForgeIcons.checkCircle,
   ForgeIcons.chevronLeft,
