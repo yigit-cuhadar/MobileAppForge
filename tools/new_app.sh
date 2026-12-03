@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Creates apps/<name> from the template.
 # Usage: tools/new_app.sh <name> <org> --team=<id> [--bundle-id=<id>]
-#          [--local] [--no-functions] [--github]
+#          [--macos] [--local] [--no-functions] [--github]
 #   <name>     snake_case app name, e.g. habit_tracker
 #   <org>      reverse-domain prefix, e.g. com.yigitcuhadar
 #   --team=<id>  the Apple Developer team that signs the app (LOCAL.md);
 #              flutter create would take whatever team this Mac's keychain has
 #   --bundle-id=<id>  exact iOS bundle id / Android applicationId, when it
 #              should not be <org>.<name>. Permanent once published.
+#   --macos    add a macOS app with the iOS bundle id (one App ID, so one
+#              purchase covers both)
 #   --local    depend on packages by path instead of the latest forge tag
 #              (forge_functions by file:, built first)
 #   --no-functions  leave out functions/ (Cloud Functions on forge_functions)
@@ -15,12 +17,13 @@
 #   --github   create the private repo yigit-cuhadar/<name> and push
 set -euo pipefail
 name="${1:?app name}"; org="${2:?org, e.g. com.example}"; shift 2
-local=false; github=false; functions=true; bundle=""; team=""
+local=false; github=false; functions=true; macos=false; bundle=""; team=""
 for arg in "$@"; do
   case "$arg" in
     --local) local=true ;;
     --no-functions) functions=false ;;
     --github) github=true ;;
+    --macos) macos=true ;;
     --bundle-id=*) bundle="${arg#*=}" ;;
     --team=*) team="${arg#*=}" ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
@@ -50,13 +53,16 @@ if ! $local; then
   fi
 fi
 
-flutter create --org "$org" --project-name "$name" --platforms ios,android "$app" >/dev/null
+platforms=ios,android
+$macos && platforms+=,macos
+flutter create --org "$org" --project-name "$name" --platforms "$platforms" "$app" >/dev/null
 # From here a failure leaves a partial app: say where, and that it must go.
 set -E
 trap 'echo "new_app.sh failed at line $LINENO ($BASH_COMMAND); delete $app before trying again" >&2' ERR
 cd "$app"
 rm -f lib/main.dart test/widget_test.dart README.md
 cp -R "$forge/template/." .
+$macos || rm -rf macos
 # Lines between `functions:start` and `functions:end` comments exist only
 # with functions/, those between `no-functions:start` and `no-functions:end`
 # only without; the marker lines always go.
@@ -84,6 +90,12 @@ perl -pi -e 's/^(\s*)DEVELOPMENT_TEAM = [^;]*;\n//' ios/Runner.xcodeproj/project
 perl -pi -e "s|^(\\s*)(PRODUCT_BUNDLE_IDENTIFIER = )|\\1DEVELOPMENT_TEAM = $team;\\n\\1\\2|" \
   ios/Runner.xcodeproj/project.pbxproj
 
+if $macos; then
+  # The macOS Runner takes its team and bundle id from this file.
+  printf '\n// Signs with the given team, like the iOS app.\nDEVELOPMENT_TEAM = %s\n' "$team" \
+    >> macos/Runner/Configs/AppInfo.xcconfig
+fi
+
 # Firebase needs iOS 15+.
 sed -i.bak 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/' \
   ios/Runner.xcodeproj/project.pbxproj
@@ -91,6 +103,8 @@ rm -f ios/Runner.xcodeproj/project.pbxproj.bak
 
 # Analytics and Crashlytics start off natively; forge_firebase's Telemetry
 # turns them on for a user who agreed. Edited as text to keep comments.
+plists=(ios/Runner/Info.plist)
+$macos && plists+=(macos/Runner/Info.plist)
 perl -0pi -e 's|<dict>\n|<dict>
 \t<!-- Analytics and Crashlytics collect nothing until the user agrees;
 \t     the app turns them on (forge_firebase Telemetry). -->
@@ -103,7 +117,7 @@ perl -0pi -e 's|<dict>\n|<dict>
 \t<false/>
 \t<key>GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_PERSONALIZATION_SIGNALS</key>
 \t<false/>
-|' ios/Runner/Info.plist
+|' "${plists[@]}"
 perl -0pi -e 's|(\n\s*</application>)|
         <!-- Analytics and Crashlytics collect nothing until the user agrees;
              the app turns them on (forge_firebase Telemetry). -->
@@ -134,6 +148,13 @@ if [ -n "$bundle" ]; then
     s/PRODUCT_BUNDLE_IDENTIFIER = [A-Za-z0-9._-]+\.RunnerTests;/PRODUCT_BUNDLE_IDENTIFIER = $bundle.RunnerTests;/" \
     ios/Runner.xcodeproj/project.pbxproj
   rm -f android/app/build.gradle.kts.bak ios/Runner.xcodeproj/project.pbxproj.bak
+  if $macos; then
+    sed -i.bak "s/^PRODUCT_BUNDLE_IDENTIFIER = .*/PRODUCT_BUNDLE_IDENTIFIER = $bundle/" \
+      macos/Runner/Configs/AppInfo.xcconfig
+    sed -i.bak -E "s/PRODUCT_BUNDLE_IDENTIFIER = [A-Za-z0-9._-]+\.RunnerTests;/PRODUCT_BUNDLE_IDENTIFIER = $bundle.RunnerTests;/" \
+      macos/Runner.xcodeproj/project.pbxproj
+    rm -f macos/Runner/Configs/AppInfo.xcconfig.bak macos/Runner.xcodeproj/project.pbxproj.bak
+  fi
 fi
 
 packages=(forge_core forge_ui forge_firebase forge_auth forge_account forge_support

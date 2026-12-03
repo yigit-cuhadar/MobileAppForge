@@ -24,6 +24,12 @@ class PlatformDeviceDetails implements DeviceDetailsSource {
           '${android.manufacturer} ${android.model}',
         ),
       ),
+      TargetPlatform.macOS => await _device.macOsInfo.then(
+        (mac) => (
+          '${mac.majorVersion}.${mac.minorVersion}.${mac.patchVersion}',
+          mac.model,
+        ),
+      ),
       _ => ('', ''),
     };
     return DeviceDetails(

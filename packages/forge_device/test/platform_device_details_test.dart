@@ -68,12 +68,40 @@ void main() {
     expect(details.locale, 'en-GB');
   });
 
-  test('leaves the OS and model empty on another platform', () async {
+  test('reads the macOS version and the model', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    when(() => device.macOsInfo).thenAnswer(
+      (_) async => MacOsDeviceInfo.setMockInitialValues(
+        computerName: 'Mac',
+        hostName: '',
+        arch: 'arm64',
+        model: 'MacBookPro18,3',
+        modelName: 'MacBook Pro',
+        kernelVersion: '',
+        osRelease: 'Version 15.1 (Build 24B83)',
+        majorVersion: 15,
+        minorVersion: 1,
+        patchVersion: 0,
+        activeCPUs: 8,
+        memorySize: 0,
+        cpuFrequency: 0,
+        systemGUID: '',
+      ),
+    );
 
     final details = await PlatformDeviceDetails(device).read();
 
     expect(details.platform, 'macos');
+    expect(details.osVersion, '15.1.0');
+    expect(details.deviceModel, 'MacBookPro18,3');
+  });
+
+  test('leaves the OS and model empty on another platform', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+
+    final details = await PlatformDeviceDetails(device).read();
+
+    expect(details.platform, 'linux');
     expect(details.osVersion, '');
     expect(details.deviceModel, '');
     verifyZeroInteractions(device);

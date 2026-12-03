@@ -58,9 +58,11 @@ GoRouter buildRouter(AuthCubit auth) {
           tagline: '',
           onTerms: () {},
           onPrivacy: () {},
-          // Apple on iOS only: elsewhere it would need a Services ID.
+          // Apple on Apple platforms only: elsewhere it would need a
+          // Services ID.
           providers: [
-            if (defaultTargetPlatform == TargetPlatform.iOS)
+            if (defaultTargetPlatform
+                case TargetPlatform.iOS || TargetPlatform.macOS)
               SocialProvider.apple,
           ],
         ),
