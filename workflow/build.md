@@ -4,9 +4,10 @@
 
 1. `tools/new_app.sh <name> <org> --team=<id> --github`, the Apple team
    from `LOCAL.md` — confirm the repo name with the user first; it creates
-   a private GitHub repo. The app starts with
-   email and, on iOS, Sign in with Apple (Android would need a Services
-   ID), Settings (Help & feedback, analytics consent, Delete account) and
+   a private GitHub repo. Add `--macos` for a Mac app: it shares the iOS
+   bundle id, so one App ID, one Firebase app and one purchase cover both.
+   The app starts with email and, on iOS and macOS, Sign in with Apple
+   (Android would need a Services ID), Settings (Help & feedback, analytics consent, Delete account) and
    `functions/` exporting `forge_functions`' `deleteAccount` and
    `guestCleanupNightly`. Add `--no-functions` for an app without accounts
    (see step 4); it leaves out `functions/` and Delete account.
@@ -30,7 +31,7 @@
        scaffold, as `firebase.json` cannot enable Apple and the API that
        could needs billing. The owner opens Authentication › Sign-in method
        › Add new provider › Apple in both projects and saves it with every
-       field empty (iOS only: no Services ID or key).
+       field empty (Apple platforms only: no Services ID or key).
    - Cloud Functions, unless scaffolded with `--no-functions`: they need the
      Blaze plan, so ask the user to enable it on both projects first (a paid
      service). Set `REGION` in `functions/src/config.ts` and
@@ -41,7 +42,7 @@
        & Profiles › Keys, Sign in with Apple, primary App ID the app's) or
        adds the app to an existing one, and downloads its `.p8`. Fill
        `keyId` in `functions/src/config.ts` (`clientId` is the
-       bundle id already). No Services ID: the app offers Apple on iOS only.
+       bundle id already). No Services ID: the app offers Apple on Apple platforms only.
      - Store the `.p8` as the `APPLE_SIGN_IN_KEY` secret in both projects:
        `firebase functions:secrets:set APPLE_SIGN_IN_KEY --project <id>
        --data-file <path to the .p8>` (the owner gives the path; the key
@@ -77,7 +78,8 @@
    picks opt-in (false, the template's) or opt-out (true) for a user who
    never answered, as the spec says; it goes to both `initFirebase` and
    forge_account.
-5. `flutter run` on the iOS simulator; confirm sign-up (email and Apple), sending feedback
+5. `flutter run` on the iOS simulator, and with `--macos` on `-d macos`;
+   confirm sign-up (email and Apple), sending feedback
    and, once functions are deployed, deleting an account work end to end.
    Commit, push, tick nothing yet.
 

@@ -15,7 +15,7 @@ from this file.
 | Path | Purpose |
 |---|---|
 | `workflow/` | One file per phase. Read only the phase you are in. |
-| `packages/` | The shared `forge_*` packages. Every app starts with `forge_core`, `forge_ui`, `forge_firebase`, `forge_auth` (email; Sign in with Apple on iOS), `forge_account` (consent, account deletion), `forge_support` (feedback) and `forge_device`, and with `functions/` on `forge_functions` (`deleteAccount`, guest cleanup) unless scaffolded with `--no-functions`. |
+| `packages/` | The shared `forge_*` packages. Every app starts with `forge_core`, `forge_ui`, `forge_firebase`, `forge_auth` (email; Sign in with Apple on iOS and macOS), `forge_account` (consent, account deletion), `forge_support` (feedback) and `forge_device`, and with `functions/` on `forge_functions` (`deleteAccount`, guest cleanup) unless scaffolded with `--no-functions`. |
 | `template/` | Overlay copied onto `flutter create` by `tools/new_app.sh`. |
 | `tools/` | Scripts; each opens with its own usage. |
 | `design/studio.html` | MobileAppForge Studio, the shared components' design. An app's is `apps/<name>/design/studio.html`. |
@@ -175,7 +175,9 @@ Packages test their widgets' behaviour (gestures, callbacks) with widget tests.
 The machine is in `LOCAL.md`.
 
 - One simulator at a time. Device checks run on iOS; an Android check runs
-  only on the emulator, after the iOS check, never beside a simulator.
+  only on the emulator, after the iOS check, never beside a simulator. An
+  app with a macOS target is also checked as a Mac app, never beside a
+  simulator.
 - No Firebase Emulator on this machine: develop against the app's `-dev`
   project. The emulator runs only in CI, where it tests the app's
   security rules (`rules_test/`).
