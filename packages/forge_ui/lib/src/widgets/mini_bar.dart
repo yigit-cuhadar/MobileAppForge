@@ -6,7 +6,7 @@ import '../spacing.dart';
 import '../theme/forge_style.dart';
 
 /// A 56px accent-soft strip (taller at large text) right above the navigation bar while something
-/// runs: its [icon], [title], a mono [detail] that counts, and an up
+/// runs: its [icon], [title], a [detail] that counts, and an up
 /// chevron. A tap opens what runs.
 class MiniBar extends StatelessWidget {
   const MiniBar({

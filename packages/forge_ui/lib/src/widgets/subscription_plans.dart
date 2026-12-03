@@ -42,7 +42,7 @@ class SubscriptionPlan {
   /// ("Yearly · 7 days free").
   final String name;
 
-  /// In mono: "$59.99 / year" in rows and single, "$59.99" in tiles.
+  /// "$59.99 / year" in rows and single, "$59.99" in tiles.
   final String price;
 
   /// The full renewal terms under the main button while this plan is
@@ -632,7 +632,7 @@ class _PlanBox extends StatelessWidget {
   }
 }
 
-/// The single layout's plan: the name line, a large mono price and the
+/// The single layout's plan: the name line, a large price and the
 /// detail, in a 1.5px accent outline.
 class _SinglePlan extends StatelessWidget {
   const _SinglePlan(this.plan);

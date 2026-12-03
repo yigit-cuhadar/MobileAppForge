@@ -44,6 +44,121 @@ double scaleY(double value, double min, double max, double top, double bottom) {
 double scaleBarY(double value, double max, double top, double bottom) =>
     max <= 0 ? bottom : scaleY(value, 0, max, top, bottom);
 
+/// The area of a single series' line: [points] down to [bottom], in [color]
+/// at 7%.
+void paintLineArea(
+  Canvas canvas,
+  List<Offset> points,
+  double bottom,
+  Color color,
+) {
+  if (points.length < 2) return;
+  canvas.drawPath(
+    Path()..addPolygon([
+      ...points,
+      Offset(points.last.dx, bottom),
+      Offset(points.first.dx, bottom),
+    ], true),
+    Paint()..color = color.withValues(alpha: 0.07),
+  );
+}
+
+/// The dot on a line's last point: [color] to [radius], with a 2px ring in
+/// the [surface] colour.
+void paintEndDot(
+  Canvas canvas,
+  Offset at,
+  double radius,
+  Color color,
+  Color surface,
+) {
+  canvas
+    ..drawCircle(at, radius, Paint()..color = color)
+    ..drawCircle(
+      at,
+      radius,
+      Paint()
+        ..color = surface
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+}
+
+/// A value written above a line's point, 11px: the first one medium in
+/// ink-muted at the plot's left edge, the last one semibold in ink with its
+/// right edge at the point. A [dot] colour puts a small dot before it, for
+/// the values of several series. Positioned, so it goes in the plot's Stack.
+class PointValueLabel extends StatelessWidget {
+  const PointValueLabel.first({super.key, required this.at, required this.text})
+    : last = false,
+      dot = null;
+
+  const PointValueLabel.last({
+    super.key,
+    required this.at,
+    required this.text,
+    this.dot,
+  }) : last = true;
+
+  /// The point the value belongs to, in the Stack's coordinates.
+  final Offset at;
+  final String text;
+  final bool last;
+  final Color? dot;
+
+  /// How far above the point the label's bottom sits.
+  static const double firstRise = 5;
+  static const double lastRise = 12;
+
+  /// The room a label takes in a stack of them: its line and a gap.
+  static const double step = 15;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = ForgeStyle.of(context);
+    final colors = style.colors;
+    final label = Text(
+      text,
+      maxLines: 1,
+      softWrap: false,
+      style: style.data.copyWith(
+        fontSize: 11,
+        height: 1,
+        fontWeight: last ? FontWeight.w600 : FontWeight.w500,
+        color: last ? colors.ink : colors.inkMuted,
+      ),
+    );
+    final dot = this.dot;
+    return Positioned(
+      left: last ? at.dx : 0,
+      top: at.dy - (last ? lastRise : firstRise),
+      child: FractionalTranslation(
+        translation: Offset(last ? -1 : 0, -1),
+        // The chart's own label tells screen readers what it shows.
+        child: ExcludeSemantics(
+          child: dot == null
+              ? label
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: Gap.xs,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: dot,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    label,
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The index of the x in [xs] nearest to [x].
 int nearest(List<double> xs, double x) {
   var best = 0;

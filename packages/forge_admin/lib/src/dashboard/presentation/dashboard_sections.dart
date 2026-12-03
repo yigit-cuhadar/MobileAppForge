@@ -67,6 +67,8 @@ class _LineOverTime extends StatelessWidget {
       values: [for (final point in points) point.value],
       pointLabel: (i) =>
           '${format(points[i].value)} · ${shortDayLabel(points[i].day)}',
+      startValue: format(points.first.value),
+      endValue: format(points.last.value),
       startLabel: shortDayLabel(points.first.day),
       endLabel: shortDayLabel(points.last.day),
       semanticLabel:

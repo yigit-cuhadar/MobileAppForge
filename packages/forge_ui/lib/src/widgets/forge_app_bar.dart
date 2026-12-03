@@ -15,29 +15,29 @@ import 'header_layout.dart';
 class ForgeAppBar extends StatelessWidget implements PreferredSizeWidget {
   const ForgeAppBar({
     super.key,
-    required String this.title,
+    required this.title,
     this.actions = const [],
     this.back = true,
   }) : leading = null,
        value = null,
        subtitle = null;
 
-  /// In place of the title, a large mono [value] (a running timer) at the
-  /// left with the [subtitle] under it, after the [leading] action (a down
-  /// chevron that minimises the page). Actions here are a small Button,
-  /// which shows its loading state while its work runs, and ⋯. Larger text
-  /// grows the bar: the subtitle wraps, and when the actions no longer fit
-  /// beside the value they go under it, at the end.
+  /// After the [leading] action (a down chevron that minimises the page)
+  /// comes the [title] over an optional [subtitle], each on one line; at
+  /// the end the [value] (a running timer), then the actions: a small
+  /// Button, which shows its loading state while its work runs, and ⋯.
+  /// Larger text grows the bar: when the value and actions no longer fit
+  /// beside the title block they go under it, at the end.
   const ForgeAppBar.value({
     super.key,
     required Widget this.leading,
+    required this.title,
+    this.subtitle,
     required String this.value,
-    required String this.subtitle,
     this.actions = const [],
-  }) : title = null,
-       back = false;
+  }) : back = false;
 
-  final String? title;
+  final String title;
   final Widget? leading;
   final String? value;
   final String? subtitle;
@@ -50,9 +50,6 @@ class ForgeAppBar extends StatelessWidget implements PreferredSizeWidget {
   final bool back;
 
   static const double height = 52;
-
-  /// The value form's height at normal text, and its least.
-  static const double valueHeight = 68;
 
   /// The value form's preferred size: no cap, so a Scaffold lets it take
   /// the height it lays out at. A widget wrapping the form passes it on.
@@ -93,7 +90,7 @@ class ForgeAppBar extends StatelessWidget implements PreferredSizeWidget {
             middle: Semantics(
               header: true,
               child: Text(
-                title!,
+                title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleLarge,
@@ -109,63 +106,87 @@ class ForgeAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   Widget _valueBar(BuildContext context, String value) {
     final style = ForgeStyle.of(context);
-    // Larger text wraps the subtitle instead of cutting it, and moves the
-    // actions under the value when they no longer fit beside it.
+    final text = Theme.of(context).textTheme;
+    // Larger text moves the value and actions under the title block when
+    // they no longer fit beside it.
     final scaled = MediaQuery.textScalerOf(context).scale(1) > 1;
-    final valueRow = <Widget>[
-      leading!,
-      Expanded(
-        child: Semantics(
-          header: true,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // A timer never breaks; it scales down where it must.
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  value,
+    final subtitle = this.subtitle;
+    final titleRow = Row(
+      spacing: _gap,
+      children: [
+        leading!,
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
                   maxLines: 1,
-                  style: style.dataLg.copyWith(fontSize: 28, height: 32 / 28),
+                  overflow: TextOverflow.ellipsis,
+                  style: text.titleMedium,
                 ),
-              ),
-              Text(
-                subtitle!,
-                maxLines: scaled ? null : 1,
-                overflow: scaled ? null : TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelMedium!.copyWith(
-                  fontWeight: FontWeight.w400,
-                  color: style.colors.inkMuted,
-                ),
-              ),
-            ],
+                if (subtitle != null)
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.labelMedium!.copyWith(
+                      fontWeight: FontWeight.w400,
+                      color: style.colors.inkMuted,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
+      ],
+    );
+    final end = [
+      Text(
+        value,
+        maxLines: 1,
+        style: style.data.copyWith(
+          fontSize: 17,
+          height: 22 / 17,
+          fontWeight: FontWeight.w600,
+          color: style.colors.ink,
+        ),
       ),
+      ...actions,
     ];
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: valueHeight),
+      constraints: const BoxConstraints(minHeight: height),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(Gap.xs, Gap.md, Gap.xs, Gap.xs),
-        // At normal text the cut subtitle leaves the actions beside it.
-        child: !scaled || actions.isEmpty
-            ? Row(spacing: Gap.xs, children: [...valueRow, ...actions])
-            : HeaderLayout(
-                gap: Gap.xs,
+        padding: const EdgeInsets.fromLTRB(14, Gap.xs, Gap.xs, Gap.xs),
+        child: scaled
+            ? HeaderLayout(
+                gap: _gap,
                 children: [
-                  Row(spacing: Gap.xs, children: valueRow),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: Gap.xs,
-                    children: actions,
+                  titleRow,
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: _gap,
+                    runSpacing: _gap,
+                    children: end,
                   ),
+                ],
+              )
+            : Row(
+                spacing: _gap,
+                children: [
+                  Expanded(child: titleRow),
+                  ...end,
                 ],
               ),
       ),
     );
   }
+
+  static const double _gap = 6;
 
   /// [bar] on the page's ground, under the status bar.
   Widget _frame(BuildContext context, Widget bar) {

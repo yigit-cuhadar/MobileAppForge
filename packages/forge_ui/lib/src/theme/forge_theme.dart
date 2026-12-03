@@ -93,15 +93,9 @@ abstract final class ForgeTheme {
           colors: p,
           radii: radii,
           cardBorder: cardBorder,
-          data: _mono(preset, p, 12, 16, FontWeight.w400),
-          figures: _sans(
-            preset,
-            p,
-            12,
-            16,
-            FontWeight.w400,
-          ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-          dataLg: _mono(preset, p, 22, 26, FontWeight.w400),
+          data: _figure(preset, p, 12, 16, FontWeight.w400),
+          dataLg: _figure(preset, p, 22, 26, FontWeight.w600),
+          mono: _mono(preset, p, 12, 16, FontWeight.w400),
           buttonLg: _sans(preset, p, 15, 20, FontWeight.w600),
           heading: _sans(
             preset,
@@ -484,7 +478,7 @@ abstract final class ForgeTheme {
       FontWeight.w600,
     ).copyWith(letterSpacing: -0.9),
     // stat: a big figure
-    headlineSmall: _mono(
+    headlineSmall: _figure(
       preset,
       p,
       28,
@@ -548,4 +542,18 @@ abstract final class ForgeTheme {
     fontFamily: preset.mono,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
+
+  static TextStyle _figure(
+    ForgePreset preset,
+    ForgePalette p,
+    double size,
+    double lineHeight,
+    FontWeight weight,
+  ) => _sans(
+    preset,
+    p,
+    size,
+    lineHeight,
+    weight,
+  ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 }

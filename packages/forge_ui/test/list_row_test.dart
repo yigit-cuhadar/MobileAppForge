@@ -118,30 +118,31 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a data detail is mono with its note after a dot in accent', (
-    tester,
-  ) async {
-    await pump(
-      tester,
-      const ListRow(
-        title: 'Item title',
-        detail: '3 × 6–8',
-        dataDetail: true,
-        detailNote: 'Note',
-      ),
-    );
+  testWidgets(
+    'a data detail has tabular figures with its note after a dot in accent',
+    (tester) async {
+      await pump(
+        tester,
+        const ListRow(
+          title: 'Item title',
+          detail: '3 × 6–8',
+          dataDetail: true,
+          detailNote: 'Note',
+        ),
+      );
 
-    final context = tester.element(find.byType(ListRow));
-    final style = ForgeStyle.of(context);
-    final detail = tester.widget<Text>(find.text('3 × 6–8 · Note'));
-    expect(detail.style?.fontFamily, style.data.fontFamily);
-    expect(detail.style?.color, style.colors.inkMuted);
-    final note = (detail.textSpan! as TextSpan).children!.last as TextSpan;
-    expect(note.text, 'Note');
-    expect(note.style?.fontFamily, isNot(style.data.fontFamily));
-    expect(note.style?.color, style.colors.accent);
-    expect(note.style?.fontWeight, FontWeight.w600);
-  });
+      final context = tester.element(find.byType(ListRow));
+      final style = ForgeStyle.of(context);
+      final detail = tester.widget<Text>(find.text('3 × 6–8 · Note'));
+      expect(detail.style?.fontFeatures, style.data.fontFeatures);
+      expect(detail.style?.color, style.colors.inkMuted);
+      final note = (detail.textSpan! as TextSpan).children!.last as TextSpan;
+      expect(note.text, 'Note');
+      expect(note.style?.fontFeatures, isNull);
+      expect(note.style?.color, style.colors.accent);
+      expect(note.style?.fontWeight, FontWeight.w600);
+    },
+  );
 
   testWidgets('a destructive row has its title in danger', (tester) async {
     await pump(tester, const ListRow(title: 'Delete', destructive: true));
@@ -540,15 +541,15 @@ void main() {
     );
     final data = ForgeStyle.of(tester.element(find.byType(Scaffold)))
         .data
-        .fontFamily;
+        .fontFeatures;
     TextStyle style(String t) => tester.widget<Text>(find.text(t)).style!;
 
-    expect(style('80 × 8').fontFamily, data);
+    expect(style('80 × 8').fontFeatures, data);
     expect(style('80 × 8').color, colors(tester).ink);
-    expect(style('Item detail').fontFamily, isNot(data));
-    expect(style('[VALUE]').fontFamily, data);
+    expect(style('Item detail').fontFeatures, isNot(data));
+    expect(style('[VALUE]').fontFeatures, data);
     expect(style('[VALUE]').color, colors(tester).inkMuted);
-    expect(style('Item title').fontFamily, isNot(data));
+    expect(style('Item title').fontFeatures, isNot(data));
   });
 
   testWidgets('a muted row has its title in ink-muted', (tester) async {

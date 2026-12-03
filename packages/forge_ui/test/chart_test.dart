@@ -17,6 +17,12 @@ void main() {
     ),
   );
 
+  /// Text of a point's tag, not the value labels above the line's ends.
+  Finder tagText(String text) => find.byWidgetPredicate(
+    (w) =>
+        w is Text && w.data == text && w.style?.fontWeight == FontWeight.w400,
+  );
+
   ForgePalette colors(WidgetTester tester) =>
       ForgeStyle.of(tester.element(find.byType(Scaffold))).colors;
 
@@ -27,10 +33,46 @@ void main() {
       values: const [5, 4, 3, 2],
       pointLabel: (i) => 'Point $i',
       target: 1,
+      startValue: '5',
+      endValue: '2',
       startLabel: '12 weeks ago',
       endLabel: 'now · [VALUE]',
       semanticLabel: 'Value over 12 weeks',
     );
+
+    testWidgets('writes the first value above the first point and the last '
+        'above the last, with an area under the line', (tester) async {
+      await pump(tester, line());
+
+      final first = tester.getRect(find.text('5'));
+      final last = tester.getRect(find.text('2'));
+      final box = tester.getRect(find.bySemanticsLabel('Value over 12 weeks'));
+      expect(first.left, box.left);
+      expect(last.right, lessThan(box.right));
+      expect(
+        tester.widget<Text>(find.text('5')).style,
+        isA<TextStyle>()
+            .having((t) => t.fontSize, 'size', 11)
+            .having((t) => t.fontWeight, 'weight', FontWeight.w500),
+      );
+      expect(
+        tester.widget<Text>(find.text('2')).style,
+        isA<TextStyle>()
+            .having((t) => t.fontSize, 'size', 11)
+            .having((t) => t.fontWeight, 'weight', FontWeight.w600),
+      );
+      final plot = find.byWidgetPredicate(
+        (w) =>
+            w is CustomPaint &&
+            w.painter.runtimeType.toString() == '_LinePainter',
+      );
+      expect(
+        plot,
+        paints
+          ..path(color: colors(tester).success)
+          ..path(color: colors(tester).accent.withValues(alpha: 0.07)),
+      );
+    });
 
     testWidgets('a tap shows the nearest point in a tag', (tester) async {
       await pump(tester, line());
@@ -193,6 +235,8 @@ void main() {
           title: 'Value',
           values: const [5, 4, 3, 2],
           pointLabel: (i) => 'Point $i',
+          startValue: '5',
+          endValue: '2',
           startLabel: 'Start',
           endLabel: 'End',
           semanticLabel: 'Value over 12 weeks',
@@ -672,6 +716,83 @@ void main() {
       expect(gets, 1);
     });
 
+    Finder plotPainter() => find.byWidgetPredicate(
+      (w) =>
+          w is CustomPaint &&
+          w.painter.runtimeType.toString() == '_PlotPainter',
+    );
+
+    testWidgets('one series has an area under it and both of its end values; '
+        'several have no area', (tester) async {
+      final one = [
+        ChartSeries(
+          label: 'Series A',
+          points: [at(0, 3), at(40, 2), at(83, 1)],
+          format: format,
+          look: SeriesLook.accent,
+        ),
+      ];
+      await pump(tester, chart(series: one));
+      final area = colors(tester).accent.withValues(alpha: 0.07);
+      expect(plotPainter(), paints..path(color: area));
+      expect(find.text('3.0'), findsOneWidget);
+      expect(find.text('1.0'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.text('1.0')).style?.fontWeight,
+        FontWeight.w600,
+      );
+
+      await pump(
+        tester,
+        chart(
+          series: [
+            ...one,
+            ChartSeries(
+              label: 'Series C',
+              points: [at(0, 30), at(40, 20), at(83, 10)],
+              format: format,
+              look: SeriesLook.success,
+            ),
+          ],
+        ),
+      );
+      expect(plotPainter(), isNot(paints..path(color: area)));
+      // Each series' last value, no first values.
+      expect(find.text('1.0'), findsOneWidget);
+      expect(find.text('10.0'), findsOneWidget);
+      expect(find.text('3.0'), findsNothing);
+      expect(find.text('30.0'), findsNothing);
+    });
+
+    testWidgets('end values that would collide stack, the lower one first', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        chart(
+          series: [
+            ChartSeries(
+              label: 'Series A',
+              points: [at(0, 3), at(83, 1)],
+              format: (v) => 'a$v',
+              look: SeriesLook.accent,
+            ),
+            ChartSeries(
+              label: 'Series C',
+              points: [at(0, 3), at(83, 1)],
+              format: (v) => 'c$v',
+              look: SeriesLook.success,
+            ),
+          ],
+        ),
+      );
+
+      final a = tester.getRect(find.text('a1.0'));
+      final c = tester.getRect(find.text('c1.0'));
+      expect(c.bottom, lessThanOrEqualTo(a.top));
+      expect(a.right, moreOrLessEquals(c.right, epsilon: 0.01));
+    });
+
     testWidgets('chips report taps', (tester) async {
       final tapped = <int>[];
       var adds = 0;
@@ -693,8 +814,8 @@ void main() {
       await tester.tapAt(Offset(box.right - 4, box.bottom - 4));
       await tester.pump();
       expect(find.text('Day 11/16'), findsOneWidget);
-      expect(find.text('1.0'), findsOneWidget);
-      expect(find.text('30.0'), findsNothing);
+      expect(tagText('1.0'), findsOneWidget);
+      expect(tagText('30.0'), findsNothing);
 
       // Day 40 of 84 lies just left of the middle; only Series A has it.
       await tester.tapAt(
@@ -984,47 +1105,55 @@ void main() {
       return Rect.fromLTRB(box.left + 40, box.top, box.right, box.bottom);
     }
 
-    testWidgets('a line of one point keeps its dot; longer lines have none', (
-      tester,
-    ) async {
-      await pump(
-        tester,
-        MultiSeriesChart.shared(
-          title: 'Series',
-          series: [
-            ChartSeries(
-              label: 'Series A',
-              points: [week(3, 0.4)],
-              format: percent,
-              look: SeriesLook.accent,
-            ),
-            ChartSeries(
-              label: 'Series B',
-              points: [week(0, 0.2), week(5, 0.3)],
-              format: percent,
-              look: SeriesLook.info,
-            ),
-          ],
-          gridlines: const [
-            (value: 0, label: '0%'),
-            (value: 0.5, label: '50%'),
-          ],
-          from: DateTime(2025, 8, 25),
-          to: DateTime(2025, 11, 16),
-          dateLabel: (day) => 'Week of ${day.month}/${day.day}',
-          startLabel: 'Aug 25',
-          endLabel: 'Nov 16',
-          semanticLabel: 'Two series over 12 weeks',
-        ),
-      );
-      final plotPaint = find.byWidgetPredicate(
-        (w) =>
-            w is CustomPaint &&
-            w.painter.runtimeType.toString() == '_PlotPainter',
-      );
-      expect(plotPaint, paints..circle(color: colors(tester).accent));
-      expect(plotPaint, paintsExactlyCountTimes(#drawCircle, 1));
-    });
+    testWidgets(
+      'a line of one point keeps its plain dot; longer lines end in a '
+      'ringed one',
+      (tester) async {
+        await pump(
+          tester,
+          MultiSeriesChart.shared(
+            title: 'Series',
+            series: [
+              ChartSeries(
+                label: 'Series A',
+                points: [week(3, 0.4)],
+                format: percent,
+                look: SeriesLook.accent,
+              ),
+              ChartSeries(
+                label: 'Series B',
+                points: [week(0, 0.2), week(5, 0.3)],
+                format: percent,
+                look: SeriesLook.info,
+              ),
+            ],
+            gridlines: const [
+              (value: 0, label: '0%'),
+              (value: 0.5, label: '50%'),
+            ],
+            from: DateTime(2025, 8, 25),
+            to: DateTime(2025, 11, 16),
+            dateLabel: (day) => 'Week of ${day.month}/${day.day}',
+            startLabel: 'Aug 25',
+            endLabel: 'Nov 16',
+            semanticLabel: 'Two series over 12 weeks',
+          ),
+        );
+        final plotPaint = find.byWidgetPredicate(
+          (w) =>
+              w is CustomPaint &&
+              w.painter.runtimeType.toString() == '_PlotPainter',
+        );
+        // The lone dot, then the end dot's fill and its ring.
+        expect(plotPaint, paintsExactlyCountTimes(#drawCircle, 3));
+        expect(
+          plotPaint,
+          paints
+            ..circle(color: colors(tester).accent)
+            ..circle(color: colors(tester).info),
+        );
+      },
+    );
 
     testWidgets('the legend above the chart names each series with its '
         'line', (tester) async {
@@ -1095,15 +1224,15 @@ void main() {
       );
       await tester.pump();
       expect(find.text('Week of 9/1'), findsOneWidget);
-      expect(find.text('59%'), findsOneWidget);
-      expect(find.text('29%'), findsOneWidget);
-      expect(find.text('14%'), findsOneWidget);
+      expect(tagText('59%'), findsOneWidget);
+      expect(tagText('29%'), findsOneWidget);
+      expect(tagText('14%'), findsOneWidget);
 
       // The last week: Series B and C end earlier.
       await tester.tapAt(Offset(box.right - 4, box.center.dy));
       await tester.pump();
       expect(find.text('Week of 11/10'), findsOneWidget);
-      expect(find.text('49%'), findsOneWidget);
+      expect(tagText('49%'), findsOneWidget);
       expect(find.text('Series A'), findsNWidgets(2));
       expect(find.text('Series B'), findsOneWidget);
       expect(find.text('Series C'), findsOneWidget);
@@ -1121,6 +1250,8 @@ void main() {
           figure: '[VALUE]',
           caption: '[DETAIL] · Nov 10',
           values: const [5, 4, 4.5, 3],
+          startValue: '5',
+          endValue: '3',
           startLabel: '12 weeks ago · [VALUE]',
           endLabel: 'now · [VALUE]',
           semanticLabel: 'Value over the last 12 weeks',

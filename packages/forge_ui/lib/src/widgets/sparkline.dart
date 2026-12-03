@@ -14,7 +14,8 @@ import 'skeleton.dart';
 
 /// A trend in a card: the [title] with a chevron (the card opens its
 /// page), the latest [figure] and a [caption], then a 2px accent line over
-/// a soft accent-soft area with the first and last value under its ends.
+/// a 7% accent area with the first and last value above its ends and
+/// [startLabel] and [endLabel] under them.
 class Sparkline extends StatelessWidget {
   const Sparkline({
     super.key,
@@ -23,6 +24,8 @@ class Sparkline extends StatelessWidget {
     required String this.figure,
     required String this.caption,
     required List<double> this.values,
+    required String this.startValue,
+    required String this.endValue,
     required String this.startLabel,
     required String this.endLabel,
     required String this.semanticLabel,
@@ -42,6 +45,8 @@ class Sparkline extends StatelessWidget {
        onTap = null,
        caption = null,
        values = null,
+       startValue = null,
+       endValue = null,
        startLabel = null,
        endLabel = null,
        semanticLabel = null,
@@ -55,6 +60,8 @@ class Sparkline extends StatelessWidget {
       figure = null,
       caption = null,
       values = null,
+      startValue = null,
+      endValue = null,
       startLabel = null,
       endLabel = null,
       semanticLabel = null,
@@ -75,6 +82,8 @@ class Sparkline extends StatelessWidget {
        figure = null,
        caption = null,
        values = null,
+       startValue = null,
+       endValue = null,
        startLabel = null,
        endLabel = null,
        semanticLabel = null;
@@ -85,7 +94,11 @@ class Sparkline extends StatelessWidget {
   final String? caption;
   final List<double>? values;
 
-  /// The first and the last value, written under the line's ends.
+  /// The first and the last value, written above the line's ends.
+  final String? startValue;
+  final String? endValue;
+
+  /// Written under the line's ends, such as when they were.
   final String? startLabel;
   final String? endLabel;
 
@@ -98,16 +111,15 @@ class Sparkline extends StatelessWidget {
 
   static const double _lineHeight = 64;
 
+  /// The room above the line for its labels.
+  static const double _labelRoom = 16;
+
   @override
   Widget build(BuildContext context) {
     final style = ForgeStyle.of(context);
     final colors = style.colors;
     final text = Theme.of(context).textTheme;
-    final stat = text.titleMedium!.copyWith(
-      fontSize: 28,
-      height: 32 / 28,
-      letterSpacing: -0.84,
-    );
+    final stat = text.headlineSmall!;
     final titleRow = Row(
       spacing: Gap.sm,
       children: [
@@ -129,34 +141,43 @@ class Sparkline extends StatelessWidget {
         Semantics(
           container: true,
           label: semanticLabel,
-          child: SizedBox(
-            height: _lineHeight,
-            child: CustomPaint(
-              painter: _SparkPainter(
-                values: values!,
-                line: colors.accent,
-                area: colors.accentSoft,
+          child: Padding(
+            padding: EdgeInsets.only(
+              top: MediaQuery.textScalerOf(context).scale(_labelRoom),
+            ),
+            child: SizedBox(
+              height: _lineHeight,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final size = Size(constraints.maxWidth, _lineHeight);
+                  final points = _SparkPainter.points(values!, size);
+                  return Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned.fill(
+                        child: CustomPaint(
+                          painter: _SparkPainter(
+                            values: values!,
+                            line: colors.accent,
+                            surface: colors.surface,
+                          ),
+                        ),
+                      ),
+                      if (points.isNotEmpty) ...[
+                        PointValueLabel.first(
+                          at: points.first,
+                          text: startValue!,
+                        ),
+                        PointValueLabel.last(at: points.last, text: endValue!),
+                      ],
+                    ],
+                  );
+                },
               ),
             ),
           ),
         ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          spacing: Gap.sm,
-          children: [
-            Text(
-              startLabel!,
-              style: style.data.copyWith(fontSize: 11, color: colors.inkMuted),
-            ),
-            Text(
-              endLabel!,
-              style: style.data.copyWith(
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
+        ChartEndLabels(start: startLabel!, end: endLabel!, size: 11),
       ],
       _State.empty => [
         if (figure != null) Text(figure!, style: stat),
@@ -244,12 +265,12 @@ class _SparkPainter extends CustomPainter {
   const _SparkPainter({
     required this.values,
     required this.line,
-    required this.area,
+    required this.surface,
   });
 
   final List<double> values;
   final Color line;
-  final Color area;
+  final Color surface;
 
   /// Room at the sides for the round caps.
   static const _side = 4.0;
@@ -257,23 +278,22 @@ class _SparkPainter extends CustomPainter {
   /// Room above and below the line.
   static const _end = 11.0;
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (values.isEmpty) return;
+  static List<Offset> points(List<double> values, Size size) {
+    if (values.isEmpty) return const [];
     final min = values.reduce(math.min);
     final max = values.reduce(math.max);
     final xs = spreadX(values.length, _side, size.width - _side);
-    final points = [
+    return [
       for (final (i, v) in values.indexed)
         Offset(xs[i], scaleY(v, min, max, _end, size.height - _end)),
     ];
-    final fill = Path()
-      ..addPolygon([
-        ...points,
-        Offset(points.last.dx, size.height),
-        Offset(points.first.dx, size.height),
-      ], true);
-    canvas.drawPath(fill, Paint()..color = area);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final points = _SparkPainter.points(values, size);
+    if (points.isEmpty) return;
+    paintLineArea(canvas, points, size.height, line);
     canvas.drawPath(
       Path()..addPolygon(points, false),
       Paint()
@@ -283,9 +303,10 @@ class _SparkPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
+    paintEndDot(canvas, points.last, 4.5, line, surface);
   }
 
   @override
   bool shouldRepaint(_SparkPainter old) =>
-      old.values != values || old.line != line || old.area != area;
+      old.values != values || old.line != line || old.surface != surface;
 }

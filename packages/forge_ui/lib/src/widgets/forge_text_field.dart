@@ -229,7 +229,7 @@ class _TextFormFieldState extends FormFieldState<String> {
   }
 }
 
-/// A compact number box at the end of a list row: the value in mono,
+/// A compact number box at the end of a list row: the value,
 /// right-aligned, with its [unit] small inside. The row's title is its
 /// [label], read out by screen readers. It takes taps across a 44px band.
 ///
@@ -317,7 +317,11 @@ class _ForgeNumberFieldState extends State<ForgeNumberField> {
     final style = ForgeStyle.of(context);
     final p = style.colors;
     final tall = widget._tall;
-    final value = style.data.copyWith(fontSize: tall ? 15 : 14, color: p.ink);
+    final value = style.data.copyWith(
+      fontSize: tall ? 15 : 14,
+      fontWeight: tall ? FontWeight.w500 : null,
+      color: p.ink,
+    );
     final text = Theme.of(context).textTheme;
     final side = widget.side;
     final border = widget.invalid

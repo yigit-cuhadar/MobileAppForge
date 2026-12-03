@@ -12,7 +12,7 @@ import 'step_progress.dart';
 
 /// A page of a one-question-per-page flow (onboarding, a guided setup):
 /// Back ([backLabel] to screen readers), a progress bar of [count] parts up
-/// to [step] and the mono [counterLabel] ("step / count") on top, the
+/// to [step] and the [counterLabel] ("step / count") on top, the
 /// question as [body] (an [OnboardingQuestionBody]) and its action
 /// ([actionLabel], Continue) full width at the bottom, with a spinner
 /// while [loading].

@@ -11,8 +11,8 @@ class ForgeStyle extends ThemeExtension<ForgeStyle> {
     required this.radii,
     required this.cardBorder,
     required this.data,
-    required this.figures,
     required this.dataLg,
+    required this.mono,
     required this.buttonLg,
     required this.heading,
   });
@@ -24,16 +24,16 @@ class ForgeStyle extends ThemeExtension<ForgeStyle> {
   /// unless the preset is [ForgePreset.outlinedInDark].
   final double cardBorder;
 
-  /// A value on its own (a count, a weight, a time): mono 12/16 with
-  /// tabular figures.
+  /// A figure, or a phrase holding numbers (a count, a weight, "Nov
+  /// 23–29"): sans 12/16 with tabular figures.
   final TextStyle data;
 
-  /// A phrase or date holding numbers ("1 of 4 days this week", "Nov
-  /// 23–29"): sans 12/16 with tabular figures, so it reads as words.
-  final TextStyle figures;
-
-  /// Large values such as a stepper's weight: mono 22/26.
+  /// Large values such as a price: sans 22/26 w600 with tabular figures.
   final TextStyle dataLg;
+
+  /// The mono face, only for StepperField's value: 12/16 w400 with tabular
+  /// figures.
+  final TextStyle mono;
 
   /// The label of the full-width primary action at a page's bottom: 15/20.
   final TextStyle buttonLg;
@@ -54,8 +54,8 @@ class ForgeStyle extends ThemeExtension<ForgeStyle> {
     ForgeRadii? radii,
     double? cardBorder,
     TextStyle? data,
-    TextStyle? figures,
     TextStyle? dataLg,
+    TextStyle? mono,
     TextStyle? buttonLg,
     TextStyle? heading,
   }) => ForgeStyle(
@@ -63,8 +63,8 @@ class ForgeStyle extends ThemeExtension<ForgeStyle> {
     radii: radii ?? this.radii,
     cardBorder: cardBorder ?? this.cardBorder,
     data: data ?? this.data,
-    figures: figures ?? this.figures,
     dataLg: dataLg ?? this.dataLg,
+    mono: mono ?? this.mono,
     buttonLg: buttonLg ?? this.buttonLg,
     heading: heading ?? this.heading,
   );
@@ -77,8 +77,8 @@ class ForgeStyle extends ThemeExtension<ForgeStyle> {
       radii: t < 0.5 ? radii : other.radii,
       cardBorder: t < 0.5 ? cardBorder : other.cardBorder,
       data: TextStyle.lerp(data, other.data, t)!,
-      figures: TextStyle.lerp(figures, other.figures, t)!,
       dataLg: TextStyle.lerp(dataLg, other.dataLg, t)!,
+      mono: TextStyle.lerp(mono, other.mono, t)!,
       buttonLg: TextStyle.lerp(buttonLg, other.buttonLg, t)!,
       heading: TextStyle.lerp(heading, other.heading, t)!,
     );

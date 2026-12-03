@@ -6,7 +6,7 @@ import '../theme/forge_style.dart';
 import 'numbers.dart';
 
 /// Picks a value from [min] to [max] by dragging: the [label] with the
-/// value and [unit] in mono on the right, a thin track filled in accent up
+/// value and [unit] on the right, a thin track filled in accent up
 /// to a round thumb, and the range's ends under it. Tapping the track moves
 /// the thumb there; while dragged the thumb grows and a bubble above it
 /// shows the value. With a [step] the thumb snaps and a mark sits at each
@@ -66,7 +66,7 @@ class ForgeSlider extends StatelessWidget {
     final style = ForgeStyle.of(context);
     final colors = style.colors;
     final text = Theme.of(context).textTheme;
-    final mono = style.data.copyWith(fontSize: 14, height: 20 / 14);
+    final figure = style.data.copyWith(fontSize: 14, height: 20 / 14);
     final ends = style.data.copyWith(fontSize: 11, color: colors.inkMuted);
     final enabled = onChanged != null;
     final valueText = '${_text(value)} $unit';
@@ -111,7 +111,7 @@ class ForgeSlider extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Text(valueText, style: mono),
+                    Text(valueText, style: figure),
                   ],
                 ),
                 SliderTrack(

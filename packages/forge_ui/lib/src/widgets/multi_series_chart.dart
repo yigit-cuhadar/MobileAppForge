@@ -220,6 +220,11 @@ Paint _linePaint(Color color) => Paint()
   ..strokeCap = StrokeCap.round
   ..strokeJoin = StrokeJoin.round;
 
+/// The line a series is drawn as: its average when it has one, else its
+/// points, oldest first.
+List<ChartPoint> _mainPoints(ChartSeries s) =>
+    [...s.average ?? s.points]..sort((a, b) => a.day.compareTo(b.day));
+
 /// Up to three [series] on one chart in a card, each on its own scale,
 /// across the days [from] to [to]. The chosen series sit as chips above it
 /// with a sample of their line, and an Add chip after them opens the app's
@@ -788,7 +793,6 @@ class _PlotState extends State<_Plot> {
                       dayWidth: dayWidth,
                       scales: scales,
                       gridlines: [for (final (_, y) in gridlines) y],
-                      endDots: shared == null,
                       selected: selected,
                       colors: p,
                     ),
@@ -811,6 +815,7 @@ class _PlotState extends State<_Plot> {
                       ),
                     ),
                   ),
+                ..._valueLabels(x, scales),
                 if (selected != null)
                   Positioned.fill(
                     child: CustomSingleChildLayout(
@@ -878,6 +883,64 @@ class _PlotState extends State<_Plot> {
     );
   }
 
+  /// The last value above each line's end; with a single series also its
+  /// first above its start. Values of several series stack when they would
+  /// collide, each beside a dot in its series' colour. A series of one point
+  /// has only its dot.
+  List<Widget> _valueLabels(
+    double Function(int day) x,
+    List<double Function(double)> scales,
+  ) {
+    final colors = ForgeStyle.of(context).colors;
+    final ends = <({ChartSeries series, ChartPoint last, Offset at})>[];
+    ChartPoint? first;
+    for (final (i, s) in widget.series.indexed) {
+      if (s.bars || s.points.length < 2) continue;
+      final main = _mainPoints(s);
+      final last = main.last;
+      first = main.first;
+      ends.add((
+        series: s,
+        last: last,
+        at: Offset(x(_dayOf(last.day, widget.from)), scales[i](last.value)),
+      ));
+    }
+    if (ends.length == 1) {
+      final only = ends.single;
+      final i = widget.series.indexOf(only.series);
+      return [
+        PointValueLabel.first(
+          at: Offset(
+            x(_dayOf(first!.day, widget.from)),
+            scales[i](first.value),
+          ),
+          text: only.series.format(first.value),
+        ),
+        PointValueLabel.last(
+          at: only.at,
+          text: only.series.format(only.last.value),
+        ),
+      ];
+    }
+    // From the lowest end up, each label clear of the one below.
+    ends.sort((a, b) => b.at.dy.compareTo(a.at.dy));
+    final labels = <Widget>[];
+    double? below;
+    for (final end in ends) {
+      var y = end.at.dy;
+      if (below != null) y = math.min(y, below - PointValueLabel.step);
+      below = y;
+      labels.add(
+        PointValueLabel.last(
+          at: Offset(end.at.dx, y),
+          text: end.series.format(end.last.value),
+          dot: _color(end.series.look, colors),
+        ),
+      );
+    }
+    return labels;
+  }
+
   /// The scale every series shares, from the lowest of the gridlines and
   /// points on the baseline to the highest; none without gridlines.
   double Function(double)? _sharedScale() {
@@ -920,7 +983,6 @@ class _PlotPainter extends CustomPainter {
     required this.dayWidth,
     required this.scales,
     required this.gridlines,
-    required this.endDots,
     required this.selected,
     required this.colors,
   });
@@ -933,8 +995,6 @@ class _PlotPainter extends CustomPainter {
   /// The gridlines' heights.
   final List<double> gridlines;
 
-  /// A dot on each line's last point; a line of one point always has it.
-  final bool endDots;
   final int? selected;
   final ForgePalette colors;
 
@@ -972,6 +1032,9 @@ class _PlotPainter extends CustomPainter {
       for (final p in [...points]..sort((a, b) => a.day.compareTo(b.day)))
         Offset(_x(p.day), scales[i](p.value)),
     ];
+    // One line series has an area under it; several have none.
+    final single =
+        series.where((s) => !s.bars && s.points.isNotEmpty).length == 1;
     for (final (i, s) in series.indexed) {
       if (s.bars || s.points.isEmpty) continue;
       final color = _color(s.look, colors);
@@ -980,6 +1043,7 @@ class _PlotPainter extends CustomPainter {
       final List<Offset> main;
       if (average == null) {
         main = daily;
+        if (single) paintLineArea(canvas, main, _Plot.baseline, color);
         canvas.drawPath(
           _stroke(Path()..addPolygon(daily, false), s.look),
           _linePaint(color),
@@ -990,15 +1054,17 @@ class _PlotPainter extends CustomPainter {
           _linePaint(colors.lineStrong)..strokeWidth = 1,
         );
         main = line(average, i);
+        if (single) paintLineArea(canvas, main, _Plot.baseline, color);
         canvas.drawPath(
           _stroke(Path()..addPolygon(main, false), s.look),
           _linePaint(color)..strokeWidth = _averageWidth,
         );
       }
-      // A lone point has no line to show it, so it keeps its dot.
-      if (main.length == 1 ||
-          endDots && this.selected == null && main.isNotEmpty) {
+      // A lone point has no line to show it, so it keeps its plain dot.
+      if (main.length == 1) {
         canvas.drawCircle(main.last, _endDot, Paint()..color = color);
+      } else if (main.isNotEmpty) {
+        paintEndDot(canvas, main.last, _ring, color, colors.surface);
       }
       final target = s.target;
       if (target != null) {
