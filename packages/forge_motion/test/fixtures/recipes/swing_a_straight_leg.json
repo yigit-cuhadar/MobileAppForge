@@ -1,0 +1,24 @@
+{
+  "status": "approved",
+  "view": [60, 8],
+  "poses": {
+    "hang": {
+      "pelvis": [0, -0.04, 1.2],
+      "pelvis_rot": [0, 0, 0],
+      "neck": 0,
+      "foot": {"pos": [0.1346, -0.0661, -0.8537], "yaw": 5, "pitch": 30, "rel": "pelvis"},
+      "knee": [0, -1, 0],
+      "hand": {"pos": [0.22, 0, 2.25], "fingers": [0, 0, 1], "palm": [0, -1, 0], "curl": 75},
+      "elbow": [0.8, 0.3, -1],
+      "clavicle": [12, 0]
+    },
+    "front": {
+      "extends": "hang",
+      "foot": {"pos": [0.1346, -0.829, -0.0272], "yaw": 5, "pitch": -20, "rel": "pelvis"},
+      "knee": [0, -0.4, 0.9]
+    }
+  },
+  "keys": [[0, "hang"], [1.4, "front"], [1.7, "front"], [3.5, "hang"], [3.8, "hang"]],
+  "gear": [{"kit": "tower"}],
+  "mistakes": []
+}

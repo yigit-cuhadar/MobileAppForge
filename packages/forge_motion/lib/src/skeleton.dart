@@ -52,6 +52,9 @@ class Pose {
   /// knows its own once solved (`Skeleton.measure`).
   final reach = [double.nan, double.nan];
 
+  /// The same from the hip to the foot's target, for a lifted foot.
+  final legReach = [double.nan, double.nan];
+
   /// Per side, where the ankle is once the pose is solved
   /// (`Skeleton.measure`): where a foot that steps travels from or to.
   final ankle = [Vector3.zero(), Vector3.zero()];
@@ -115,13 +118,26 @@ class Pose {
           ? double.nan
           : a.reach[s] + (b.reach[s] - a.reach[s]) * t;
       // A foot that steps travels as a lifted foot from where its ankle was.
-      if (a._steps(b, s)) {
-        final foot = _sideStart + s * _sideSize + _footPos;
+      final steps = a._steps(b, s);
+      final foot = _sideStart + s * _sideSize + _footPos;
+      if (steps) {
         stands[s] = false;
         values[foot] = a.ankle[s].x + (b.ankle[s].x - a.ankle[s].x) * t;
         values[foot + 1] = a.ankle[s].y + (b.ankle[s].y - a.ankle[s].y) * t;
         values[foot + 2] = a.ankle[s].z + (b.ankle[s].z - a.ankle[s].z) * t;
       }
+      // A foot keeps the leg's stretch the way a hand keeps the arm's. A
+      // standing foot is placed from the floor, not from the hip, and both
+      // keys then stand in the same place or the step above lifted them.
+      final footStays =
+          !steps &&
+          (a.stands[s] ||
+              a.values[foot] == b.values[foot] &&
+                  a.values[foot + 1] == b.values[foot + 1] &&
+                  a.values[foot + 2] == b.values[foot + 2]);
+      legReach[s] = footStays
+          ? double.nan
+          : a.legReach[s] + (b.legReach[s] - a.legReach[s]) * t;
     }
   }
 }
@@ -181,6 +197,9 @@ class Solved {
 
   /// Per side, how far the hand's target is from the shoulder.
   final reach = [0.0, 0.0];
+
+  /// Per side, how far the foot's target is from the hip.
+  final legReach = [0.0, 0.0];
 }
 
 /// The rig's joints and the solver of pose.py. Axes: z up, the body faces -y,
@@ -584,7 +603,15 @@ class Skeleton {
         _target.sub(_d);
       } else {
         _world(s, pose, o + _footPos, footRel, _target, position: true);
+        if (!pose.legReach[side].isNaN) {
+          _target
+            ..sub(_root)
+            ..normalize()
+            ..scale(pose.legReach[side])
+            ..add(_root);
+        }
       }
+      s.legReach[side] = _target.distanceTo(_root);
       solveLimb(
         _root,
         _target,
@@ -623,8 +650,8 @@ class Skeleton {
 
   /// Solves [pose] into [s] with the floor moved back under the body by
   /// ([x], [y]), as at its first key (`Pose.shiftFeet`), and notes in the
-  /// pose what a clip needs between keys: each arm's stretch and each ankle,
-  /// in the floor's frame its feet are given in.
+  /// pose what a clip needs between keys: each arm's and leg's stretch and
+  /// each ankle, in the floor's frame its feet are given in.
   void measure(Pose pose, Solved s, double x, double y) {
     _shifted
       ..setLerp(pose, pose, 0) // a copy
@@ -632,6 +659,7 @@ class Skeleton {
     solve(_shifted, s);
     for (var side = 0; side < 2; side++) {
       pose.reach[side] = s.reach[side];
+      pose.legReach[side] = s.legReach[side];
       final ankle = pose.ankle[side]..setFrom(s.p[_bones[side].foot]);
       ankle.x += x;
       ankle.y += y;
