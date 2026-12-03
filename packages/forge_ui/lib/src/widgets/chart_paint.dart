@@ -110,23 +110,50 @@ class PointValueLabel extends StatelessWidget {
   static const double firstRise = 5;
   static const double lastRise = 12;
 
-  /// The room a label takes in a stack of them: its line and a gap.
-  static const double step = 15;
+  /// The gap kept between labels that stack.
+  static const double gap = 4;
+
+  /// A dot before the text: its size and the space after it.
+  static const double _dotSize = 6;
+
+  static TextStyle _style(ForgeStyle style, bool last) => style.data.copyWith(
+    fontSize: 11,
+    height: 1,
+    fontWeight: last ? FontWeight.w600 : FontWeight.w500,
+    color: last ? style.colors.ink : style.colors.inkMuted,
+  );
+
+  /// The size of a last-value label of [text], with a dot or not, at the
+  /// current text size.
+  static Size measure(BuildContext context, String text, {bool dot = false}) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: _style(ForgeStyle.of(context), true)),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final size = Size(
+      painter.width + (dot ? _dotSize + Gap.xs : 0),
+      painter.height,
+    );
+    painter.dispose();
+    return size;
+  }
+
+  /// The room a plot needs above it for labels [stacked] high, whose
+  /// highest point sits [top] below the plot's top.
+  static double room(BuildContext context, {int stacked = 1, double top = 0}) {
+    final label = MediaQuery.textScalerOf(context).scale(11);
+    return math.max(0, label + lastRise + (stacked - 1) * (label + gap) - top);
+  }
 
   @override
   Widget build(BuildContext context) {
     final style = ForgeStyle.of(context);
-    final colors = style.colors;
     final label = Text(
       text,
       maxLines: 1,
       softWrap: false,
-      style: style.data.copyWith(
-        fontSize: 11,
-        height: 1,
-        fontWeight: last ? FontWeight.w600 : FontWeight.w500,
-        color: last ? colors.ink : colors.inkMuted,
-      ),
+      style: _style(style, last),
     );
     final dot = this.dot;
     return Positioned(
@@ -143,8 +170,8 @@ class PointValueLabel extends StatelessWidget {
                   spacing: Gap.xs,
                   children: [
                     Container(
-                      width: 6,
-                      height: 6,
+                      width: _dotSize,
+                      height: _dotSize,
                       decoration: BoxDecoration(
                         color: dot,
                         shape: BoxShape.circle,

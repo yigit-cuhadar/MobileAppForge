@@ -220,6 +220,10 @@ Paint _linePaint(Color color) => Paint()
   ..strokeCap = StrokeCap.round
   ..strokeJoin = StrokeJoin.round;
 
+/// Whether [s] is drawn as a line: a series of bars is not, nor one without
+/// a point yet.
+bool _isLine(ChartSeries s) => !s.bars && s.points.isNotEmpty;
+
 /// The line a series is drawn as: its average when it has one, else its
 /// points, oldest first.
 List<ChartPoint> _mainPoints(ChartSeries s) =>
@@ -848,93 +852,126 @@ class _PlotState extends State<_Plot> {
       ),
     );
     final label = style.data.copyWith(fontSize: 12, color: p.inkMuted);
-    return Semantics(
-      container: true,
-      label: widget.semanticLabel,
-      child: shared == null
-          ? plot
-          : Row(
-              children: [
-                SizedBox(
-                  width: _Plot.labelColumn,
-                  height: _Plot.height,
-                  // The chart's label tells screen readers what it shows.
-                  child: ExcludeSemantics(
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        for (final (g, y) in gridlines)
-                          Positioned(
-                            left: 0,
-                            top: y,
-                            // Centred on its line.
-                            child: FractionalTranslation(
-                              translation: const Offset(0, -0.5),
-                              child: Text(g.label, style: label),
+    // The last values can stand above the highest points, stacked.
+    final stacked = widget.series.where(_isLine).length;
+    return Padding(
+      padding: EdgeInsets.only(
+        top: PointValueLabel.room(
+          context,
+          stacked: math.max(1, stacked),
+          top: _Plot.lineTop,
+        ),
+      ),
+      child: Semantics(
+        container: true,
+        label: widget.semanticLabel,
+        child: shared == null
+            ? plot
+            : Row(
+                children: [
+                  SizedBox(
+                    width: _Plot.labelColumn,
+                    height: _Plot.height,
+                    // The chart's label tells screen readers what it shows.
+                    child: ExcludeSemantics(
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          for (final (g, y) in gridlines)
+                            Positioned(
+                              left: 0,
+                              top: y,
+                              // Centred on its line.
+                              child: FractionalTranslation(
+                                translation: const Offset(0, -0.5),
+                                child: Text(g.label, style: label),
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                Expanded(child: plot),
-              ],
-            ),
+                  Expanded(child: plot),
+                ],
+              ),
+      ),
     );
   }
 
   /// The last value above each line's end; with a single series also its
-  /// first above its start. Values of several series stack when they would
-  /// collide, each beside a dot in its series' colour. A series of one point
-  /// has only its dot.
+  /// first above its start. Values of several series stack when their
+  /// labels would collide, each beside a dot in its series' colour. A series
+  /// of one point has only its dot.
   List<Widget> _valueLabels(
     double Function(int day) x,
     List<double Function(double)> scales,
   ) {
     final colors = ForgeStyle.of(context).colors;
-    final ends = <({ChartSeries series, ChartPoint last, Offset at})>[];
-    ChartPoint? first;
-    for (final (i, s) in widget.series.indexed) {
-      if (s.bars || s.points.length < 2) continue;
+    final lines = [
+      for (final (i, s) in widget.series.indexed)
+        if (_isLine(s)) (i, s),
+    ];
+    Offset end(int i, List<ChartPoint> main) => Offset(
+      x(_dayOf(main.last.day, widget.from)),
+      scales[i](main.last.value),
+    );
+    if (lines.length == 1) {
+      final (i, s) = lines.single;
       final main = _mainPoints(s);
-      final last = main.last;
-      first = main.first;
-      ends.add((
-        series: s,
-        last: last,
-        at: Offset(x(_dayOf(last.day, widget.from)), scales[i](last.value)),
-      ));
-    }
-    if (ends.length == 1) {
-      final only = ends.single;
-      final i = widget.series.indexOf(only.series);
+      if (main.length < 2) return const [];
       return [
         PointValueLabel.first(
           at: Offset(
-            x(_dayOf(first!.day, widget.from)),
-            scales[i](first.value),
+            x(_dayOf(main.first.day, widget.from)),
+            scales[i](main.first.value),
           ),
-          text: only.series.format(first.value),
+          text: s.format(main.first.value),
         ),
-        PointValueLabel.last(
-          at: only.at,
-          text: only.series.format(only.last.value),
-        ),
+        PointValueLabel.last(at: end(i, main), text: s.format(main.last.value)),
       ];
     }
-    // From the lowest end up, each label clear of the one below.
-    ends.sort((a, b) => b.at.dy.compareTo(a.at.dy));
+    final ends =
+        [
+          for (final (i, s) in lines)
+            if (s.points.length > 1)
+              (series: s, main: _mainPoints(s), index: i),
+        ]..sort(
+          (a, b) =>
+              scales[b.index](_mainPoints(b.series).last.value)
+                  .compareTo(scales[a.index](_mainPoints(a.series).last.value)),
+        );
+    // From the lowest end up, each label clear of the ones already placed
+    // that it would overlap sideways.
+    final placed = <Rect>[];
     final labels = <Widget>[];
-    double? below;
-    for (final end in ends) {
-      var y = end.at.dy;
-      if (below != null) y = math.min(y, below - PointValueLabel.step);
-      below = y;
+    for (final e in ends) {
+      final at = end(e.index, e.main);
+      final text = e.series.format(e.main.last.value);
+      final size = PointValueLabel.measure(context, text, dot: true);
+      var bottom = at.dy - PointValueLabel.lastRise;
+      Rect rect() => Rect.fromLTRB(
+        at.dx - size.width,
+        bottom - size.height,
+        at.dx,
+        bottom,
+      );
+      for (var moved = true; moved;) {
+        moved = false;
+        for (final other in placed) {
+          if (rect()
+              .inflate(PointValueLabel.gap / 2)
+              .overlaps(other.inflate(PointValueLabel.gap / 2))) {
+            bottom = other.top - PointValueLabel.gap;
+            moved = true;
+          }
+        }
+      }
+      placed.add(rect());
       labels.add(
         PointValueLabel.last(
-          at: Offset(end.at.dx, y),
-          text: end.series.format(end.last.value),
-          dot: _color(end.series.look, colors),
+          at: Offset(at.dx, bottom + PointValueLabel.lastRise),
+          text: text,
+          dot: _color(e.series.look, colors),
         ),
       );
     }
@@ -1000,7 +1037,6 @@ class _PlotPainter extends CustomPainter {
 
   static const double _endDot = 3;
   static const double _ring = 4.5;
-  static const double _averageWidth = 2.5;
 
   double _x(DateTime day) => dayWidth * (_dayOf(day, from) + 0.5);
 
@@ -1033,8 +1069,7 @@ class _PlotPainter extends CustomPainter {
         Offset(_x(p.day), scales[i](p.value)),
     ];
     // One line series has an area under it; several have none.
-    final single =
-        series.where((s) => !s.bars && s.points.isNotEmpty).length == 1;
+    final single = series.where(_isLine).length == 1;
     for (final (i, s) in series.indexed) {
       if (s.bars || s.points.isEmpty) continue;
       final color = _color(s.look, colors);
@@ -1057,7 +1092,7 @@ class _PlotPainter extends CustomPainter {
         if (single) paintLineArea(canvas, main, _Plot.baseline, color);
         canvas.drawPath(
           _stroke(Path()..addPolygon(main, false), s.look),
-          _linePaint(color)..strokeWidth = _averageWidth,
+          _linePaint(color),
         );
       }
       // A lone point has no line to show it, so it keeps its plain dot.

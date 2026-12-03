@@ -4,6 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_ui/forge_ui.dart';
 import 'package:forge_ui/src/widgets/card_frame.dart';
 
+import 'line_paint_matchers.dart';
+
+String _pointLabel(int i) => 'Point $i';
+
+void _noop() {}
+
 void main() {
   Future<void> pump(WidgetTester tester, Widget child) => tester.pumpWidget(
     MaterialApp(
@@ -16,6 +22,24 @@ void main() {
       ),
     ),
   );
+
+  Future<void> pumpScaled(WidgetTester tester, double scale, Widget child) =>
+      tester.pumpWidget(
+        MaterialApp(
+          theme: ForgeTheme.light(),
+          builder: (context, page) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
+            child: page!,
+          ),
+          home: Scaffold(
+            body: ListView(
+              padding: const EdgeInsets.all(Gap.md),
+              children: [child],
+            ),
+          ),
+        ),
+      );
 
   /// Text of a point's tag, not the value labels above the line's ends.
   Finder tagText(String text) => find.byWidgetPredicate(
@@ -73,6 +97,51 @@ void main() {
           ..path(color: colors(tester).accent.withValues(alpha: 0.07)),
       );
     });
+
+    testWidgets('draws the area, the 2px line and a ringed end dot of 4.5', (
+      tester,
+    ) async {
+      await pump(tester, line());
+
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is CustomPaint &&
+              w.painter.runtimeType.toString() == '_LinePainter',
+        ),
+        paintsLineWithEndDot(
+          color: colors(tester).accent,
+          surface: colors(tester).surface,
+          radius: 4.5,
+        ),
+      );
+    });
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('leaves room above the plot for the last value, at '
+          '${scale}x text', (tester) async {
+        await pumpScaled(
+          tester,
+          scale,
+          const Chart.line(
+            title: 'Value',
+            values: [2, 3, 4, 5],
+            pointLabel: _pointLabel,
+            startValue: 'START',
+            endValue: 'END',
+            startLabel: 'a',
+            endLabel: 'b',
+            semanticLabel: 'Value',
+          ),
+        );
+
+        // The last point is the highest: its label stays under the title.
+        expect(
+          tester.getRect(find.text('END')).top,
+          greaterThanOrEqualTo(tester.getRect(find.text('Value')).bottom),
+        );
+      });
+    }
 
     testWidgets('a tap shows the nearest point in a tag', (tester) async {
       await pump(tester, line());
@@ -793,6 +862,109 @@ void main() {
       expect(a.right, moreOrLessEquals(c.right, epsilon: 0.01));
     });
 
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('leaves room above the plot for the last values, at '
+          '${scale}x text', (tester) async {
+        await pumpScaled(
+          tester,
+          scale,
+          chart(
+            series: [
+              ChartSeries(
+                label: 'Series A',
+                points: [at(0, 1), at(83, 5)],
+                format: (v) => 'a$v',
+                look: SeriesLook.accent,
+              ),
+              ChartSeries(
+                label: 'Series C',
+                points: [at(0, 1), at(83, 5)],
+                format: (v) => 'c$v',
+                look: SeriesLook.success,
+              ),
+            ],
+          ),
+        );
+
+        // Both ends are the highest point and stack above it, clear of the
+        // chips.
+        final chips = tester.getRect(find.byType(ForgeChip).last).bottom;
+        expect(
+          tester.getRect(find.text('a5.0')).top,
+          greaterThanOrEqualTo(chips),
+        );
+        expect(
+          tester.getRect(find.text('c5.0')).top,
+          greaterThanOrEqualTo(chips),
+        );
+      });
+    }
+
+    testWidgets('a series of one entry beside another counts as a series: no '
+        'area, no first value, dotted last values', (tester) async {
+      await pump(
+        tester,
+        chart(
+          series: [
+            ChartSeries(
+              label: 'Series A',
+              points: [at(0, 3), at(40, 2), at(83, 1)],
+              format: format,
+              look: SeriesLook.accent,
+            ),
+            ChartSeries(
+              label: 'Series C',
+              points: [at(40, 5)],
+              format: (v) => 'c$v',
+              look: SeriesLook.success,
+            ),
+          ],
+        ),
+      );
+
+      expect(
+        plotPainter(),
+        isNot(
+          paints..path(color: colors(tester).accent.withValues(alpha: 0.07)),
+        ),
+      );
+      expect(find.text('3.0'), findsNothing);
+      expect(find.text('c5.0'), findsNothing);
+      final dotted = find.byWidgetPredicate(
+        (w) =>
+            w is Row &&
+            w.children.length == 2 &&
+            w.children.last is Text &&
+            (w.children.last as Text).data == '1.0',
+      );
+      expect(dotted, findsOneWidget);
+    });
+
+    testWidgets('end values stack only when their labels would collide', (
+      tester,
+    ) async {
+      ChartSeries ends(String name, int lastDay) => ChartSeries(
+        label: name,
+        points: [at(0, 3), at(lastDay, 1)],
+        format: (v) => '$name$v',
+        look: name == 'a' ? SeriesLook.accent : SeriesLook.success,
+      );
+
+      // Far apart sideways at the same height: side by side.
+      await pump(tester, chart(series: [ends('a', 83), ends('c', 5)]));
+      expect(
+        tester.getRect(find.text('a1.0')).bottom,
+        moreOrLessEquals(tester.getRect(find.text('c1.0')).bottom),
+      );
+
+      // At the same end: stacked.
+      await pump(tester, chart(series: [ends('a', 83), ends('c', 83)]));
+      expect(
+        tester.getRect(find.text('c1.0')).bottom,
+        lessThanOrEqualTo(tester.getRect(find.text('a1.0')).top),
+      );
+    });
+
     testWidgets('chips report taps', (tester) async {
       final tapped = <int>[];
       var adds = 0;
@@ -1259,6 +1431,73 @@ void main() {
       );
       await tester.tap(find.text('[VALUE]'));
       expect(taps, 1);
+    });
+
+    Widget sparkline() => const Sparkline(
+      title: 'Trend',
+      onTap: _noop,
+      figure: '[VALUE]',
+      caption: '[DETAIL]',
+      values: [5, 4, 4.5, 3],
+      startValue: 'FIRST',
+      endValue: 'LAST',
+      startLabel: '12 weeks ago',
+      endLabel: 'now',
+      semanticLabel: 'Value over the last 12 weeks',
+    );
+
+    testWidgets('writes the first and last values above the line, the ends '
+        'under it', (tester) async {
+      await pump(tester, sparkline());
+
+      final line = tester.getRect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is CustomPaint &&
+              w.painter.runtimeType.toString() == '_SparkPainter',
+        ),
+      );
+      final first = tester.getRect(find.text('FIRST'));
+      final last = tester.getRect(find.text('LAST'));
+      expect(first.left, line.left);
+      expect(last.right, lessThan(line.right));
+      expect(first.bottom, lessThan(line.center.dy));
+      expect(last.bottom, lessThan(line.bottom));
+      expect(
+        tester.widget<Text>(find.text('FIRST')).style,
+        isA<TextStyle>()
+            .having((t) => t.fontSize, 'size', 11)
+            .having((t) => t.fontWeight, 'weight', FontWeight.w500),
+      );
+      expect(
+        tester.widget<Text>(find.text('LAST')).style,
+        isA<TextStyle>()
+            .having((t) => t.fontSize, 'size', 11)
+            .having((t) => t.fontWeight, 'weight', FontWeight.w600),
+      );
+      expect(
+        tester.getRect(find.text('12 weeks ago')).top,
+        greaterThanOrEqualTo(line.bottom),
+      );
+    });
+
+    testWidgets('draws the area, the 2px line and a ringed end dot of 4.5', (
+      tester,
+    ) async {
+      await pump(tester, sparkline());
+
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is CustomPaint &&
+              w.painter.runtimeType.toString() == '_SparkPainter',
+        ),
+        paintsLineWithEndDot(
+          color: colors(tester).accent,
+          surface: colors(tester).surface,
+          radius: 4.5,
+        ),
+      );
     });
 
     testWidgets('error shows a dash, the message in danger and Retry', (

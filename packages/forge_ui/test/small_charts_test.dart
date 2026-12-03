@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_ui/forge_ui.dart';
 
+import 'line_paint_matchers.dart';
+
 void main() {
   Future<void> pump(WidgetTester tester, Widget child) => tester.pumpWidget(
     MaterialApp(
@@ -92,6 +94,61 @@ void main() {
       // No axis column to the left of the line.
       expect(line.left, tester.getTopLeft(find.byType(TrendLine)).dx);
       semantics.dispose();
+    });
+
+    Finder trendPaint() => find.byWidgetPredicate(
+      (w) =>
+          w is CustomPaint &&
+          w.painter.runtimeType.toString() == '_TrendPainter',
+    );
+
+    testWidgets('the small form draws the area, the 2px line and a ringed '
+        'dot of 4', (tester) async {
+      await pump(tester, const TrendLine(values: [1, 3, 2]));
+
+      expect(
+        trendPaint(),
+        paintsLineWithEndDot(
+          color: colors(tester).accent,
+          surface: colors(tester).surface,
+          radius: 4,
+        ),
+      );
+      expect(trendPaint(), paintsExactlyCountTimes(#drawLine, 0));
+    });
+
+    testWidgets('the scaled form draws a ringed dot of 4.5 and one baseline, '
+        'not the old high and low lines', (tester) async {
+      await pump(
+        tester,
+        const TrendLine.scaled(
+          values: [72.5, 71, 70.4],
+          startValue: '72.5',
+          endValue: '70.4',
+          startLabel: 'Aug 26',
+          endLabel: 'Nov 18',
+          semanticLabel: 'Metric, last 12 weeks',
+        ),
+      );
+
+      expect(
+        trendPaint(),
+        paintsLineWithEndDot(
+          color: colors(tester).accent,
+          surface: colors(tester).surface,
+          radius: 4.5,
+        ),
+      );
+      final height = tester.getSize(trendPaint()).height;
+      expect(
+        trendPaint(),
+        paints..line(
+          p1: Offset(0, height),
+          p2: Offset(tester.getSize(trendPaint()).width, height),
+          color: colors(tester).surfaceSunken,
+        ),
+      );
+      expect(trendPaint(), paintsExactlyCountTimes(#drawLine, 1));
     });
 
     testWidgets('the small form has no labels', (tester) async {

@@ -196,5 +196,6 @@ class _TrendPainter extends CustomPainter {
       old.color != color ||
       old.surface != surface ||
       old.baseline != baseline ||
+      old.dot != dot ||
       !listEquals(old.values, values);
 }

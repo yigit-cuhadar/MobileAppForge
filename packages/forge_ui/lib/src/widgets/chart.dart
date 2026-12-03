@@ -384,61 +384,67 @@ class _LineChartState extends State<_LineChart> {
   Widget build(BuildContext context) {
     final style = ForgeStyle.of(context);
     final colors = style.colors;
-    return Semantics(
-      container: true,
-      label: widget.semanticLabel,
-      child: SizedBox(
-        height: _LineChart.height,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final size = Size(constraints.maxWidth, _LineChart.height);
-            final points = _points(size);
-            final selected = _selected;
-            return GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapDown: points.isEmpty
-                  ? null
-                  : (details) => setState(
-                      () => _selected = nearest([
-                        for (final p in points) p.dx,
-                      ], details.localPosition.dx),
-                    ),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fill(
-                    child: CustomPaint(
-                      painter: _LinePainter(
-                        points: points,
-                        targetY: _targetY(size),
-                        selected: selected,
-                        line: colors.accent,
-                        target: colors.success,
-                        surface: colors.surface,
+    // The last value can stand above the highest point.
+    return Padding(
+      padding: EdgeInsets.only(
+        top: PointValueLabel.room(context, top: _LineChart.inset),
+      ),
+      child: Semantics(
+        container: true,
+        label: widget.semanticLabel,
+        child: SizedBox(
+          height: _LineChart.height,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final size = Size(constraints.maxWidth, _LineChart.height);
+              final points = _points(size);
+              final selected = _selected;
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: points.isEmpty
+                    ? null
+                    : (details) => setState(
+                        () => _selected = nearest([
+                          for (final p in points) p.dx,
+                        ], details.localPosition.dx),
                       ),
-                    ),
-                  ),
-                  if (points.isNotEmpty) ...[
-                    PointValueLabel.first(
-                      at: points.first,
-                      text: widget.startValue,
-                    ),
-                    PointValueLabel.last(
-                      at: points.last,
-                      text: widget.endValue,
-                    ),
-                  ],
-                  if (selected != null)
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
                     Positioned.fill(
-                      child: CustomSingleChildLayout(
-                        delegate: _TagLayout(points[selected]),
-                        child: _Tag(widget.pointLabel(selected)),
+                      child: CustomPaint(
+                        painter: _LinePainter(
+                          points: points,
+                          targetY: _targetY(size),
+                          selected: selected,
+                          line: colors.accent,
+                          target: colors.success,
+                          surface: colors.surface,
+                        ),
                       ),
                     ),
-                ],
-              ),
-            );
-          },
+                    if (points.isNotEmpty) ...[
+                      PointValueLabel.first(
+                        at: points.first,
+                        text: widget.startValue,
+                      ),
+                      PointValueLabel.last(
+                        at: points.last,
+                        text: widget.endValue,
+                      ),
+                    ],
+                    if (selected != null)
+                      Positioned.fill(
+                        child: CustomSingleChildLayout(
+                          delegate: _TagLayout(points[selected]),
+                          child: _Tag(widget.pointLabel(selected)),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
         ),
       ),
     );
