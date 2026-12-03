@@ -143,6 +143,35 @@ void main() {
       });
     }
 
+    testWidgets('a line of one point shows its dot alone, no values', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        const Chart.line(
+          title: 'Value',
+          values: [5],
+          pointLabel: _pointLabel,
+          startValue: 'START',
+          endValue: 'END',
+          startLabel: 'a',
+          endLabel: 'b',
+          semanticLabel: 'Value',
+        ),
+      );
+
+      expect(find.text('START'), findsNothing);
+      expect(find.text('END'), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is CustomPaint &&
+              w.painter.runtimeType.toString() == '_LinePainter',
+        ),
+        paints..circle(color: colors(tester).accent),
+      );
+    });
+
     testWidgets('a tap shows the nearest point in a tag', (tester) async {
       await pump(tester, line());
       expect(find.textContaining('Point'), findsNothing);
@@ -900,6 +929,27 @@ void main() {
       });
     }
 
+    testWidgets('a series of one entry shows its dot alone, no values', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        chart(
+          series: [
+            ChartSeries(
+              label: 'Series A',
+              points: [at(40, 5)],
+              format: (v) => 'a$v',
+              look: SeriesLook.accent,
+            ),
+          ],
+        ),
+      );
+
+      expect(find.text('a5.0'), findsNothing);
+      expect(plotPainter(), paints..circle(color: colors(tester).accent));
+    });
+
     testWidgets('a series of one entry beside another counts as a series: no '
         'area, no first value, dotted last values', (tester) async {
       await pump(
@@ -1445,6 +1495,37 @@ void main() {
       endLabel: 'now',
       semanticLabel: 'Value over the last 12 weeks',
     );
+
+    testWidgets('a line of one point shows its dot alone, no values', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        const Sparkline(
+          title: 'Trend',
+          onTap: _noop,
+          figure: '[VALUE]',
+          caption: '[DETAIL]',
+          values: [5],
+          startValue: 'FIRST',
+          endValue: 'LAST',
+          startLabel: 'a',
+          endLabel: 'b',
+          semanticLabel: 'Value',
+        ),
+      );
+
+      expect(find.text('FIRST'), findsNothing);
+      expect(find.text('LAST'), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is CustomPaint &&
+              w.painter.runtimeType.toString() == '_SparkPainter',
+        ),
+        paints..circle(color: colors(tester).accent),
+      );
+    });
 
     testWidgets('writes the first and last values above the line, the ends '
         'under it', (tester) async {

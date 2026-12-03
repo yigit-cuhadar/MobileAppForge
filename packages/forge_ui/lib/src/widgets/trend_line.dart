@@ -22,7 +22,7 @@ class TrendLine extends StatelessWidget {
   /// The line with its numbers: [startValue] above the first point and
   /// [endValue] above the last, one faint baseline, and [startLabel] and
   /// [endLabel] (the first and last point's dates) under its ends. Screen
-  /// readers hear [semanticLabel].
+  /// readers hear [semanticLabel]. A line of one point shows its dot alone.
   const TrendLine.scaled({
     super.key,
     required this.values,
@@ -116,7 +116,7 @@ class TrendLine extends StatelessWidget {
                             ),
                           ),
                         ),
-                        if (points.isNotEmpty) ...[
+                        if (points.length > 1) ...[
                           PointValueLabel.first(
                             at: points.first,
                             text: startValue,

@@ -15,7 +15,8 @@ import 'skeleton.dart';
 /// A trend in a card: the [title] with a chevron (the card opens its
 /// page), the latest [figure] and a [caption], then a 2px accent line over
 /// a 7% accent area with the first and last value above its ends and
-/// [startLabel] and [endLabel] under them.
+/// [startLabel] and [endLabel] under them; a line of one point shows its
+/// dot alone.
 class Sparkline extends StatelessWidget {
   const Sparkline({
     super.key,
@@ -163,7 +164,7 @@ class Sparkline extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (points.isNotEmpty) ...[
+                      if (points.length > 1) ...[
                         PointValueLabel.first(
                           at: points.first,
                           text: startValue!,

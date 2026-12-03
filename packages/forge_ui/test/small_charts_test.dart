@@ -151,6 +151,27 @@ void main() {
       expect(trendPaint(), paintsExactlyCountTimes(#drawLine, 1));
     });
 
+    testWidgets('the scaled form of one point shows its dot alone, no values', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        const TrendLine.scaled(
+          values: [72.5],
+          startValue: 'FIRST',
+          endValue: 'LAST',
+          startLabel: 'Aug 26',
+          endLabel: 'Nov 18',
+          semanticLabel: 'Metric',
+        ),
+      );
+
+      expect(find.text('FIRST'), findsNothing);
+      expect(find.text('LAST'), findsNothing);
+      expect(find.text('Aug 26'), findsOneWidget);
+      expect(trendPaint(), paints..circle(color: colors(tester).accent));
+    });
+
     testWidgets('the small form has no labels', (tester) async {
       await pump(tester, const TrendLine(values: [1, 3, 2]));
 

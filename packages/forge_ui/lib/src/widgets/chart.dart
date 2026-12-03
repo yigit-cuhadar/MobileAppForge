@@ -45,8 +45,8 @@ class Chart extends StatelessWidget {
   /// A 2px accent line over a 7% accent area with a dot per point, no
   /// grid, [startValue] above its first point and [endValue] above its last
   /// (the last point's dot ringed), [startLabel] and [endLabel] under its
-  /// ends. A tap rings the nearest point and shows its [pointLabel] in a
-  /// dark tag above it.
+  /// ends; a line of one point shows its dot alone. A tap rings the nearest
+  /// point and shows its [pointLabel] in a dark tag above it.
   const Chart.line({
     super.key,
     required this.title,
@@ -423,7 +423,7 @@ class _LineChartState extends State<_LineChart> {
                         ),
                       ),
                     ),
-                    if (points.isNotEmpty) ...[
+                    if (points.length > 1) ...[
                       PointValueLabel.first(
                         at: points.first,
                         text: widget.startValue,
