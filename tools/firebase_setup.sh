@@ -46,4 +46,11 @@ done
 configure dev Debug debug
 configure dev Profile profile
 configure prod Release release
+# The Crashlytics phase flutterfire writes looks for Swift Package Manager
+# checkouts beside the products; a Flutter macOS build keeps them two levels
+# up, in build/macos/SourcePackages.
+if [ -d macos ]; then
+  perl -pi -e 's/find \\"\$BUILD_DIR\\" \\"\$\{DERIVED_DATA_PATH\}\\"/find \\"\$BUILD_DIR\\" \\"\$BUILD_DIR\/..\/..\\" \\"\$\{DERIVED_DATA_PATH\}\\"/' \
+    macos/Runner.xcodeproj/project.pbxproj
+fi
 echo "Firebase ready: $base-dev, $base-prod"
