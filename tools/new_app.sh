@@ -91,8 +91,10 @@ perl -pi -e "s|^(\\s*)(PRODUCT_BUNDLE_IDENTIFIER = )|\\1DEVELOPMENT_TEAM = $team
   ios/Runner.xcodeproj/project.pbxproj
 
 if $macos; then
-  # The macOS Runner takes its team and bundle id from this file.
-  printf '\n// Signs with the given team, like the iOS app.\nDEVELOPMENT_TEAM = %s\n' "$team" \
+  # The macOS Runner takes its team and bundle id from this file. Flutter
+  # signs it ad hoc, which its entitlements (Sign in with Apple, keychain)
+  # do not allow.
+  printf '\n// Signs with the given team, like the iOS app.\nDEVELOPMENT_TEAM = %s\nCODE_SIGN_IDENTITY = Apple Development\n' "$team" \
     >> macos/Runner/Configs/AppInfo.xcconfig
 fi
 
