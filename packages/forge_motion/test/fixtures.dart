@@ -21,6 +21,7 @@ const recipes = [
   'hang_and_pull',
   'lie_and_press',
   'stand_and_sit',
+  'swing_a_straight_leg',
   'band_round_thighs',
   'flip_onto_forearm',
   'pinch_plate',

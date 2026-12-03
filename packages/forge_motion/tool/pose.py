@@ -220,11 +220,12 @@ class Rig:
         """World rotation and position of every bone for a normalized pose.
 
         `missed` then holds how far each hand and foot ended from its target,
-        and `targets` where each foot was asked to be.
+        `reach` how far each arm and `leg_reach` how far each leg is
+        stretched, and `targets` where each foot was asked to be.
         """
         h = self.heads
         R, p = {}, {}
-        self.missed, self.reach, self.targets = {}, {}, {}
+        self.missed, self.reach, self.leg_reach, self.targets = {}, {}, {}, {}
 
         def place(bone, parent, rotation):
             R[bone] = rotation
@@ -302,6 +303,9 @@ class Rig:
                 target = np.array([*foot["at"], foot["floor"] + self.ankle]) + flat @ ball - R[f"foot_{side}"] @ ball
             else:
                 target = world(foot, "pos")
+                if foot.get("reach") is not None:
+                    target = hip + unit(target - hip) * foot["reach"]
+            self.leg_reach[side] = np.linalg.norm(target - hip)
             knee, ankle, normal = solve_limb(hip, target, *rest["leg"], knee_pole)
             self.missed[f"foot_{side}"] = np.linalg.norm(target - ankle)
             self.targets[f"foot_{side}"] = target
@@ -396,6 +400,12 @@ def pose_at(keys, time, travel=None):
         # so a straight arm swings as a straight arm instead of along a chord.
         if np.array_equal(a[f"hand_{side}"]["pos"], b[f"hand_{side}"]["pos"]):
             pose[f"hand_{side}"]["reach"] = None
+        # A foot does the same, so a straight leg swings as a straight leg. A
+        # standing foot is placed from the floor, not from the hip, and both
+        # keys stand in the same place or the step above lifted them.
+        here, there = a[f"foot_{side}"], b[f"foot_{side}"]
+        if "at" in here or np.array_equal(here["pos"], there["pos"]):
+            pose[f"foot_{side}"]["reach"] = None
     return on_floor(pose, np.asarray(travel, float) * clock / keys[-1][0]) if travel else pose
 
 
@@ -425,8 +435,8 @@ def lifted(foot):
 
 def keyed(rig, clip, travel=None):
     """[(time, normalized pose)] of a clip for `pose_at`: the same pose is one
-    object, and every pose knows how far each arm is stretched in it and
-    where each ankle is. A pose is solved at its first key, with the floor
+    object, and every pose knows how far each arm and leg is stretched in it
+    and where each ankle is. A pose is solved at its first key, with the floor
     moved under it by then (see `on_floor`), and its ankles are kept in the
     floor's frame, the frame its feet are given in."""
     poses = {}
@@ -437,5 +447,6 @@ def keyed(rig, clip, travel=None):
             _, p = rig.solve(on_floor(pose, moved))
             for side, _ in SIDES:
                 pose[f"hand_{side}"]["reach"] = np.float64(rig.reach[side])
+                pose[f"foot_{side}"]["reach"] = np.float64(rig.leg_reach[side])
                 pose[f"foot_{side}"]["ankle"] = p[f"foot_{side}"] + (*moved, 0)
     return [(t, poses[id(raw)]) for t, raw in clip]
