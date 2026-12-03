@@ -78,7 +78,15 @@
    picks opt-in (false, the template's) or opt-out (true) for a user who
    never answered, as the spec says; it goes to both `initFirebase` and
    forge_account.
-5. `flutter run` on the iOS simulator, and with `--macos` on `-d macos`;
+5. `flutter run` on the iOS simulator, and with `--macos` on `-d macos`.
+   The Mac app's first build registers its App ID and this Mac and makes
+   the development profile: from `macos/`, after one `flutter build macos
+   --config-only`, run `xcodebuild -workspace Runner.xcworkspace -scheme
+   Runner -configuration Debug -destination platform=macOS
+   -allowProvisioningUpdates` with the App Store Connect key
+   (`-authenticationKeyPath`, `-authenticationKeyID`,
+   `-authenticationKeyIssuerID`, as `tools/ios_upload.sh` passes them)
+   when Xcode has no account signed in. Then
    confirm sign-up (email and Apple), sending feedback
    and, once functions are deployed, deleting an account work end to end.
    Commit, push, tick nothing yet.
