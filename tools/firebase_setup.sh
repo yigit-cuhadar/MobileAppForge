@@ -16,13 +16,20 @@ bundle="$(sed -n 's/.*applicationId = "\(.*\)".*/\1/p' android/app/build.gradle.
 # project, release builds use prod. Each native build configuration gets its
 # own config file, so the natively initialized app always matches the Dart
 # options (a mismatch fails at startup with core/duplicate-app).
-configure() { # <env> <ios build config> <android build type>
-  local project="$base-$1" attempt
+configure() { # <env> <Apple build config> <android build type>
+  local project="$base-$1" attempt platforms=ios,android macos=()
+  # A macOS app shares the iOS bundle id, so Firebase gives both one app.
+  if [ -d macos ]; then
+    platforms+=,macos
+    macos=(--macos-bundle-id "$bundle" --macos-build-config "$2"
+      --macos-out "macos/Firebase/$1/GoogleService-Info.plist")
+  fi
   # flutterfire looks the project up in the list, which lags for new projects.
   for attempt in 1 2 3 4 5 6 7 8 9 10; do
-    flutterfire configure --yes --project "$project" --platforms ios,android \
+    flutterfire configure --yes --project "$project" --platforms "$platforms" \
       --ios-bundle-id "$bundle" --android-package-name "$bundle" \
       --ios-build-config "$2" --ios-out "ios/Firebase/$1/GoogleService-Info.plist" \
+      ${macos[@]+"${macos[@]}"} \
       --android-out "android/app/src/$3/google-services.json" \
       --out "lib/firebase_options_$1.dart" && return
     sleep 20

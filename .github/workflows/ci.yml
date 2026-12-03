@@ -34,7 +34,7 @@ jobs:
         run: |
           git config --global user.name ci
           git config --global user.email ci@example.invalid
-          tools/new_app.sh smoke_app com.example --team=TEAM000000 --local
+          tools/new_app.sh smoke_app com.example --team=TEAM000000 --local --macos
           cd apps/smoke_app
           dart format --output=none --set-exit-if-changed lib test
           flutter analyze
