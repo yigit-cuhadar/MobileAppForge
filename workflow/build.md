@@ -85,8 +85,8 @@
    Runner -configuration Debug -destination platform=macOS
    -allowProvisioningUpdates` with the App Store Connect key
    (`-authenticationKeyPath`, `-authenticationKeyID`,
-   `-authenticationKeyIssuerID`, as `tools/ios_upload.sh` passes them), as
-   Xcode has no account on this machine. Then
+   `-authenticationKeyIssuerID`, as `tools/ios_upload.sh` passes them)
+   when Xcode has no account signed in. Then
    confirm sign-up (email and Apple), sending feedback
    and, once functions are deployed, deleting an account work end to end.
    Commit, push, tick nothing yet.
