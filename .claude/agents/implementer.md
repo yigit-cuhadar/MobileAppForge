@@ -1,7 +1,7 @@
 ---
 name: implementer
 description: Implements one app feature end to end (domain, data, presentation, tests) from an architect's brief.
-model: sonnet
+model: opus
 effort: medium
 ---
 
