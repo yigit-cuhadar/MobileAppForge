@@ -2,6 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_ui/forge_ui.dart';
 
+import 'package:forge_ui/src/widgets/chart_paint.dart';
+
+import 'label_geometry.dart';
 import 'line_paint_matchers.dart';
 
 void main() {
@@ -257,5 +260,43 @@ void main() {
         greaterThan(tester.getTopLeft(find.byType(Container).first).dx),
       );
     });
+  });
+
+  testWidgets('TrendLine.scaled: a flat line dropping to its last point '
+      'does not run through the last value', (tester) async {
+    final values = [for (var i = 0; i < 30; i++) 83.0]..[29] = 70;
+    await pump(
+      tester,
+      TrendLine.scaled(
+        values: values,
+        startValue: '83',
+        endValue: '70',
+        startLabel: 'a',
+        endLabel: 'b',
+        semanticLabel: 'Trend',
+      ),
+    );
+
+    final box = tester.getRect(
+      find.descendant(
+        of: find.byType(TrendLine),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is CustomPaint &&
+              w.painter.runtimeType.toString() == '_TrendPainter',
+        ),
+      ),
+    );
+    final xs = spreadX(30, 4, box.width - 4);
+    final line = [
+      for (final (i, v) in values.indexed)
+        box.topLeft + Offset(xs[i], scaleY(v, 70, 83, 4, box.height - 4)),
+    ];
+    expect(linesCross([line], tester.getRect(find.text('70'))), isFalse);
+    expect(linesCross([line], tester.getRect(find.text('83'))), isFalse);
+    expect(
+      tester.getRect(find.text('70')).right,
+      moreOrLessEquals(line.last.dx, epsilon: 0.01),
+    );
   });
 }

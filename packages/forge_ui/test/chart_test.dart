@@ -4,6 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_ui/forge_ui.dart';
 import 'package:forge_ui/src/widgets/card_frame.dart';
 
+import 'package:forge_ui/src/widgets/chart_paint.dart';
+
+import 'label_geometry.dart';
 import 'line_paint_matchers.dart';
 
 String _pointLabel(int i) => 'Point $i';
@@ -995,7 +998,7 @@ void main() {
     ) async {
       ChartSeries ends(String name, int lastDay) => ChartSeries(
         label: name,
-        points: [at(0, 3), at(lastDay, 1)],
+        points: [at(0, 1), at(lastDay, 3)],
         format: (v) => '$name$v',
         look: name == 'a' ? SeriesLook.accent : SeriesLook.success,
       );
@@ -1003,15 +1006,15 @@ void main() {
       // Far apart sideways at the same height: side by side.
       await pump(tester, chart(series: [ends('a', 83), ends('c', 5)]));
       expect(
-        tester.getRect(find.text('a1.0')).bottom,
-        moreOrLessEquals(tester.getRect(find.text('c1.0')).bottom),
+        tester.getRect(find.text('a3.0')).bottom,
+        moreOrLessEquals(tester.getRect(find.text('c3.0')).bottom),
       );
 
       // At the same end: stacked.
       await pump(tester, chart(series: [ends('a', 83), ends('c', 83)]));
       expect(
-        tester.getRect(find.text('c1.0')).bottom,
-        lessThanOrEqualTo(tester.getRect(find.text('a1.0')).top),
+        tester.getRect(find.text('c3.0')).bottom,
+        lessThanOrEqualTo(tester.getRect(find.text('a3.0')).top),
       );
     });
 
@@ -1847,6 +1850,194 @@ void main() {
       await tester.tap(find.text('Add one'));
       expect(actions, 1);
       expect(taps, 0);
+    });
+  });
+
+  group('value labels clear the lines', () {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('Chart.line, two points rising, at ${scale}x text', (
+        tester,
+      ) async {
+        await pumpScaled(
+          tester,
+          scale,
+          const Chart.line(
+            title: 'Value',
+            values: [135.5, 142],
+            pointLabel: _pointLabel,
+            startValue: '135.5 kg',
+            endValue: '142 kg',
+            startLabel: 'a',
+            endLabel: 'b',
+            semanticLabel: 'Value',
+          ),
+        );
+
+        final box = tester.getRect(find.bySemanticsLabel('Value'));
+        final xs = spreadX(2, 6, box.width - 6);
+        final points = [
+          box.topLeft + Offset(xs[0], scaleY(135.5, 135.5, 142, 6, 144)),
+          box.topLeft + Offset(xs[1], scaleY(142, 135.5, 142, 6, 144)),
+        ];
+        final first = tester.getRect(find.text('135.5 kg'));
+        final last = tester.getRect(find.text('142 kg'));
+        expect(linesCross([points], first), isFalse);
+        expect(linesCross([points], last), isFalse);
+        expect(first.bottom, lessThan(points[0].dy));
+        expect(first.left, box.left);
+        expect(last.right, moreOrLessEquals(points[1].dx, epsilon: 0.01));
+        // The lifted label still stands under the title.
+        expect(
+          first.top,
+          greaterThanOrEqualTo(tester.getRect(find.text('Value')).bottom),
+        );
+      });
+    }
+
+    testWidgets('Chart.line with a target, the last label clears its dashes', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        const Chart.line(
+          title: 'Value',
+          values: [5, 4, 3, 2],
+          pointLabel: _pointLabel,
+          target: 2.4,
+          startValue: '5',
+          endValue: '2',
+          startLabel: 'a',
+          endLabel: 'b',
+          semanticLabel: 'Value',
+        ),
+      );
+
+      final box = tester.getRect(find.bySemanticsLabel('Value'));
+      final y = box.top + scaleY(2.4, 2, 5, 6, 144);
+      final target = [Offset(box.left, y), Offset(box.right, y)];
+      expect(linesCross([target], tester.getRect(find.text('2'))), isFalse);
+    });
+
+    testWidgets('Sparkline: a steep fall to the last point clears the last '
+        'value', (tester) async {
+      final values = [for (var i = 0; i < 30; i++) 83.0]..[29] = 70;
+      await pump(
+        tester,
+        Sparkline(
+          title: 'Trend',
+          onTap: _noop,
+          figure: '[VALUE]',
+          caption: 'c',
+          values: values,
+          startValue: '83',
+          endValue: '70',
+          startLabel: 'a',
+          endLabel: 'b',
+          semanticLabel: 'Trend',
+        ),
+      );
+
+      final box = tester.getRect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is CustomPaint &&
+              w.painter.runtimeType.toString() == '_SparkPainter',
+        ),
+      );
+      final xs = spreadX(30, 4, box.width - 4);
+      final line = [
+        for (final (i, v) in values.indexed)
+          box.topLeft + Offset(xs[i], scaleY(v, 70, 83, 11, box.height - 11)),
+      ];
+      expect(linesCross([line], tester.getRect(find.text('70'))), isFalse);
+    });
+
+    testWidgets('MultiSeriesChart: the average and the dashed line both '
+        'write their last value, clear of every line', (tester) async {
+      final from = DateTime(2025, 11, 3);
+      final to = DateTime(2025, 11, 16);
+      ChartPoint at(int d, double v) =>
+          (day: DateTime(2025, 11, 3 + d), value: v);
+      // Both end two days before the axis does.
+      final daily = [
+        for (var d = 0; d <= 11; d++)
+          at(d, 80 - d * 0.25 + (d.isEven ? 0.4 : 0)),
+      ];
+      final average = [for (var d = 0; d <= 11; d++) at(d, 80.5 - d * 0.2)];
+      final fat = [at(0, 21), at(3, 20.5), at(7, 20.8), at(11, 19.2)];
+      await pump(
+        tester,
+        MultiSeriesChart(
+          title: 'Series',
+          series: [
+            ChartSeries.averaged(
+              label: 'Weight',
+              points: daily,
+              average: average,
+              dailyLabel: 'Daily',
+              averageLabel: 'Average',
+              format: (v) => '${v.toStringAsFixed(1)} kg',
+              look: SeriesLook.accent,
+            ),
+            ChartSeries(
+              label: 'Body fat',
+              points: fat,
+              format: (v) => '${v.toStringAsFixed(1)} %',
+              look: SeriesLook.info,
+            ),
+          ],
+          from: from,
+          to: to,
+          dateLabel: (d) => '${d.day}',
+          startLabel: 'a',
+          endLabel: 'b',
+          onSeriesTap: (_) {},
+          addLabel: 'Add',
+          onAdd: () {},
+          semanticLabel: 'Series',
+        ),
+      );
+
+      final box = tester.getRect(find.bySemanticsLabel('Series'));
+      final dayWidth = box.width / 14;
+      Offset place(ChartPoint p, List<ChartPoint> own, List<ChartPoint> all) {
+        final values = all.map((e) => e.value);
+        final min = values.reduce((a, b) => a < b ? a : b);
+        final max = values.reduce((a, b) => a > b ? a : b);
+        return box.topLeft +
+            Offset(
+              dayWidth * (p.day.day - 3 + 0.5),
+              scaleY(p.value, min, max, 16, 108),
+            );
+      }
+
+      List<Offset> trace(List<ChartPoint> points, List<ChartPoint> all) => [
+        for (final p in points) place(p, points, all),
+      ];
+      final lines = [
+        trace(daily, [...daily, ...average]),
+        trace(average, [...daily, ...average]),
+        trace(fat, fat),
+      ];
+
+      Finder label(String text) => find.byWidgetPredicate(
+        (w) =>
+            w is Row &&
+            w.children.length == 2 &&
+            w.children.last is Text &&
+            (w.children.last as Text).data == text,
+      );
+      final endX = box.left + dayWidth * (11 + 0.5);
+      for (final text in ['78.3 kg', '19.2 %']) {
+        expect(label(text), findsOneWidget, reason: text);
+        final row = tester.getRect(label(text));
+        final words = tester.getRect(find.text(text));
+        // The dot sits right before its text, the pair ending at the line's end.
+        expect(row.right, moreOrLessEquals(endX, epsilon: 0.01));
+        expect(words.right, moreOrLessEquals(endX, epsilon: 0.01));
+        expect(row.left, lessThan(words.left));
+        expect(linesCross(lines, row), isFalse, reason: text);
+      }
     });
   });
 }
