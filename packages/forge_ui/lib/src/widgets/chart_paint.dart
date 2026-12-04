@@ -84,19 +84,53 @@ void paintEndDot(
     );
 }
 
+/// The smallest y any of [lines] reaches between x = [left] and [right], or
+/// null when none passes through that span. A line is its points joined in
+/// order; a line of one point is that point.
+double? highestWithin(Iterable<List<Offset>> lines, double left, double right) {
+  double? best;
+  void take(double y) {
+    if (best == null || y < best!) best = y;
+  }
+
+  for (final line in lines) {
+    if (line.length == 1 && line.single.dx >= left && line.single.dx <= right) {
+      take(line.single.dy);
+    }
+    for (var i = 1; i < line.length; i++) {
+      final (a, b) = line[i - 1].dx <= line[i].dx
+          ? (line[i - 1], line[i])
+          : (line[i], line[i - 1]);
+      if (b.dx < left || a.dx > right) continue;
+      double yAt(double x) => b.dx == a.dx
+          ? math.min(a.dy, b.dy)
+          : a.dy + (b.dy - a.dy) * (x - a.dx) / (b.dx - a.dx);
+      take(yAt(math.max(a.dx, left)));
+      take(yAt(math.min(b.dx, right)));
+    }
+  }
+  return best;
+}
+
 /// A value written above a line's point, 11px: the first one medium in
 /// ink-muted at the plot's left edge, the last one semibold in ink with its
-/// right edge at the point. A [dot] colour puts a small dot before it, for
-/// the values of several series. Positioned, so it goes in the plot's Stack.
+/// right edge at the point, each lifted by [lift] (see [liftOver]). A [dot]
+/// colour puts a small dot before it, for the values of several series.
+/// Positioned, so it goes in the plot's Stack.
 class PointValueLabel extends StatelessWidget {
-  const PointValueLabel.first({super.key, required this.at, required this.text})
-    : last = false,
-      dot = null;
+  const PointValueLabel.first({
+    super.key,
+    required this.at,
+    required this.text,
+    this.lift = 0,
+  }) : last = false,
+       dot = null;
 
   const PointValueLabel.last({
     super.key,
     required this.at,
     required this.text,
+    this.lift = 0,
     this.dot,
   }) : last = true;
 
@@ -104,6 +138,7 @@ class PointValueLabel extends StatelessWidget {
   final Offset at;
   final String text;
   final bool last;
+  final double lift;
   final Color? dot;
 
   /// How far above the point the label's bottom sits.
@@ -123,11 +158,16 @@ class PointValueLabel extends StatelessWidget {
     color: last ? style.colors.ink : style.colors.inkMuted,
   );
 
-  /// The size of a last-value label of [text], with a dot or not, at the
-  /// current text size.
-  static Size measure(BuildContext context, String text, {bool dot = false}) {
+  /// The size of a label of [text], with a dot or not, at the current text
+  /// size.
+  static Size measure(
+    BuildContext context,
+    String text, {
+    bool last = true,
+    bool dot = false,
+  }) {
     final painter = TextPainter(
-      text: TextSpan(text: text, style: _style(ForgeStyle.of(context), true)),
+      text: TextSpan(text: text, style: _style(ForgeStyle.of(context), last)),
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
     )..layout();
@@ -139,11 +179,72 @@ class PointValueLabel extends StatelessWidget {
     return size;
   }
 
+  /// Where a label of [size] sits for a point [at], lifted by [lift], in the
+  /// plot's coordinates.
+  static Rect bounds(
+    Size size,
+    Offset at, {
+    required bool last,
+    double lift = 0,
+  }) {
+    final bottom = at.dy - (last ? lastRise : firstRise) - lift;
+    return Rect.fromLTWH(
+      last ? at.dx - size.width : 0,
+      bottom - size.height,
+      size.width,
+      size.height,
+    );
+  }
+
+  /// How far the label of a point [at] must rise so that it clears, by
+  /// [gap], the highest part of every one of [lines] within its width.
+  static double liftOver(
+    Size size,
+    Offset at,
+    Iterable<List<Offset>> lines, {
+    required bool last,
+  }) {
+    final rect = bounds(size, at, last: last);
+    final top = highestWithin(lines, rect.left, rect.right);
+    return top == null ? 0 : math.max(0, rect.bottom - (top - gap));
+  }
+
+  /// The lifts of the first and last value of one line through [points],
+  /// and how far above the plot's top they then reach, clear of the line
+  /// and of any [also] drawn across the plot.
+  static ({double first, double last, double above}) place(
+    BuildContext context,
+    List<Offset> points,
+    String first,
+    String last, {
+    List<List<Offset>> also = const [],
+  }) {
+    final lines = [points, ...also];
+    final firstSize = measure(context, first, last: false);
+    final lastSize = measure(context, last);
+    final firstLift = liftOver(firstSize, points.first, lines, last: false);
+    final lastLift = liftOver(lastSize, points.last, lines, last: true);
+    final top = math.min(
+      bounds(firstSize, points.first, last: false, lift: firstLift).top,
+      bounds(lastSize, points.last, last: true, lift: lastLift).top,
+    );
+    return (first: firstLift, last: lastLift, above: math.max(0, -top));
+  }
+
   /// The room a plot needs above it for labels [stacked] high, whose
-  /// highest point sits [top] below the plot's top.
-  static double room(BuildContext context, {int stacked = 1, double top = 0}) {
+  /// highest point sits [top] below the plot's top, and for labels reaching
+  /// [above] its top.
+  static double room(
+    BuildContext context, {
+    int stacked = 1,
+    double top = 0,
+    double above = 0,
+  }) {
     final label = MediaQuery.textScalerOf(context).scale(11);
-    return math.max(0, label + lastRise + (stacked - 1) * (label + gap) - top);
+    return math.max(
+      above,
+      math.max(0, label + lastRise + (stacked - 1) * (label + gap) - top),
+    );
   }
 
   @override
@@ -158,7 +259,7 @@ class PointValueLabel extends StatelessWidget {
     final dot = this.dot;
     return Positioned(
       left: last ? at.dx : 0,
-      top: at.dy - (last ? lastRise : firstRise),
+      top: at.dy - (last ? lastRise : firstRise) - lift,
       child: FractionalTranslation(
         translation: Offset(last ? -1 : 0, -1),
         // The chart's own label tells screen readers what it shows.

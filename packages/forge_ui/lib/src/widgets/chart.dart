@@ -384,22 +384,38 @@ class _LineChartState extends State<_LineChart> {
   Widget build(BuildContext context) {
     final style = ForgeStyle.of(context);
     final colors = style.colors;
-    // The last value can stand above the highest point.
-    return Padding(
-      padding: EdgeInsets.only(
-        top: PointValueLabel.room(context, top: _LineChart.inset),
-      ),
-      child: Semantics(
-        container: true,
-        label: widget.semanticLabel,
-        child: SizedBox(
-          height: _LineChart.height,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final size = Size(constraints.maxWidth, _LineChart.height);
-              final points = _points(size);
-              final selected = _selected;
-              return GestureDetector(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = Size(constraints.maxWidth, _LineChart.height);
+        final points = _points(size);
+        final placed = points.length > 1
+            ? PointValueLabel.place(
+                context,
+                points,
+                widget.startValue,
+                widget.endValue,
+                also: [
+                  if (_targetY(size) case final y?)
+                    [Offset(0, y), Offset(size.width, y)],
+                ],
+              )
+            : null;
+        final selected = _selected;
+        // The values can stand above the highest point.
+        return Padding(
+          padding: EdgeInsets.only(
+            top: PointValueLabel.room(
+              context,
+              top: _LineChart.inset,
+              above: placed?.above ?? 0,
+            ),
+          ),
+          child: Semantics(
+            container: true,
+            label: widget.semanticLabel,
+            child: SizedBox(
+              height: _LineChart.height,
+              child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTapDown: points.isEmpty
                     ? null
@@ -423,14 +439,16 @@ class _LineChartState extends State<_LineChart> {
                         ),
                       ),
                     ),
-                    if (points.length > 1) ...[
+                    if (placed != null) ...[
                       PointValueLabel.first(
                         at: points.first,
                         text: widget.startValue,
+                        lift: placed.first,
                       ),
                       PointValueLabel.last(
                         at: points.last,
                         text: widget.endValue,
+                        lift: placed.last,
                       ),
                     ],
                     if (selected != null)
@@ -442,11 +460,11 @@ class _LineChartState extends State<_LineChart> {
                       ),
                   ],
                 ),
-              );
-            },
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 

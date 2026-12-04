@@ -762,21 +762,25 @@ class _PlotState extends State<_Plot> {
       for (final g in widget.gridlines ?? const <Never>[])
         (g, shared!(g.value)),
     ];
-    final plot = SizedBox(
-      height: _Plot.height,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth;
-          final dayWidth = width / _days;
-          // A day's centre.
-          double x(int day) => dayWidth * (day + 0.5);
-          final entryDays = _entryDays;
-          final selected = _selected;
-          final targets = [
-            for (final (i, s) in widget.series.indexed)
-              if (s.target != null) (s, scales[i](s.target!)),
-          ];
-          return GestureDetector(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = shared == null
+            ? constraints.maxWidth
+            : constraints.maxWidth - _Plot.labelColumn;
+        final dayWidth = width / _days;
+        // A day's centre.
+        double x(int day) => dayWidth * (day + 0.5);
+        final entryDays = _entryDays;
+        final selected = _selected;
+        final targets = [
+          for (final (i, s) in widget.series.indexed)
+            if (s.target != null) (s, scales[i](s.target!)),
+        ];
+        final values = _valueLabels(x, scales, width);
+        final plot = SizedBox(
+          width: width,
+          height: _Plot.height,
+          child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTapDown: entryDays.isEmpty
                 ? null
@@ -819,7 +823,7 @@ class _PlotState extends State<_Plot> {
                       ),
                     ),
                   ),
-                ..._valueLabels(x, scales),
+                ...values.widgets,
                 if (selected != null)
                   Positioned.fill(
                     child: CustomSingleChildLayout(
@@ -847,108 +851,145 @@ class _PlotState extends State<_Plot> {
                   ),
               ],
             ),
-          );
-        },
-      ),
-    );
-    final label = style.data.copyWith(fontSize: 12, color: p.inkMuted);
-    // The last values can stand above the highest points, stacked.
-    final stacked = widget.series.where(_isLine).length;
-    return Padding(
-      padding: EdgeInsets.only(
-        top: PointValueLabel.room(
-          context,
-          stacked: math.max(1, stacked),
-          top: _Plot.lineTop,
-        ),
-      ),
-      child: Semantics(
-        container: true,
-        label: widget.semanticLabel,
-        child: shared == null
-            ? plot
-            : Row(
-                children: [
-                  SizedBox(
-                    width: _Plot.labelColumn,
-                    height: _Plot.height,
-                    // The chart's label tells screen readers what it shows.
-                    child: ExcludeSemantics(
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          for (final (g, y) in gridlines)
-                            Positioned(
-                              left: 0,
-                              top: y,
-                              // Centred on its line.
-                              child: FractionalTranslation(
-                                translation: const Offset(0, -0.5),
-                                child: Text(g.label, style: label),
-                              ),
-                            ),
-                        ],
+          ),
+        );
+        final label = style.data.copyWith(fontSize: 12, color: p.inkMuted);
+        // The last values can stand above the highest points, stacked.
+        final stacked = widget.series.where(_isLine).length;
+        return Padding(
+          padding: EdgeInsets.only(
+            top: PointValueLabel.room(
+              context,
+              stacked: math.max(1, stacked),
+              top: _Plot.lineTop,
+              above: values.above,
+            ),
+          ),
+          child: Semantics(
+            container: true,
+            label: widget.semanticLabel,
+            child: shared == null
+                ? plot
+                : Row(
+                    children: [
+                      SizedBox(
+                        width: _Plot.labelColumn,
+                        height: _Plot.height,
+                        // The chart's label tells screen readers what it shows.
+                        child: ExcludeSemantics(
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              for (final (g, y) in gridlines)
+                                Positioned(
+                                  left: 0,
+                                  top: y,
+                                  // Centred on its line.
+                                  child: FractionalTranslation(
+                                    translation: const Offset(0, -0.5),
+                                    child: Text(g.label, style: label),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
+                      Expanded(child: plot),
+                    ],
                   ),
-                  Expanded(child: plot),
-                ],
-              ),
-      ),
+          ),
+        );
+      },
     );
   }
 
   /// The last value above each line's end; with a single series also its
   /// first above its start. Values of several series stack when their
   /// labels would collide, each beside a dot in its series' colour. A series
-  /// of one point has only its dot.
-  List<Widget> _valueLabels(
+  /// of one point has only its dot. Each label is also lifted clear of every
+  /// line drawn across [width], and `above` is how far the labels then
+  /// reach above the plot's top.
+  ({List<Widget> widgets, double above}) _valueLabels(
     double Function(int day) x,
     List<double Function(double)> scales,
+    double width,
   ) {
     final colors = ForgeStyle.of(context).colors;
     final lines = [
       for (final (i, s) in widget.series.indexed)
         if (_isLine(s)) (i, s),
     ];
-    Offset end(int i, List<ChartPoint> main) => Offset(
-      x(_dayOf(main.last.day, widget.from)),
-      scales[i](main.last.value),
-    );
+    Offset point(int i, ChartPoint p) =>
+        Offset(x(_dayOf(p.day, widget.from)), scales[i](p.value));
+    List<Offset> drawn(int i, List<ChartPoint> points) => [
+      for (final p in [...points]..sort((a, b) => a.day.compareTo(b.day)))
+        point(i, p),
+    ];
+    final obstacles = [
+      for (final (i, s) in lines) ...[
+        drawn(i, s.points),
+        if (s.average case final average?) drawn(i, average),
+        if (s.target case final target?)
+          [Offset(0, scales[i](target)), Offset(width, scales[i](target))],
+      ],
+    ];
+    var above = 0.0;
+    void reach(Rect rect) => above = math.max(above, -rect.top);
     if (lines.length == 1) {
       final (i, s) = lines.single;
       final main = _mainPoints(s);
-      if (main.length < 2) return const [];
-      return [
-        PointValueLabel.first(
-          at: Offset(
-            x(_dayOf(main.first.day, widget.from)),
-            scales[i](main.first.value),
-          ),
-          text: s.format(main.first.value),
-        ),
-        PointValueLabel.last(at: end(i, main), text: s.format(main.last.value)),
-      ];
+      if (main.length < 2) return (widgets: const [], above: 0);
+      final first = point(i, main.first);
+      final last = point(i, main.last);
+      final firstText = s.format(main.first.value);
+      final lastText = s.format(main.last.value);
+      final firstSize = PointValueLabel.measure(
+        context,
+        firstText,
+        last: false,
+      );
+      final lastSize = PointValueLabel.measure(context, lastText);
+      final firstLift = PointValueLabel.liftOver(
+        firstSize,
+        first,
+        obstacles,
+        last: false,
+      );
+      final lastLift = PointValueLabel.liftOver(
+        lastSize,
+        last,
+        obstacles,
+        last: true,
+      );
+      reach(
+        PointValueLabel.bounds(firstSize, first, last: false, lift: firstLift),
+      );
+      reach(PointValueLabel.bounds(lastSize, last, last: true, lift: lastLift));
+      return (
+        widgets: [
+          PointValueLabel.first(at: first, text: firstText, lift: firstLift),
+          PointValueLabel.last(at: last, text: lastText, lift: lastLift),
+        ],
+        above: above,
+      );
     }
-    final ends =
-        [
-          for (final (i, s) in lines)
-            if (s.points.length > 1)
-              (series: s, main: _mainPoints(s), index: i),
-        ]..sort(
-          (a, b) =>
-              scales[b.index](_mainPoints(b.series).last.value)
-                  .compareTo(scales[a.index](_mainPoints(a.series).last.value)),
-        );
-    // From the lowest end up, each label clear of the ones already placed
-    // that it would overlap sideways.
+    final ends = [
+      for (final (i, s) in lines)
+        if (_mainPoints(s).length > 1)
+          (series: s, at: point(i, _mainPoints(s).last), main: _mainPoints(s)),
+    ]..sort((a, b) => b.at.dy.compareTo(a.at.dy));
+    // From the lowest end up, each label clear of the lines under it and of
+    // the ones already placed that it would overlap sideways.
     final placed = <Rect>[];
     final labels = <Widget>[];
     for (final e in ends) {
-      final at = end(e.index, e.main);
+      final at = e.at;
       final text = e.series.format(e.main.last.value);
       final size = PointValueLabel.measure(context, text, dot: true);
-      var bottom = at.dy - PointValueLabel.lastRise;
+      var bottom =
+          at.dy -
+          PointValueLabel.lastRise -
+          PointValueLabel.liftOver(size, at, obstacles, last: true);
       Rect rect() => Rect.fromLTRB(
         at.dx - size.width,
         bottom - size.height,
@@ -967,6 +1008,7 @@ class _PlotState extends State<_Plot> {
         }
       }
       placed.add(rect());
+      reach(rect());
       labels.add(
         PointValueLabel.last(
           at: Offset(at.dx, bottom + PointValueLabel.lastRise),
@@ -975,7 +1017,7 @@ class _PlotState extends State<_Plot> {
         ),
       );
     }
-    return labels;
+    return (widgets: labels, above: above);
   }
 
   /// The scale every series shares, from the lowest of the gridlines and

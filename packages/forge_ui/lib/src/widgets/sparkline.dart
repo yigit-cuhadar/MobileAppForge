@@ -142,17 +142,28 @@ class Sparkline extends StatelessWidget {
         Semantics(
           container: true,
           label: semanticLabel,
-          child: Padding(
-            padding: EdgeInsets.only(
-              top: MediaQuery.textScalerOf(context).scale(_labelRoom),
-            ),
-            child: SizedBox(
-              height: _lineHeight,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final size = Size(constraints.maxWidth, _lineHeight);
-                  final points = _SparkPainter.points(values!, size);
-                  return Stack(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final size = Size(constraints.maxWidth, _lineHeight);
+              final points = _SparkPainter.points(values!, size);
+              final placed = points.length > 1
+                  ? PointValueLabel.place(
+                      context,
+                      points,
+                      startValue!,
+                      endValue!,
+                    )
+                  : null;
+              return Padding(
+                padding: EdgeInsets.only(
+                  top: math.max(
+                    MediaQuery.textScalerOf(context).scale(_labelRoom),
+                    placed?.above ?? 0,
+                  ),
+                ),
+                child: SizedBox(
+                  height: _lineHeight,
+                  child: Stack(
                     clipBehavior: Clip.none,
                     children: [
                       Positioned.fill(
@@ -164,18 +175,23 @@ class Sparkline extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (points.length > 1) ...[
+                      if (placed != null) ...[
                         PointValueLabel.first(
                           at: points.first,
                           text: startValue!,
+                          lift: placed.first,
                         ),
-                        PointValueLabel.last(at: points.last, text: endValue!),
+                        PointValueLabel.last(
+                          at: points.last,
+                          text: endValue!,
+                          lift: placed.last,
+                        ),
                       ],
                     ],
-                  );
-                },
-              ),
-            ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
         ChartEndLabels(start: startLabel!, end: endLabel!, size: 11),

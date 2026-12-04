@@ -94,15 +94,25 @@ class TrendLine extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 6,
           children: [
-            Padding(
-              padding: EdgeInsets.only(top: scaler.scale(_labelRoom)),
-              child: SizedBox(
-                height: height,
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final size = Size(constraints.maxWidth, height);
-                    final points = _points(values, size);
-                    return Stack(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final size = Size(constraints.maxWidth, height);
+                final points = _points(values, size);
+                final placed = points.length > 1
+                    ? PointValueLabel.place(
+                        context,
+                        points,
+                        startValue,
+                        endValue!,
+                      )
+                    : null;
+                return Padding(
+                  padding: EdgeInsets.only(
+                    top: math.max(scaler.scale(_labelRoom), placed?.above ?? 0),
+                  ),
+                  child: SizedBox(
+                    height: height,
+                    child: Stack(
                       clipBehavior: Clip.none,
                       children: [
                         Positioned.fill(
@@ -116,21 +126,23 @@ class TrendLine extends StatelessWidget {
                             ),
                           ),
                         ),
-                        if (points.length > 1) ...[
+                        if (placed != null) ...[
                           PointValueLabel.first(
                             at: points.first,
                             text: startValue,
+                            lift: placed.first,
                           ),
                           PointValueLabel.last(
                             at: points.last,
                             text: endValue!,
+                            lift: placed.last,
                           ),
                         ],
                       ],
-                    );
-                  },
-                ),
-              ),
+                    ),
+                  ),
+                );
+              },
             ),
             // The end date goes under the start when both do not fit.
             Wrap(
