@@ -197,9 +197,9 @@ The machine is in `LOCAL.md`.
 
 The workflow is written in roles so it runs in any tool. A tool without
 sub-agents plays all roles itself, in order. Where a tool has sub-agents,
-give the Architect and the Reviewer the strongest model, the Implementer a
-mid-tier one and the Scaffolder the cheapest; Claude Code's definitions are
-in `.claude/agents/`.
+give the Architect, the Reviewer and the Implementer the strongest model
+(code is written where it is designed and reviewed) and the Scaffolder a
+mid-tier one; Claude Code's definitions are in `.claude/agents/`.
 
 | Role | Does |
 |---|---|

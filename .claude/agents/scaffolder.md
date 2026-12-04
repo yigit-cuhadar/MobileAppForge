@@ -1,7 +1,7 @@
 ---
 name: scaffolder
 description: Mechanical, well-specified work - scaffolding, renames, moving files, test boilerplate, config edits, running tools scripts.
-model: haiku
+model: sonnet
 effort: low
 ---
 
