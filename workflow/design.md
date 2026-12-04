@@ -47,7 +47,10 @@ before it is asked.
   in a few words, the canvas file's path; a pick that a later one
   replaces leaves the row.
 - Colours stay muted: neutral grounds, one desaturated accent, colour only
-  for status.
+  for status. An app whose look rests on colour (a night scene, an
+  illustrated mascot) may draw a richer direction beside the muted one;
+  if the owner picks it, the app's `SPEC.md` › Design records the
+  exception.
 
 ## Studios
 
