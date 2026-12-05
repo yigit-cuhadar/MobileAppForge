@@ -10,6 +10,7 @@ String nightText(
   int restlessMoves = 2,
   String startedAt = '2026-12-05T23:00:00.000+03:00',
   bool end = true,
+  String endOffset = '+03:00',
   int? epochCount,
 }) {
   final count = epochCount ?? minutes.length * 2;
@@ -59,6 +60,7 @@ String nightText(
       'type': 'end',
       'i': count,
       'reason': 'stopped',
+      'offset': endOffset,
       'battery': null,
       'charging': null,
     });

@@ -17,6 +17,7 @@ NightAnalysis _analyse(
   int restlessMoves = 2,
   String startedAt = '2026-12-05T23:00:00.000+03:00',
   bool end = true,
+  String endOffset = '+03:00',
   int? epochCount,
   SleepTargets targets = _targets,
 }) => analyseNight(
@@ -27,6 +28,7 @@ NightAnalysis _analyse(
       restlessMoves: restlessMoves,
       startedAt: startedAt,
       end: end,
+      endOffset: endOffset,
       epochCount: epochCount,
     ),
   ),
@@ -113,7 +115,6 @@ void main() {
       expect(m.minutesAwakeAfterOnset, 0);
       expect(m.efficiency, 224 / 240);
       expect(a.timeline, [_seg(0, 16, _awake), _seg(16, 240, _light)]);
-      expect(a.timeInBed, const Duration(minutes: 240));
       expect(a.interrupted, isFalse);
       expect(a.lowSignal, isFalse);
     });
@@ -134,6 +135,23 @@ void main() {
       expect(m.minutesAsleep, 209);
       expect(m.minutesAwakeAfterOnset, 0);
       expect(m.awakeMinutes, 31);
+    });
+
+    test('movements do not count toward onset', () {
+      // Sleep 16-19, a movement at 20 (19 at n 0.5), sleep 21-25, then
+      // restless 26-40 wakes 26-41: onset waits for 42.
+      final a = _analyse(
+        minutes(240, [
+          (0, 14, 20.0),
+          (19, 19, 10.5),
+          (20, 20, 20.0),
+          (26, 40, 20.0),
+        ]),
+      );
+      expect(a.metrics!.onset, _at(42));
+      expect(a.metrics!.latencyMinutes, 42);
+      expect(a.metrics!.minutesAsleep, 198);
+      expect(a.timeline, [_seg(0, 42, _awake), _seg(42, 240, _light)]);
     });
 
     test('a night without onset has no sleep', () {
@@ -267,6 +285,12 @@ void main() {
       expect(a.timeline[2], _seg(30, 73, _deep));
     });
 
+    test('a light run of four minutes between deep runs is deep', () {
+      final a = _analyse(base([(30, 49, 0.4), (54, 73, 0.4)]));
+      expect(a.metrics!.deepMinutes, 44);
+      expect(a.timeline[2], _seg(30, 74, _deep));
+    });
+
     test('a light run of five minutes stays', () {
       final a = _analyse(base([(30, 49, 0.4), (55, 74, 0.4)]));
       expect(a.metrics!.deepMinutes, 40);
@@ -298,7 +322,7 @@ void main() {
       expect(a.lowSignal, isTrue);
       expect(a.metrics, isNull);
       expect(a.timeline, [_seg(0, 120, _unknown)]);
-      expect(a.timeInBed, const Duration(minutes: 120));
+      expect(a.end, _at(120));
       expect(a.day, DateTime.utc(2026, 12, 6));
       expect(
         a.score,
@@ -341,6 +365,27 @@ void main() {
     expect(a.day, DateTime.utc(2026, 12, 6));
   });
 
+  test('the wake side uses the end\'s offset', () {
+    // 23:00+02:00 is 21:00 UTC; restless 465-479 puts the final wake at
+    // 04:45 UTC, 05:45 at the end's +01:00: 60 minutes from a 06:45
+    // target, 0 from the 23:00 bed target, a mean of 30: 90/105 of 15.
+    final a = _analyse(
+      minutes(480, [(0, 14, 20.0), (465, 479, 20.0)]),
+      startedAt: '2026-10-24T23:00:00.000+02:00',
+      endOffset: '+01:00',
+      targets: const SleepTargets(
+        goalMinutes: 480,
+        bedTime: 1380,
+        wakeTime: 6 * 60 + 45,
+      ),
+    );
+    expect(a.metrics!.finalWake, DateTime.utc(2026, 10, 25, 4, 45));
+    expect(a.offset, const Duration(hours: 2));
+    expect(a.wakeOffset, const Duration(hours: 1));
+    expect(a.day, DateTime.utc(2026, 10, 25));
+    expect(a.score.regularity, closeTo(15 * 90 / 105, 1e-9));
+  });
+
   test('the fixture night', () {
     final log = NightLog.parse(
       File('test/fixtures/night_v1.jsonl').readAsStringSync(),
@@ -351,6 +396,7 @@ void main() {
     expect(a.start, _start);
     expect(a.end, _at(480));
     expect(a.offset, const Duration(hours: 3));
+    expect(a.wakeOffset, const Duration(hours: 3));
     expect(a.day, DateTime.utc(2026, 12, 6));
     expect(a.lowSignal, isFalse);
     expect(a.interrupted, isTrue);

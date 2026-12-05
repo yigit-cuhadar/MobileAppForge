@@ -71,6 +71,7 @@ class NightAnalysis extends Equatable {
     required this.start,
     required this.end,
     required this.offset,
+    required this.wakeOffset,
     required this.day,
     required this.lowSignal,
     required this.interrupted,
@@ -83,8 +84,10 @@ class NightAnalysis extends Equatable {
   final DateTime start;
   final DateTime end;
 
-  /// The log's UTC offset; local clock times are UTC plus it.
+  /// The UTC offsets of the bed side (the start) and of the wake side;
+  /// local clock times are UTC plus them.
   final Duration offset;
+  final Duration wakeOffset;
 
   /// The local date the night belongs to, as a UTC midnight.
   final DateTime day;
@@ -96,13 +99,12 @@ class NightAnalysis extends Equatable {
   final SleepMetrics? metrics;
   final SleepScore score;
 
-  Duration get timeInBed => end.difference(start);
-
   @override
   List<Object?> get props => [
     start,
     end,
     offset,
+    wakeOffset,
     day,
     lowSignal,
     interrupted,
@@ -131,9 +133,10 @@ NightAnalysis analyseNight(NightLog log, SleepTargets targets) {
   }
   final known = activity.whereType<double>().toList()..sort();
 
-  DateTime local(DateTime utc) => utc.add(log.offset);
+  final bedClock = clockMinutes(start.add(log.offset));
+  double wakeClock(DateTime utc) => clockMinutes(utc.add(log.wakeOffset));
   DateTime dayOf(DateTime utc) {
-    final l = local(utc);
+    final l = utc.add(log.wakeOffset);
     return DateTime.utc(l.year, l.month, l.day);
   }
 
@@ -142,6 +145,7 @@ NightAnalysis analyseNight(NightLog log, SleepTargets targets) {
       start: start,
       end: end,
       offset: log.offset,
+      wakeOffset: log.wakeOffset,
       day: dayOf(end),
       lowSignal: true,
       interrupted: log.interrupted,
@@ -151,8 +155,8 @@ NightAnalysis analyseNight(NightLog log, SleepTargets targets) {
       metrics: null,
       score: partialScore(
         minutes: end.difference(start).inSeconds / 60,
-        bedClock: clockMinutes(local(start)),
-        wakeClock: clockMinutes(local(end)),
+        bedClock: bedClock,
+        wakeClock: wakeClock(end),
         targets: targets,
       ),
     );
@@ -197,6 +201,7 @@ NightAnalysis analyseNight(NightLog log, SleepTargets targets) {
     start: start,
     end: end,
     offset: log.offset,
+    wakeOffset: log.wakeOffset,
     day: dayOf(finalWake ?? end),
     lowSignal: false,
     interrupted: log.interrupted,
@@ -217,8 +222,8 @@ NightAnalysis analyseNight(NightLog log, SleepTargets targets) {
       efficiency: efficiency,
       minutesAwakeAfterOnset: hasOnset ? awakeAfterOnset.toDouble() : null,
       latency: hasOnset ? onsetMinute.toDouble() : null,
-      bedClock: clockMinutes(local(start)),
-      wakeClock: clockMinutes(local(finalWake ?? end)),
+      bedClock: bedClock,
+      wakeClock: wakeClock(finalWake ?? end),
       targets: targets,
     ),
   );
@@ -234,7 +239,8 @@ bool _lowSignal(List<double> sortedKnown, List<int?> moves) {
 }
 
 /// The stage of every minute (null activity: unknown) of a night with
-/// movement signal. Sleep before onset and after final wake is awake.
+/// movement signal. Sleep before onset and after final wake is awake; onset
+/// needs unbroken sleep, so movements do not count toward it.
 List<SleepStage> stageMinutes(List<double?> activity, List<int?> moves) {
   final count = activity.length;
   final scores = coleKripke(normalise(activity));
@@ -265,7 +271,7 @@ List<SleepStage> stageMinutes(List<double?> activity, List<int?> moves) {
   ];
   final onset = _firstRun(
     count,
-    (m) => asleep[m] == true,
+    (m) => wake[m] == false,
     SleepConstants.onsetMinutes,
   );
   if (onset == null) return stages;

@@ -20,7 +20,8 @@ const _noise =
     '{"type":"event","at":20,"seconds":2,"kind":"noise","label":null,'
     '"confidence":null,"peak":-20,"clip":null}';
 const _end =
-    '{"type":"end","i":960,"reason":"stopped","battery":0.61,"charging":true}';
+    '{"type":"end","i":960,"reason":"stopped","offset":"+02:00",'
+    '"battery":0.61,"charging":true}';
 
 NightLog _parse(List<String> lines) => NightLog.parse(lines.join('\n'));
 
@@ -71,6 +72,7 @@ void main() {
       const NightEnd(
         i: 960,
         reason: NightEndReason.stopped,
+        offset: Duration(hours: 2),
         battery: 0.61,
         charging: true,
       ),
@@ -89,6 +91,17 @@ void main() {
     expect(log.charging, isNull);
   });
 
+  test('an end without an offset takes the start\'s', () {
+    final log = _parse([
+      _start,
+      '{"type":"end","i":0,"reason":"stopped","battery":null,"charging":null}',
+    ]);
+    expect(log.end!.offset, const Duration(hours: 3));
+    expect(log.wakeOffset, const Duration(hours: 3));
+    expect(_parse([_start, _end]).wakeOffset, const Duration(hours: 2));
+    expect(_parse([_start]).wakeOffset, const Duration(hours: 3));
+  });
+
   test('ignores unknown types and blank lines', () {
     final log = _parse([_start, '{"type":"tag","x":1}', '', _epoch0, _end]);
     expect(log.epochs, hasLength(1));
@@ -98,6 +111,22 @@ void main() {
     final log = _parse([_start, _epoch0, '{"type":"epoch","i":1,"acti']);
     expect(log.epochs, hasLength(1));
     expect(log.end, isNull);
+  });
+
+  test('refuses a last line that is JSON but breaks a rule', () {
+    expect(
+      () => _parse([_start, _epoch0, _end.replaceFirst('stopped', 'gone')]),
+      throwsFormatException,
+    );
+    expect(() => _parse([_start, _epoch1, _epoch0]), throwsFormatException);
+    expect(
+      () => _parse([_start, _epoch0, '{"type":"epoch","i":1}']),
+      throwsFormatException,
+    );
+    expect(
+      () => _parse([_start, _end.replaceFirst('+02:00', '2h')]),
+      throwsFormatException,
+    );
   });
 
   test('refuses a malformed line before the last', () {
@@ -140,8 +169,8 @@ void main() {
       final log = _parse([
         _start,
         _epoch0,
-        '{"type":"end","i":1,"reason":"interrupted","battery":null,'
-            '"charging":null}',
+        '{"type":"end","i":1,"reason":"interrupted","offset":"+03:00",'
+            '"battery":null,"charging":null}',
       ]);
       expect(log.end!.reason, NightEndReason.interrupted);
       expect(log.interrupted, isTrue);

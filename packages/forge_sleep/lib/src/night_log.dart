@@ -51,13 +51,20 @@ import 'package:forge_core/forge_core.dart';
 ///      null for `noise`; `peak`: dBFS; `clip`: the clip's file name beside
 ///      the log, or null.
 /// 5. `end`, once, last:
-///    `{"type":"end","i":960,"reason":"stopped","battery":0.61,"charging":true}`
+///    `{"type":"end","i":960,"reason":"stopped","offset":"+03:00","battery":0.61,"charging":true}`
 ///    - `i`: the number of epoch indexes the session covered (the next
 ///      index it would have written).
+///    - `offset`: the local UTC offset when the line is written (`+HH:MM`
+///      or `-HH:MM`), so a night that crosses a daylight saving change
+///      dates its wake right. Readers use the start's offset for the bed
+///      side and this one for the wake side.
 ///    - `reason`: `stopped` (asked to stop), `limit` (14 hours reached) or
 ///      `interrupted` (written by recovery at the next launch: the app
-///      died; there `i` is one past the last epoch line, and battery and
-///      charging are null).
+///      died; there `i` is one past the last epoch line, `offset` is the
+///      offset at recovery, and battery and charging are null). Recovery
+///      first cuts the file back to just after its last newline, dropping
+///      a line the kill cut short, then appends the `end` line, so a cut
+///      line is only ever the last line of a log that has no `end`.
 ///
 /// A log without an `end` line is a session still running or one that
 /// died and has not been recovered yet.
@@ -81,8 +88,9 @@ class NightLog extends Equatable {
   /// The only epoch length version 1 has.
   static const epochSeconds = 30;
 
-  /// Reads a log; throws [FormatException] for a malformed line other than
-  /// the last, a missing or second `start`, or another version.
+  /// Reads a log; ignores a last line that is not JSON (cut by a kill) and
+  /// throws [FormatException] for any other malformed line, a missing or
+  /// second `start`, or another version.
   factory NightLog.parse(String text) {
     final lines = const LineSplitter()
         .convert(text)
@@ -90,12 +98,18 @@ class NightLog extends Equatable {
         .toList();
     final builder = _Builder();
     for (var n = 0; n < lines.length; n++) {
+      final Object? json;
       try {
-        builder.add(lines[n]);
+        json = jsonDecode(lines[n]);
+      } on FormatException {
+        if (n == lines.length - 1) break;
+        rethrow;
+      }
+      try {
+        builder.add(json);
+      } on FormatException {
+        rethrow;
       } on Object catch (e) {
-        // A write cut off by a kill leaves a broken last line.
-        if (n == lines.length - 1 && builder.started) break;
-        if (e is FormatException) rethrow;
         throw FormatException('Line ${n + 1}: $e', lines[n]);
       }
     }
@@ -105,7 +119,7 @@ class NightLog extends Equatable {
   /// When the session started, in UTC.
   final DateTime startedAt;
 
-  /// The local UTC offset at the start; local clock times are UTC plus it.
+  /// The local UTC offset at the start, for the bed side.
   final Duration offset;
   final String platform;
   final String device;
@@ -119,6 +133,10 @@ class NightLog extends Equatable {
 
   /// Null while the session runs or until a died one is recovered.
   final NightEnd? end;
+
+  /// The local UTC offset for the wake side: the end's, or the start's
+  /// while there is no end.
+  Duration get wakeOffset => end?.offset ?? offset;
 
   /// The session did not end cleanly or lost epochs.
   bool get interrupted =>
@@ -208,6 +226,7 @@ class NightEnd extends Equatable {
   const NightEnd({
     required this.i,
     required this.reason,
+    required this.offset,
     required this.battery,
     required this.charging,
   });
@@ -215,11 +234,14 @@ class NightEnd extends Equatable {
   /// The number of epoch indexes the session covered.
   final int i;
   final NightEndReason reason;
+
+  /// The local UTC offset when the line was written.
+  final Duration offset;
   final double? battery;
   final bool? charging;
 
   @override
-  List<Object?> get props => [i, reason, battery, charging];
+  List<Object?> get props => [i, reason, offset, battery, charging];
 }
 
 class _Builder {
@@ -234,17 +256,17 @@ class _Builder {
   final events = <SoundEvent>[];
   NightEnd? end;
 
-  bool get started => startedAt != null;
-
-  void add(String line) {
-    final json = jsonDecode(line) as Map<String, Object?>;
+  void add(Object? line) {
+    final json = line as Map<String, Object?>;
     final type = json['type'] as String;
-    if (type != 'start' && !started) {
+    if (type != 'start' && startedAt == null) {
       throw const FormatException('The log does not open with a start line');
     }
     switch (type) {
       case 'start':
-        if (started) throw const FormatException('A second start line');
+        if (startedAt != null) {
+          throw const FormatException('A second start line');
+        }
         if (json['version'] != NightLog.version) {
           throw FormatException('Unknown version ${json['version']}');
         }
@@ -296,6 +318,10 @@ class _Builder {
         end = NightEnd(
           i: json['i'] as int,
           reason: NightEndReason.values.byName(json['reason'] as String),
+          // Logs written before the end carried an offset have none.
+          offset: json['offset'] == null
+              ? offset!
+              : _parseOffset(json['offset'] as String),
           battery: (json['battery'] as num?)?.toDouble(),
           charging: json['charging'] as bool?,
         );
@@ -303,7 +329,7 @@ class _Builder {
   }
 
   NightLog build() {
-    if (!started) throw const FormatException('No start line');
+    if (startedAt == null) throw const FormatException('No start line');
     return NightLog(
       startedAt: startedAt!,
       offset: offset!,
@@ -319,7 +345,7 @@ class _Builder {
   }
 }
 
-final _offsetPattern = RegExp(r'(Z|([+-])(\d{2}):?(\d{2}))$');
+final _offsetPattern = RegExp(r'(Z|[+-]\d{2}:?\d{2})$');
 
 /// The instant in UTC and the offset the timestamp was written with, which
 /// [DateTime.parse] drops.
@@ -328,13 +354,17 @@ final _offsetPattern = RegExp(r'(Z|([+-])(\d{2}):?(\d{2}))$');
   if (match == null) {
     throw FormatException('startedAt has no UTC offset', text);
   }
-  var offset = Duration.zero;
-  if (match[1] != 'Z') {
-    offset = Duration(
-      hours: int.parse(match[3]!),
-      minutes: int.parse(match[4]!),
-    );
-    if (match[2] == '-') offset = -offset;
-  }
-  return (DateTime.parse(text).toUtc(), offset);
+  return (DateTime.parse(text).toUtc(), _parseOffset(match[1]!));
+}
+
+/// `Z`, `+HH:MM` or `-HH:MM` (the colon optional).
+Duration _parseOffset(String text) {
+  if (text == 'Z') return Duration.zero;
+  final match = RegExp(r'^([+-])(\d{2}):?(\d{2})$').firstMatch(text);
+  if (match == null) throw FormatException('Not a UTC offset', text);
+  final offset = Duration(
+    hours: int.parse(match[2]!),
+    minutes: int.parse(match[3]!),
+  );
+  return match[1] == '-' ? -offset : offset;
 }

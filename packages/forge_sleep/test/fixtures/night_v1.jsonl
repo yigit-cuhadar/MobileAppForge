@@ -956,4 +956,4 @@
 {"type":"epoch","i":957,"activity":10.0,"moves":1,"levelMean":-48.0,"levelPeak":-36.0}
 {"type":"epoch","i":958,"activity":10.0,"moves":1,"levelMean":-48.0,"levelPeak":-36.0}
 {"type":"epoch","i":959,"activity":10.0,"moves":1,"levelMean":-48.0,"levelPeak":-36.0}
-{"type":"end","i":960,"reason":"stopped","battery":0.61,"charging":true}
+{"type":"end","i":960,"reason":"stopped","offset":"+03:00","battery":0.61,"charging":true}

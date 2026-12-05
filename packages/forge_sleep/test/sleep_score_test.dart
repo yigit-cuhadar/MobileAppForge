@@ -104,7 +104,7 @@ void main() {
   });
 
   test('the total is the rounded sum of the parts', () {
-    // 20 + 20 + 15 + 10 + 15 = 80, and 30 + 20 + 15 + 10 + 15 = 90.
+    // 20 + 20 + 15 + 10 + 15 = 80, and 30 + 20 + 14.4 + 10 + 15 = 89.4.
     expect(_full(asleep: 360).total, 80);
     expect(_full(asleep: 420, awakeAfterOnset: 13.2).total, 89);
   });
