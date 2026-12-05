@@ -31,9 +31,9 @@ final class InAppAlarm {
   nonisolated static let stopAction = "forge_alarm.stop"
   /// How often the volume steps while it rises.
   private static let rampStep: DispatchTimeInterval = .milliseconds(250)
+  /// How long after a tone that did not start it is tried once more.
+  private static let retryDelay: DispatchTimeInterval = .seconds(1)
 
-  /// Called with the status map whenever the record changes.
-  var onChange: (([String: Any]) -> Void)?
   /// The file path of a Flutter asset of the app; set by the plugin.
   var assetPath: (String) -> String? = { _ in nil }
 
@@ -45,7 +45,13 @@ final class InAppAlarm {
   private var ringingSince: Date?
   /// Whether ringing set the audio session's category, to undo after.
   private var ownsSession = false
+  /// Whether ringing sent a `playAndRecord` session's output to the speaker.
+  private var overridesOutput = false
+  private var started = false
   private var observers: [NSObjectProtocol] = []
+  /// The status streams of the app's engines, by their plugin: each is
+  /// called with the status map whenever the record changes.
+  private var listeners: [ObjectIdentifier: ([String: Any]) -> Void] = [:]
 
   private(set) var record: AlarmRecord? {
     didSet {
@@ -55,7 +61,7 @@ final class InAppAlarm {
       } else {
         UserDefaults.standard.removeObject(forKey: Self.key)
       }
-      onChange?(status)
+      for listener in listeners.values { listener(status) }
     }
   }
 
@@ -67,15 +73,30 @@ final class InAppAlarm {
 
   var status: [String: Any] { record?.channelMap ?? AlarmRecord.noneChannelMap }
 
-  /// Once per process: catches up on what happened while no process ran
-  /// and arms the timer.
+  /// Catches up on what happened while no process ran and arms the timer,
+  /// once per process however many engines register the plugin.
   func start() {
+    guard !started else { return }
+    started = true
     if var next = record, next.catchUp(at: Date()) {
       record = next
-      removeNotification()
+      silence()
     }
+    // Categories are registered at every launch, not only when scheduling.
+    if let record { registerCategories(record.look) }
     observeAudio()
     arm()
+  }
+
+  /// Sends the status to [listener] now and on every change, until
+  /// [unlisten] with the same [owner].
+  func listen(_ owner: AnyObject, _ listener: @escaping ([String: Any]) -> Void) {
+    listeners[ObjectIdentifier(owner)] = listener
+    listener(status)
+  }
+
+  func unlisten(_ owner: AnyObject) {
+    listeners[ObjectIdentifier(owner)] = nil
   }
 
   // MARK: Notifications permission
@@ -179,14 +200,30 @@ final class InAppAlarm {
     timer?.cancel()
     timer = nil
     record = next
-    play(next.tone)
+    sound(next.tone)
     post(next)
   }
 
-  private func play(_ tone: AlarmTone) {
+  /// Plays the tone; one that does not start is tried once more a moment
+  /// later, if the alarm still alerts then.
+  private func sound(_ tone: AlarmTone) {
+    guard !play(tone) else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.retryDelay) { [weak self] in
+      MainActor.assumeIsolated {
+        guard let self, self.player == nil, let record = self.record,
+          record.phase == .alerting
+        else { return }
+        self.play(record.tone)
+      }
+    }
+  }
+
+  /// Whether the tone started.
+  @discardableResult
+  private func play(_ tone: AlarmTone) -> Bool {
     guard let path = assetPath(tone.asset) else {
       log.error("No tone at \(tone.asset, privacy: .public)")
-      return
+      return false
     }
     do {
       try activateSession()
@@ -196,13 +233,15 @@ final class InAppAlarm {
       player.prepareToPlay()
       guard player.play() else {
         log.error("The tone did not start")
-        return
+        return false
       }
       self.player = player
       ringingSince = Date()
       rise(tone)
+      return true
     } catch {
       log.error("The tone did not start: \(error.localizedDescription, privacy: .public)")
+      return false
     }
   }
 
@@ -229,6 +268,11 @@ final class InAppAlarm {
   /// plays (a recording in `playAndRecord`, say), so nothing it runs is
   /// stopped; otherwise sets `playback`, which sounds through the silent
   /// switch, for the ring's length.
+  ///
+  /// A `playAndRecord` session without `defaultToSpeaker` plays through
+  /// the earpiece: then the ring sends it to the speaker and gives it back
+  /// after. Only then, since changing the route restarts an audio engine
+  /// that records through the session.
   private func activateSession() throws {
     let session = AVAudioSession.sharedInstance()
     if session.category != .playAndRecord && session.category != .playback {
@@ -236,6 +280,12 @@ final class InAppAlarm {
       ownsSession = true
     }
     try session.setActive(true)
+    if session.category == .playAndRecord, !overridesOutput,
+      session.currentRoute.outputs.contains(where: { $0.portType == .builtInReceiver })
+    {
+      try session.overrideOutputAudioPort(.speaker)
+      overridesOutput = true
+    }
   }
 
   /// Ends the sound and the notification.
@@ -245,10 +295,19 @@ final class InAppAlarm {
     player?.stop()
     player = nil
     ringingSince = nil
+    let session = AVAudioSession.sharedInstance()
+    if overridesOutput {
+      overridesOutput = false
+      try? session.overrideOutputAudioPort(.none)
+    }
+    // Only a session still in the category ringing set is the alarm's to
+    // end: after a media services reset another part of the app (a
+    // recording) may have set its own since.
     if ownsSession {
       ownsSession = false
-      try? AVAudioSession.sharedInstance().setActive(
-        false, options: .notifyOthersOnDeactivation)
+      if session.category == .playback {
+        try? session.setActive(false, options: .notifyOthersOnDeactivation)
+      }
     }
     removeNotification()
   }
@@ -275,6 +334,7 @@ final class InAppAlarm {
           guard let self else { return }
           self.player = nil
           self.ownsSession = false
+          self.overridesOutput = false
           self.resumeSound()
         }
       },
@@ -285,10 +345,10 @@ final class InAppAlarm {
     guard let record, record.phase == .alerting else { return }
     if let player {
       try? AVAudioSession.sharedInstance().setActive(true)
-      player.play()
-    } else {
-      play(record.tone)
+      if player.play() { return }
+      self.player = nil
     }
+    sound(record.tone)
   }
 
   // MARK: The notification

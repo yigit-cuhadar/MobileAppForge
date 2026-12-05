@@ -24,10 +24,14 @@ public class ForgeAlarmPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     MainActor.assumeIsolated {
       let alarm = InAppAlarm.shared
       alarm.assetPath = { asset in
-        Bundle.main.path(forResource: registrar.lookupKey(forAsset: asset), ofType: nil)
+        Bundle.main.path(forResource: FlutterDartProject.lookupKey(forAsset: asset), ofType: nil)
       }
       alarm.start()
     }
+  }
+
+  public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
+    MainActor.assumeIsolated { InAppAlarm.shared.unlisten(self) }
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -113,15 +117,12 @@ public class ForgeAlarmPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
   public func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink)
     -> FlutterError?
   {
-    MainActor.assumeIsolated {
-      InAppAlarm.shared.onChange = { events($0) }
-      events(InAppAlarm.shared.status)
-    }
+    MainActor.assumeIsolated { InAppAlarm.shared.listen(self) { events($0) } }
     return nil
   }
 
   public func onCancel(withArguments arguments: Any?) -> FlutterError? {
-    MainActor.assumeIsolated { InAppAlarm.shared.onChange = nil }
+    MainActor.assumeIsolated { InAppAlarm.shared.unlisten(self) }
     return nil
   }
 
