@@ -2,8 +2,9 @@
 
 import PackageDescription
 
-// AlarmCore holds the alarm's record and how AlarmKit's updates move it,
-// free of Flutter and AlarmKit. With FORGE_ALARM_CORE set the package is
+// AlarmCore holds the alarm's record, how ringing, snoozing and stopping
+// move it, and the tone's volume ramp, free of Flutter and the audio and
+// notification frameworks. With FORGE_ALARM_CORE set the package is
 // that target and its tests alone, so they run on a Mac:
 //   FORGE_ALARM_CORE=1 swift test --package-path packages/forge_alarm/ios/forge_alarm
 let coreOnly = Context.environment["FORGE_ALARM_CORE"] != nil
@@ -13,7 +14,7 @@ let core = Target.target(name: "AlarmCore")
 let package = Package(
     name: "forge_alarm",
     platforms: [
-        .iOS("26.0")
+        .iOS("15.0")
     ],
     products: [
         .library(

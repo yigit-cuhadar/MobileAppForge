@@ -4,12 +4,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:forge_core/forge_core.dart';
 
-/// Whether the app may schedule alarms; [unsupported] on a platform
-/// without the alarm (Android until its pass).
-enum AlarmAuthorization { unsupported, notDetermined, denied, authorized }
+/// Whether the alarm may post its notification; [unsupported] on a
+/// platform without the alarm.
+enum AlarmNotifications { unsupported, notDetermined, denied, authorized }
 
-/// Where the one alarm stands. [stopped] stays until the next [SystemAlarm.schedule]
-/// or [SystemAlarm.cancel].
+/// Where the one alarm stands. [stopped] stays until the next
+/// [InAppAlarm.schedule] or [InAppAlarm.cancel].
 enum AlarmState { none, scheduled, alerting, snoozed, stopped }
 
 /// Why an alarm call failed.
@@ -17,13 +17,10 @@ enum AlarmError {
   /// This platform has no alarm.
   unsupported,
 
-  /// The person refused alarms.
-  notAuthorized,
-
-  /// [SystemAlarm.ringNow] with no alarm set.
+  /// [InAppAlarm.ringNow] with no alarm set.
   noAlarm,
 
-  /// The system refused (its message says why).
+  /// The system refused, or the tone is missing (its message says why).
   failed,
 }
 
@@ -37,28 +34,41 @@ final class AlarmException implements Exception {
   String toString() => 'AlarmException(${code.name}): $message';
 }
 
-/// The system alert's texts and tint, all from the app.
+/// The ringing notification's texts, all from the app.
 class AlarmLook extends Equatable {
   const AlarmLook({
     required this.title,
-    required this.stop,
     required this.snooze,
-    required this.snoozed,
-    required this.tint,
+    required this.stop,
   });
 
   final String title;
 
-  /// The stop button's label; iOS 26.1 and later label it themselves.
-  final String stop;
+  /// The Snooze action's title.
   final String snooze;
 
-  /// The title while snoozed.
-  final String snoozed;
-  final Color tint;
+  /// The Stop action's title.
+  final String stop;
 
   @override
-  List<Object?> get props => [title, stop, snooze, snoozed, tint];
+  List<Object?> get props => [title, snooze, stop];
+}
+
+/// The tone the alarm loops: an asset of the app, such as a WAV whose
+/// end meets its start, and how long it takes to rise from near silence
+/// to full volume.
+class AlarmTone extends Equatable {
+  const AlarmTone({
+    required this.asset,
+    this.ramp = const Duration(minutes: 1),
+  });
+
+  /// The asset's key, as declared in the app's pubspec.
+  final String asset;
+  final Duration ramp;
+
+  @override
+  List<Object?> get props => [asset, ramp];
 }
 
 class AlarmStatus extends Equatable {
@@ -83,13 +93,12 @@ class AlarmStatus extends Equatable {
   /// The wake window before [at], as scheduled; null for a plain time.
   final Duration? window;
 
-  /// When it first rang. Inferred as the time it was due when the app was
-  /// not running to see it.
+  /// When it first rang; null when it never did.
   final DateTime? rangAt;
   final int snoozes;
 
-  /// Whether it rings now and its alert offers snooze: false once the
-  /// snooze limit is reached.
+  /// Whether it rings now and may be snoozed: false once the snooze limit
+  /// is reached.
   final bool canSnooze;
 
   /// When the snoozed alarm rings again; null unless snoozed.
@@ -128,12 +137,13 @@ class AlarmStatus extends Equatable {
   ];
 }
 
-/// The app's one system alarm. It rings through silent mode and Focus,
-/// with the phone locked and the app closed. Stop and snooze happen in the
-/// system's alert, or in the app's own screen through [snooze] and
+/// The app's one alarm, rung by the app's own process: the tone through
+/// the app's audio session and a time-sensitive notification with Snooze
+/// and Stop. It rings only while the process lives. Stop and snooze happen
+/// in the notification, or in the app's own screen through [snooze] and
 /// [cancel]; the app learns of them through [changes] or [status].
-class SystemAlarm {
-  const SystemAlarm();
+class InAppAlarm {
+  const InAppAlarm();
 
   static const _channel = MethodChannel('forge_alarm');
   static const _events = EventChannel('forge_alarm/status');
@@ -141,47 +151,45 @@ class SystemAlarm {
   static bool get _supported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
-  Future<AlarmAuthorization> authorization() => _authorization('authorization');
+  /// Whether the ringing notification may show.
+  Future<AlarmNotifications> notifications() => _notifications('notifications');
 
-  /// Asks the person once; afterwards answers as [authorization].
-  Future<AlarmAuthorization> requestAuthorization() =>
-      _authorization('requestAuthorization');
+  /// Asks the person once; afterwards answers as [notifications]. Refused,
+  /// the alarm still rings, without its notification.
+  Future<AlarmNotifications> requestNotifications() =>
+      _notifications('requestNotifications');
 
-  /// Sets the alarm at [at], replacing any alarm set before (which stays
-  /// until the new one is in place). [window] is kept for the app's smart
-  /// wake; the system alarm rings at [at] whatever happens to the app.
-  /// Snooze rings it again after [snooze]. After [snoozeLimit] snoozes
-  /// (none when null) the alert offers only Stop; that takes the app's
-  /// process running when the last snooze happens, as it does while a night
-  /// is measured.
+  /// Sets the alarm at [at], replacing any alarm set before, ringing or
+  /// not. [window] is kept for the app's smart wake. Snooze rings it again
+  /// after [snooze]; after [snoozeLimit] snoozes (none when null) only
+  /// Stop is offered. Fails with [AlarmError.failed] when [tone]'s asset
+  /// is not in the app.
   Future<void> schedule({
     required DateTime at,
     Duration? window,
     required Duration snooze,
     int? snoozeLimit,
     required AlarmLook look,
+    required AlarmTone tone,
   }) => _invoke<void>('schedule', {
     'at': at.millisecondsSinceEpoch,
     'window': window?.inMilliseconds,
     'snooze': snooze.inMilliseconds,
     'snoozeLimit': snoozeLimit,
     'title': look.title,
-    'stop': look.stop,
     'snoozeLabel': look.snooze,
-    'snoozed': look.snoozed,
-    'tint': look.tint.toARGB32(),
+    'stopLabel': look.stop,
+    'tone': tone.asset,
+    'ramp': tone.ramp.inMilliseconds,
   });
 
-  /// Rings the set alarm now instead of at its time, for smart wake. On
-  /// failure it throws and the alarm stays set for its time. An alarm
-  /// already ringing or snoozed is left as it is. It runs only while the
-  /// app's process is alive: in the background something must keep it
-  /// running, such as the app's own audio session during a measured night.
+  /// Rings the set alarm now instead of at its time, for smart wake. An
+  /// alarm already ringing or snoozed is left as it is.
   Future<void> ringNow() => _invoke<void>('ringNow');
 
-  /// Snoozes the ringing alarm, as its alert's Snooze does; an alarm not
-  /// ringing, or past its snooze limit ([AlarmStatus.canSnooze]), is left
-  /// as it is.
+  /// Snoozes the ringing alarm, as its notification's Snooze does; an
+  /// alarm not ringing, or past its snooze limit ([AlarmStatus.canSnooze]),
+  /// is left as it is.
   Future<void> snooze() => _invoke<void>('snooze');
 
   /// Cancels the alarm, ringing or not, and forgets it.
@@ -228,9 +236,9 @@ class SystemAlarm {
         },
       );
 
-  Future<AlarmAuthorization> _authorization(String method) async {
-    if (!_supported) return AlarmAuthorization.unsupported;
-    return AlarmAuthorization.values.byName(await _invoke<String>(method));
+  Future<AlarmNotifications> _notifications(String method) async {
+    if (!_supported) return AlarmNotifications.unsupported;
+    return AlarmNotifications.values.byName(await _invoke<String>(method));
   }
 
   Future<T> _invoke<T>(String method, [Object? arguments]) async {

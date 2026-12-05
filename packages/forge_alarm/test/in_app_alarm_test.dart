@@ -7,14 +7,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('forge_alarm');
   const events = EventChannel('forge_alarm/status');
-  const alarm = SystemAlarm();
-  const look = AlarmLook(
-    title: 'Wake up',
-    stop: 'Stop',
-    snooze: 'Snooze',
-    snoozed: 'Snoozing',
-    tint: Color(0xFF112233),
-  );
+  const alarm = InAppAlarm();
+  const look = AlarmLook(title: 'Wake up', snooze: 'Snooze', stop: 'Stop');
+  const tone = AlarmTone(asset: 'assets/tone.wav', ramp: Duration(seconds: 45));
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late List<MethodCall> calls;
@@ -39,13 +34,14 @@ void main() {
   group('on iOS', () {
     setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.iOS);
 
-    test('schedule passes the time, window, snooze and look', () async {
+    test('schedule passes the time, window, snooze, look and tone', () async {
       await alarm.schedule(
         at: at,
         window: const Duration(minutes: 30),
         snooze: const Duration(minutes: 9),
         snoozeLimit: 3,
         look: look,
+        tone: tone,
       );
       expect(calls.single.method, 'schedule');
       expect(calls.single.arguments, {
@@ -54,11 +50,15 @@ void main() {
         'snooze': 540000,
         'snoozeLimit': 3,
         'title': 'Wake up',
-        'stop': 'Stop',
         'snoozeLabel': 'Snooze',
-        'snoozed': 'Snoozing',
-        'tint': 0xFF112233,
+        'stopLabel': 'Stop',
+        'tone': 'assets/tone.wav',
+        'ramp': 45000,
       });
+    });
+
+    test('a tone rises over a minute by default', () {
+      expect(const AlarmTone(asset: 'a').ramp, const Duration(minutes: 1));
     });
 
     test('a plain time has no window', () async {
@@ -66,19 +66,20 @@ void main() {
         at: at,
         snooze: const Duration(minutes: 9),
         look: look,
+        tone: tone,
       );
       expect((calls.single.arguments as Map)['window'], isNull);
       expect((calls.single.arguments as Map)['snoozeLimit'], isNull);
     });
 
-    test('authorization reads the state by name', () async {
+    test('notifications reads the permission by name', () async {
       answer = (_) => 'denied';
-      expect(await alarm.authorization(), AlarmAuthorization.denied);
+      expect(await alarm.notifications(), AlarmNotifications.denied);
       answer = (_) => 'authorized';
-      expect(await alarm.requestAuthorization(), AlarmAuthorization.authorized);
+      expect(await alarm.requestNotifications(), AlarmNotifications.authorized);
       expect(calls.map((c) => c.method), [
-        'authorization',
-        'requestAuthorization',
+        'notifications',
+        'requestNotifications',
       ]);
     });
 
@@ -168,11 +169,7 @@ void main() {
       expect(calls.map((c) => c.method), ['ringNow', 'snooze', 'cancel']);
     });
 
-    for (final code in [
-      AlarmError.notAuthorized,
-      AlarmError.noAlarm,
-      AlarmError.failed,
-    ]) {
+    for (final code in [AlarmError.noAlarm, AlarmError.failed]) {
       test('a ${code.name} failure is an AlarmException', () async {
         answer = (_) => throw PlatformException(code: code.name, message: 'm');
         await expectLater(
@@ -195,11 +192,11 @@ void main() {
   group('elsewhere', () {
     setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.android);
 
-    test('authorization is unsupported', () async {
-      expect(await alarm.authorization(), AlarmAuthorization.unsupported);
+    test('notifications are unsupported', () async {
+      expect(await alarm.notifications(), AlarmNotifications.unsupported);
       expect(
-        await alarm.requestAuthorization(),
-        AlarmAuthorization.unsupported,
+        await alarm.requestNotifications(),
+        AlarmNotifications.unsupported,
       );
     });
 
@@ -212,7 +209,7 @@ void main() {
         ),
       );
       await expectLater(
-        alarm.schedule(at: at, snooze: Duration.zero, look: look),
+        alarm.schedule(at: at, snooze: Duration.zero, look: look, tone: tone),
         unsupported,
       );
       await expectLater(alarm.ringNow(), unsupported);

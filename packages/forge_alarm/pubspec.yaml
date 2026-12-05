@@ -1,5 +1,5 @@
 name: forge_alarm
-description: One system alarm, at a time or a time with a wake window, that rings through silent mode.
+description: One alarm, at a time or a time with a wake window, that the app rings itself with a rising tone and a notification.
 version: 0.1.0
 publish_to: none
 

@@ -1,71 +1,47 @@
-/// One system alarm, at a time or a time with a wake window, that rings
-/// through silent mode and Focus with the phone locked and the app closed.
-/// iOS 26 (AlarmKit) only for now; Android (an alarm-clock alarm with a
-/// full-screen intent) comes in a later pass. Elsewhere [SystemAlarm]
-/// answers [AlarmAuthorization.unsupported] and throws
-/// [AlarmError.unsupported].
+/// One alarm, at a time or a time with a wake window, that the app's own
+/// process rings: the app's tone, looped, rising from near silence to full
+/// volume, and a time-sensitive notification with Snooze and Stop. iOS
+/// only for now; elsewhere [InAppAlarm] answers
+/// [AlarmNotifications.unsupported] and throws [AlarmError.unsupported].
 ///
-/// - [SystemAlarm]: authorization; [SystemAlarm.schedule] at the set time,
-///   the fallback that rings whatever happens to the app;
-///   [SystemAlarm.ringNow] for smart wake, which leaves the alarm set for
-///   its time when it fails; [SystemAlarm.cancel]; the [AlarmStatus]
+/// - [InAppAlarm]: the notifications permission; [InAppAlarm.schedule] at
+///   the set time; [InAppAlarm.ringNow] for smart wake;
+///   [InAppAlarm.snooze]; [InAppAlarm.cancel]; the [AlarmStatus]
 ///   (scheduled, alerting, snoozed, stopped; when it rang, how many
 ///   snoozes, whether it may snooze, when it rings again, its snooze) by
-///   [SystemAlarm.status] and [SystemAlarm.changes].
-/// - Stop and snooze are the system alert's buttons; the app's own ringing
-///   screen has [SystemAlarm.snooze] and [SystemAlarm.cancel]. The snooze
-///   length, the tint and every text come from the app ([AlarmLook]):
-///   `title` (the alert's), `stop` (the stop button's, used below iOS
-///   26.1), `snooze` (the snooze button's) and `snoozed` (the title while
-///   snoozed).
-///   Snoozing is AlarmKit's countdown: it rings again after the snooze.
-/// - The status is kept natively, so a stop or snooze while the app was
-///   not running is caught up at the next launch; when it was not seen, it
-///   rang at the time it was due.
-/// - When to ring early is the app's call (forge_sleep's `smartWakeNow`).
-///   [SystemAlarm.ringNow] runs only while the app's process is alive: in
-///   the background something must keep it running, such as the app's own
-///   audio session during a measured night.
+///   [InAppAlarm.status] and [InAppAlarm.changes].
+/// - The texts ([AlarmLook]) and the tone ([AlarmTone]) come from the app.
+/// - It rings only while the app's process lives: in the background
+///   something must keep it running, such as a recording audio session
+///   during a measured night. A native wall-clock timer rings it, so the
+///   Flutter engine need not run. A process that starts after the alarm
+///   came due, or while it rang, finds it [AlarmState.stopped]; nothing
+///   rang meanwhile, which [AlarmStatus.rangAt] tells.
+/// - The tone plays through the app's audio session as it stands when that
+///   is `playAndRecord` (with `defaultToSpeaker`, or it plays at the
+///   earpiece) or `playback`, so a recording goes on; otherwise it sets
+///   `playback` while it rings. Both sound through the silent switch. The
+///   media volume is the ceiling of the ramp.
+/// - The notification plays no sound: the tone is the app's. Snooze works
+///   on a locked phone; Stop opens the app, which sees
+///   [AlarmState.stopped]. With the app open the notification goes only to
+///   the list, as the app's own screen rings. When the app is not allowed
+///   notifications the alarm still rings, without them.
 ///
-/// ## App setup (iOS 26, Swift Package Manager)
+/// ## App setup (iOS)
 ///
-/// - `Info.plist`: `NSAlarmKitUsageDescription`, the reason for alarms
-///   (without it, or empty, nothing is scheduled), and
-///   `NSSupportsLiveActivities` true.
-/// - A widget extension (iOS 26), embedded in the Runner: AlarmKit expects
-///   one for the snooze countdown and may otherwise dismiss the alarm. Its
-///   only source is a copy of this package's
-///   `extension/AlarmLiveActivity.swift` (the Live Activity while snoozed;
-///   its look is the app's), which declares `ForgeAlarmMetadata` exactly
-///   as the plugin does: the two are matched by name. Its `Info.plist`
-///   has `NSExtension` › `NSExtensionPointIdentifier`
-///   `com.apple.widgetkit-extension` and `NSSupportsLiveActivities` true;
-///   no entitlements or App Group.
-/// - The extension target has Debug, Profile and Release configurations,
-///   each based on the Runner's matching xcconfig (`Flutter/Debug.xcconfig`
-///   or `Flutter/Release.xcconfig`), so `FLUTTER_BUILD_NAME` and
-///   `FLUTTER_BUILD_NUMBER` give it the app's version and build number
-///   (`MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` set from them).
-/// - In the Runner's build phases, "Embed Foundation Extensions" comes
-///   before Flutter's "Thin Binary" script phase, or the build can cycle.
-/// - Adding the target with the `xcodeproj` gem links an SDK-versioned
-///   `Foundation.framework` into it: remove that file reference and build
-///   file.
-/// - The alert's Stop is an App Intent of this package (`StopAlarmIntent`):
-///   it stops the alarm and brings the app to the front, where the status
-///   turns [AlarmState.stopped]. The Runner registers the package's
-///   intents with one Swift file (untried on a device):
+/// - The tone is an asset in the app's pubspec, in a format
+///   `AVAudioPlayer` reads; PCM (WAV, CAF) loops without a gap.
+/// - The Runner's entitlements: `com.apple.developer.usernotifications.time-sensitive`
+///   true, so the notification passes Focus.
+/// - The app delegate makes itself the notification center's delegate, so
+///   Flutter forwards the actions to this plugin:
 ///
 ///   ```swift
-///   import AppIntents
-///   import forge_alarm
-///
-///   struct RunnerIntents: AppIntentsPackage {
-///     static var includedPackages: [any AppIntentsPackage.Type] {
-///       [ForgeAlarmIntents.self]
-///     }
-///   }
+///   UNUserNotificationCenter.current().delegate = self
 ///   ```
+///
+///   in `application(_:didFinishLaunchingWithOptions:)`, before `super`.
 library;
 
-export 'src/system_alarm.dart';
+export 'src/in_app_alarm.dart';

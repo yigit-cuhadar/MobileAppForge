@@ -1,12 +1,17 @@
 import AlarmCore
 import Flutter
 import UIKit
+import UserNotifications
 
-/// Channels: `forge_alarm` ("authorization", "requestAuthorization",
-/// "schedule" ({at, window, snooze, snoozeLimit, title, stop, snoozeLabel, snoozed,
-/// tint}), "ringNow", "snooze", "cancel", "status") and the event channel
-/// `forge_alarm/status`, which sends the status at once and on every
-/// change. Failures carry the codes of Dart's `AlarmError`.
+/// Channels: `forge_alarm` ("notifications", "requestNotifications",
+/// "schedule" ({at, window, snooze, snoozeLimit, title, snoozeLabel,
+/// stopLabel, tone, ramp}), "ringNow", "snooze", "cancel", "status") and
+/// the event channel `forge_alarm/status`, which sends the status at once
+/// and on every change. Failures carry the codes of Dart's `AlarmError`.
+///
+/// The ringing notification's actions arrive through the app delegate,
+/// which Flutter forwards to plugins once the app makes it the
+/// notification center's delegate.
 public class ForgeAlarmPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
   public static func register(with registrar: FlutterPluginRegistrar) {
     let plugin = ForgeAlarmPlugin()
@@ -15,49 +20,52 @@ public class ForgeAlarmPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
       channel: FlutterMethodChannel(name: "forge_alarm", binaryMessenger: registrar.messenger()))
     FlutterEventChannel(name: "forge_alarm/status", binaryMessenger: registrar.messenger())
       .setStreamHandler(plugin)
-    MainActor.assumeIsolated { SystemAlarm.shared.watch() }
+    registrar.addApplicationDelegate(plugin)
+    MainActor.assumeIsolated {
+      let alarm = InAppAlarm.shared
+      alarm.assetPath = { asset in
+        Bundle.main.path(forResource: registrar.lookupKey(forAsset: asset), ofType: nil)
+      }
+      alarm.start()
+    }
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     MainActor.assumeIsolated {
-      let alarm = SystemAlarm.shared
+      let alarm = InAppAlarm.shared
       switch call.method {
-      case "authorization":
-        result(alarm.authorization)
-      case "requestAuthorization":
-        Self.run(result) { try await alarm.requestAuthorization() }
+      case "notifications":
+        Task { result(await alarm.notificationAccess()) }
+      case "requestNotifications":
+        Task {
+          do {
+            result(try await alarm.requestNotificationAccess())
+          } catch {
+            result(Self.flutterError(error))
+          }
+        }
       case "schedule":
         guard let args = call.arguments as? [String: Any], let at = args["at"] as? Int,
           let snooze = args["snooze"] as? Int, let title = args["title"] as? String,
-          let stop = args["stop"] as? String, let snoozeLabel = args["snoozeLabel"] as? String,
-          let snoozed = args["snoozed"] as? String, let tint = args["tint"] as? Int
+          let snoozeLabel = args["snoozeLabel"] as? String,
+          let stopLabel = args["stopLabel"] as? String, let tone = args["tone"] as? String,
+          let ramp = args["ramp"] as? Int
         else {
           return result(FlutterError(code: "badArguments", message: nil, details: nil))
         }
-        let look = AlarmLook(
-          title: title, stop: stop, snooze: snoozeLabel, snoozed: snoozed,
-          tint: UInt32(truncatingIfNeeded: tint))
         Self.run(result) {
-          try await alarm.schedule(
+          try alarm.schedule(
             at: Date(timeIntervalSince1970: Double(at) / 1000),
             window: (args["window"] as? Int).map { Double($0) / 1000 },
-            snooze: Double(snooze) / 1000, snoozeLimit: args["snoozeLimit"] as? Int, look: look)
-          return nil
+            snooze: Double(snooze) / 1000, snoozeLimit: args["snoozeLimit"] as? Int,
+            look: AlarmLook(title: title, snooze: snoozeLabel, stop: stopLabel),
+            tone: AlarmTone(asset: tone, ramp: Double(ramp) / 1000))
         }
       case "ringNow":
-        Self.run(result) {
-          try await alarm.ringNow()
-          return nil
-        }
+        Self.run(result) { try alarm.ringNow() }
       case "snooze":
-        do {
-          try alarm.snooze()
-          result(nil)
-        } catch let failure as AlarmFailure {
-          result(FlutterError(code: failure.code, message: failure.message, details: nil))
-        } catch {
-          result(FlutterError(code: "failed", message: String(describing: error), details: nil))
-        }
+        alarm.snooze()
+        result(nil)
       case "cancel":
         alarm.cancel()
         result(nil)
@@ -69,31 +77,67 @@ public class ForgeAlarmPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     }
   }
 
+  // MARK: The ringing notification
+
+  /// With the app open its own screen rings: the notification goes to the
+  /// list only.
+  public func userNotificationCenter(
+    _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    guard InAppAlarm.owns(notification.request) else { return }
+    completionHandler([.list])
+  }
+
+  public func userNotificationCenter(
+    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    guard InAppAlarm.owns(response.notification.request) else { return }
+    let action = response.actionIdentifier
+    DispatchQueue.main.async {
+      MainActor.assumeIsolated {
+        switch action {
+        case InAppAlarm.snoozeAction: InAppAlarm.shared.snooze()
+        case InAppAlarm.stopAction: InAppAlarm.shared.stop()
+        // A tap on the notification opens the app on its ringing screen.
+        default: break
+        }
+      }
+      completionHandler()
+    }
+  }
+
+  // MARK: Status stream
+
   public func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink)
     -> FlutterError?
   {
     MainActor.assumeIsolated {
-      SystemAlarm.shared.onChange = { events($0) }
-      events(SystemAlarm.shared.status)
+      InAppAlarm.shared.onChange = { events($0) }
+      events(InAppAlarm.shared.status)
     }
     return nil
   }
 
   public func onCancel(withArguments arguments: Any?) -> FlutterError? {
-    MainActor.assumeIsolated { SystemAlarm.shared.onChange = nil }
+    MainActor.assumeIsolated { InAppAlarm.shared.onChange = nil }
     return nil
   }
 
-  @MainActor
-  private static func run(_ result: @escaping FlutterResult, _ work: @escaping () async throws -> Any?) {
-    Task {
-      do {
-        result(try await work())
-      } catch let failure as AlarmFailure {
-        result(FlutterError(code: failure.code, message: failure.message, details: nil))
-      } catch {
-        result(FlutterError(code: "failed", message: String(describing: error), details: nil))
-      }
+  private static func run(_ result: FlutterResult, _ work: () throws -> Void) {
+    do {
+      try work()
+      result(nil)
+    } catch {
+      result(flutterError(error))
     }
+  }
+
+  private static func flutterError(_ error: Error) -> FlutterError {
+    if let failure = error as? AlarmFailure {
+      return FlutterError(code: failure.code, message: failure.message, details: nil)
+    }
+    return FlutterError(code: "failed", message: String(describing: error), details: nil)
   }
 }

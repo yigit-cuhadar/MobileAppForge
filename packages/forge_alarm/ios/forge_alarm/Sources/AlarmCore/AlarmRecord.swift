@@ -5,79 +5,83 @@ public enum AlarmPhase: String, Codable, Sendable {
   case scheduled, alerting, snoozed, stopped
 }
 
-/// What AlarmKit last said of the record's alarm.
-public enum AlarmObservation: Equatable, Sendable {
-  case scheduled, countdown, paused, alerting
-  /// Not among AlarmKit's alarms any more: stopped, or cancelled outside
-  /// the app.
-  case absent
-}
-
-/// The texts and tint of the system alert, as the app passed them.
+/// The ringing notification's texts, as the app passed them.
 public struct AlarmLook: Codable, Equatable, Sendable {
   public var title: String
-  /// Shown only below iOS 26.1, where the alert still takes a stop label.
-  public var stop: String
+  /// The Snooze action's title.
   public var snooze: String
-  /// The title while snoozed.
-  public var snoozed: String
-  /// 0xAARRGGBB.
-  public var tint: UInt32
+  /// The Stop action's title.
+  public var stop: String
 
-  public init(title: String, stop: String, snooze: String, snoozed: String, tint: UInt32) {
+  public init(title: String, snooze: String, stop: String) {
     self.title = title
-    self.stop = stop
     self.snooze = snooze
-    self.snoozed = snoozed
-    self.tint = tint
+    self.stop = stop
   }
 }
 
-/// The one alarm, kept across launches: what the app set, the AlarmKit
-/// alarm standing for it now, and what happened to it.
+/// The tone the alarm loops: a Flutter asset of the app, and how long its
+/// volume takes to rise from near silence to full.
+public struct AlarmTone: Codable, Equatable, Sendable {
+  public var asset: String
+  /// Seconds.
+  public var ramp: TimeInterval
+
+  public init(asset: String, ramp: TimeInterval) {
+    self.asset = asset
+    self.ramp = ramp
+  }
+
+  /// The volume from which the ramp starts: -40 dB.
+  public static let floor: Float = 0.01
+
+  /// The player's volume [elapsed] seconds into ringing. It rises evenly
+  /// in decibels, which the ear hears as even, from [floor] to 1.
+  public func volume(after elapsed: TimeInterval) -> Float {
+    guard ramp > 0, elapsed < ramp else { return 1 }
+    return Self.floor * powf(1 / Self.floor, Float(max(0, elapsed) / ramp))
+  }
+}
+
+/// The one alarm, kept across launches: what the app set and what happened
+/// to it. The app's process rings it; the record says when.
 public struct AlarmRecord: Codable, Equatable, Sendable {
-  /// The AlarmKit alarm's id; ringing now replaces it.
-  public var id: UUID
   /// The set time.
   public var at: Date
-  /// When the current AlarmKit alarm alerts: [at], or earlier once moved
-  /// to now.
+  /// When it rings by itself: [at], or earlier once rung now.
   public var fireAt: Date
   /// The wake window, in seconds, kept for the app; nil for a plain time.
   public var window: TimeInterval?
   /// The snooze length, in seconds.
   public var snooze: TimeInterval
-  /// Snoozes allowed before the alert offers only Stop; nil for no limit.
+  /// Snoozes allowed before only Stop is offered; nil for no limit.
   public var snoozeLimit: Int?
   public var look: AlarmLook
-  /// Whether the current AlarmKit alarm's alert has a snooze button.
-  public var snoozeOffered: Bool
+  public var tone: AlarmTone
   public var phase: AlarmPhase = .scheduled
-  /// When it first alerted.
+  /// When it first rang.
   public var rangAt: Date?
   public var snoozes = 0
-  /// When it was last seen snoozed.
+  /// When it was last snoozed.
   public var snoozedAt: Date?
 
   public init(
-    id: UUID, at: Date, window: TimeInterval?, snooze: TimeInterval, snoozeLimit: Int?,
-    look: AlarmLook
+    at: Date, window: TimeInterval?, snooze: TimeInterval, snoozeLimit: Int?, look: AlarmLook,
+    tone: AlarmTone
   ) {
-    self.id = id
     self.at = at
     self.fireAt = at
     self.window = window
     self.snooze = snooze
     self.snoozeLimit = snoozeLimit
     self.look = look
-    self.snoozeOffered = snoozeLimit.map { $0 > 0 } ?? true
+    self.tone = tone
   }
 
-  /// Whether the next alert may still offer snooze.
-  public var mayOfferSnooze: Bool { snoozeLimit.map { snoozes < $0 } ?? true }
-
-  /// Whether the alarm rings now and its alert offers snooze.
-  public var canSnooze: Bool { phase == .alerting && snoozeOffered && mayOfferSnooze }
+  /// Whether it rings now and may still be snoozed.
+  public var canSnooze: Bool {
+    phase == .alerting && (snoozeLimit.map { snoozes < $0 } ?? true)
+  }
 
   /// When the snoozed alarm rings again; nil unless snoozed.
   public var ringsAgainAt: Date? {
@@ -85,53 +89,53 @@ public struct AlarmRecord: Codable, Equatable, Sendable {
     return snoozedAt.addingTimeInterval(snooze)
   }
 
-  /// When the snoozed alarm must alert again from an alarm without snooze:
-  /// the limit was reached while the current one still offers it. Nil
-  /// otherwise.
-  public var stopOnlyAlertAt: Date? {
-    guard snoozeOffered, !mayOfferSnooze else { return nil }
-    return ringsAgainAt
+  /// When it next rings by itself; nil while ringing or stopped.
+  public var nextRingAt: Date? {
+    switch phase {
+    case .scheduled: fireAt
+    case .snoozed: ringsAgainAt
+    case .alerting, .stopped: nil
+    }
   }
 
-  /// Moves the record by what AlarmKit says at [now]; whether it changed.
-  ///
-  /// A transition the app did not see (it was not running) is inferred
-  /// where it can be: an alarm found snoozed or gone past its fire time
-  /// rang at that time, and one found snoozed was snoozed at least once.
+  /// Rings at [now], set or snoozed; whether it changed.
   @discardableResult
-  public mutating func observe(_ observation: AlarmObservation, at now: Date) -> Bool {
-    let before = self
-    switch observation {
-    case .alerting:
-      if phase != .alerting {
-        // First seen ringing (perhaps after snoozes the app missed): it
-        // rang no later than its fire time.
-        rangAt = rangAt ?? min(now, fireAt)
-        phase = .alerting
-      }
-    case .countdown, .paused:
-      switch phase {
-      case .alerting:
-        snoozes += 1
-        snoozedAt = now
-        phase = .snoozed
-      case .scheduled where now >= fireAt:
-        rangAt = rangAt ?? fireAt
-        snoozes += 1
-        snoozedAt = now
-        phase = .snoozed
-      case .scheduled, .snoozed, .stopped:
-        break
-      }
-    case .scheduled:
-      break
-    case .absent:
-      if phase != .stopped {
-        if rangAt == nil && now >= fireAt { rangAt = fireAt }
-        phase = .stopped
-      }
-    }
-    return self != before
+  public mutating func ring(at now: Date) -> Bool {
+    guard phase == .scheduled || phase == .snoozed else { return false }
+    if phase == .scheduled { fireAt = min(fireAt, now) }
+    rangAt = rangAt ?? now
+    phase = .alerting
+    return true
+  }
+
+  /// Snoozes the ringing alarm at [now] unless the limit is reached;
+  /// whether it changed.
+  @discardableResult
+  public mutating func snooze(at now: Date) -> Bool {
+    guard canSnooze else { return false }
+    snoozes += 1
+    snoozedAt = now
+    phase = .snoozed
+    return true
+  }
+
+  /// Stops it, ringing or snoozed; whether it changed.
+  @discardableResult
+  public mutating func stop() -> Bool {
+    guard phase == .alerting || phase == .snoozed else { return false }
+    phase = .stopped
+    return true
+  }
+
+  /// At launch the process that would ring it is a new one: an alarm
+  /// that was ringing, or came due while no process ran, is stopped (it
+  /// rang no more than [rangAt] says). Whether it changed.
+  @discardableResult
+  public mutating func catchUp(at now: Date) -> Bool {
+    if phase == .alerting { return stop() }
+    guard let next = nextRingAt, next <= now else { return false }
+    phase = .stopped
+    return true
   }
 
   /// The record for Dart's `AlarmStatus`: times in milliseconds since the
