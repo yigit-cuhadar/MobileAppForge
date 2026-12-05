@@ -115,4 +115,17 @@ final class AnalyzerTimelineTests: XCTestCase {
     XCTAssertEqual(timeline.sessionTime(analyzerSeconds: 1.5), 60, accuracy: 1e-9)
     XCTAssertEqual(timeline.sessionTime(analyzerSeconds: 2), 60.5, accuracy: 1e-9)
   }
+
+  func testPreRollNeverRepeatsAudio() {
+    var timeline = AnalyzerTimeline(sampleRate: 100)
+    // Nothing fed yet: a whole second, if the ring has it.
+    XCTAssertEqual(timeline.preRollCount(before: 5, available: 300), 100)
+    XCTAssertEqual(timeline.preRollCount(before: 5, available: 40), 40)
+    // Fed up to 10.0 s; reopening at 10.4 s takes only 10.0 to 10.4.
+    timeline.feed(count: 100, at: 9)
+    XCTAssertEqual(timeline.end ?? 0, 10, accuracy: 1e-9)
+    XCTAssertEqual(timeline.preRollCount(before: 10.4, available: 300), 40)
+    XCTAssertEqual(timeline.preRollCount(before: 10, available: 300), 0)
+    XCTAssertEqual(timeline.preRollCount(before: 20, available: 300), 100)
+  }
 }

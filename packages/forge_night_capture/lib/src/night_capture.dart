@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 
@@ -87,9 +88,9 @@ class NightCapture {
 
   /// Ends every log in [folder] that has no `end` line, except the running
   /// session's; one without a whole `start` line is deleted. A log is cut
-  /// back to just after its last newline (dropping a
-  /// line a kill cut short), then appends an `interrupted` end line with
-  /// the device's current UTC offset. The recovered logs' paths.
+  /// back to just after its last newline (dropping a line a kill cut
+  /// short), then gets an `interrupted` end line with the device's current
+  /// UTC offset, past its last epoch and its last gap. The recovered logs' paths.
   Future<List<String>> recover(String folder) async {
     final directory = Directory(folder);
     if (!await directory.exists()) return [];
@@ -112,7 +113,7 @@ class NightCapture {
       }
       final kept = bytes.lastIndexOf(0x0A) + 1;
       var ended = false;
-      int? lastEpoch;
+      var next = 0;
       for (final line in const LineSplitter().convert(
         utf8.decode(bytes.sublist(0, kept), allowMalformed: true),
       )) {
@@ -125,13 +126,16 @@ class NightCapture {
         if (json is! Map) continue;
         if (json['type'] == 'end') ended = true;
         if (json['type'] == 'epoch' && json['i'] is int) {
-          lastEpoch = json['i'] as int;
+          next = max(next, (json['i'] as int) + 1);
+        }
+        if (json['type'] == 'gap' && json['toI'] is int) {
+          next = max(next, json['toI'] as int);
         }
       }
       if (ended) continue;
       final end = jsonEncode({
         'type': 'end',
-        'i': lastEpoch == null ? 0 : lastEpoch + 1,
+        'i': next,
         'reason': 'interrupted',
         'offset': _utcOffset(DateTime.now().timeZoneOffset),
         'battery': null,

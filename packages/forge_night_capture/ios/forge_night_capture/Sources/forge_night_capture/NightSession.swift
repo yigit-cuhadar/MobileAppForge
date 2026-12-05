@@ -43,13 +43,18 @@ let log = Logger(subsystem: "forge_night_capture", category: "session")
 ///
 /// The engine stopping (a route change such as headphones connecting, or
 /// the media services resetting) is restarted at once, before the app can
-/// be suspended; only if that fails, or in an interruption (a call,
-/// another app's audio), capture pauses, and every epoch boundary tries to
-/// resume it. A pause costs the epochs it touched, written as a gap.
+/// be suspended, and retried a few times. Only if that fails, or in an
+/// interruption (a call, another app's audio), capture pauses: it resumes
+/// when the interruption ends, and every epoch boundary tries too. In the
+/// background nothing may run to try, so a pause no interruption's end
+/// follows can last until the app is opened. A pause costs the epochs it
+/// touched, written as a gap.
 final class NightSession {
   static let clipLimit = 30
   static let clipBefore = 3.0
   static let clipAfter = 12.0
+  static let restartRetries = 3
+  static let restartWait = 0.5
 
   let queue: DispatchQueue
   let startedAt: Date
@@ -77,6 +82,9 @@ final class NightSession {
   private var timer: DispatchSourceTimer?
   private var observers: [NSObjectProtocol] = []
   private var engineObserver: NSObjectProtocol?
+  /// Each engine's number: its tap buffers, classifier results and
+  /// notifications that arrive after it was replaced are dropped.
+  private var generation = 0
 
   private var builder = EpochBuilder()
   private var floor = NoiseFloor()
@@ -249,10 +257,15 @@ final class NightSession {
     ring = AudioRing(capacity: Int(format.sampleRate * Self.clipBefore))
     gate = ClassifierGate()
     timeline = AnalyzerTimeline(sampleRate: format.sampleRate)
-    startAnalyzer(format: mono)
+    generation += 1
+    let current = generation
+    startAnalyzer(format: mono, generation: current)
     input.installTap(onBus: 0, bufferSize: 4800, format: format) { [weak self] buffer, _ in
       guard let self else { return }
-      self.queue.async { self.process(buffer) }
+      self.queue.async {
+        guard current == self.generation else { return }
+        self.process(buffer)
+      }
     }
     engine.prepare()
     try engine.start()
@@ -263,11 +276,15 @@ final class NightSession {
       forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
     ) { [weak self] _ in
       guard let self else { return }
-      self.queue.async { self.restart() }
+      self.queue.async {
+        guard current == self.generation else { return }
+        self.restart()
+      }
     }
   }
 
   private func stopEngine() {
+    generation += 1
     if let engineObserver { NotificationCenter.default.removeObserver(engineObserver) }
     engineObserver = nil
     engine?.inputNode.removeTap(onBus: 0)
@@ -278,13 +295,13 @@ final class NightSession {
   }
 
   /// Without the classifier the night goes on with levels and noise events.
-  private func startAnalyzer(format: AVAudioFormat) {
+  private func startAnalyzer(format: AVAudioFormat, generation current: Int) {
     do {
       let analyzer = SNAudioStreamAnalyzer(format: format)
       let observer = ResultsObserver { [weak self] confidences, from, to in
         guard let self else { return }
         self.queue.async {
-          guard self.running, !self.ledger.paused else { return }
+          guard self.running, !self.ledger.paused, current == self.generation else { return }
           let at = self.timeline.sessionTime(analyzerSeconds: from)
           self.handle(self.detector.classification(confidences, from: at, to: at + to - from))
         }
@@ -299,9 +316,7 @@ final class NightSession {
   }
 
   private func process(_ buffer: AVAudioPCMBuffer) {
-    guard running, !ledger.paused, buffer.format.sampleRate == sampleRate,
-      let data = buffer.floatChannelData
-    else { return }
+    guard running, !ledger.paused, let data = buffer.floatChannelData else { return }
     let count = Int(buffer.frameLength)
     let samples = UnsafeBufferPointer(start: data[0], count: count)
     let meanSquare = Level.meanSquare(samples)
@@ -326,7 +341,8 @@ final class NightSession {
       case .skip:
         break
       case .open:
-        let preRoll = ring.samples.suffix(Int(sampleRate * ClassifierGate.preRoll))
+        let kept = ring.samples
+        let preRoll = kept.suffix(timeline.preRollCount(before: at, available: kept.count))
         analyze(preRoll, at: at - Double(preRoll.count) / sampleRate)
         analyze(samples, at: at)
       case .feed:
@@ -426,7 +442,7 @@ final class NightSession {
   /// The engine stopped (its configuration changed, or the media services
   /// reset): build it again at once. Open events and the epoch go on;
   /// a clip ends, as the input's format may have changed.
-  private func restart() {
+  private func restart(retry: Int = 0) {
     guard running else { return }
     if ledger.paused {
       resume()
@@ -438,8 +454,11 @@ final class NightSession {
       try configureAudioSession()
       try startEngine()
     } catch {
-      log.error("Not restarted: \(error.localizedDescription)")
-      pause()
+      log.error("Not restarted (retry \(retry)): \(error.localizedDescription)")
+      guard retry < Self.restartRetries else { return pause() }
+      queue.asyncAfter(deadline: .now() + Self.restartWait) { [weak self] in
+        self?.restart(retry: retry + 1)
+      }
     }
   }
 

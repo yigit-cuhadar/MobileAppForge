@@ -167,6 +167,23 @@ void main() {
       expect(jsonDecode(last), containsPair('reason', 'interrupted'));
     });
 
+    test('a gap after the last epoch moves the end past it', () async {
+      const gap = '{"type":"gap","fromI":2,"toI":9,"reason":"interruption"}\n';
+      final log = await write('a.jsonl', start + epoch(0) + epoch(1) + gap);
+      await capture.recover(folder.path);
+      expect(
+        await log.readAsString(),
+        start + epoch(0) + epoch(1) + gap + endLine(9),
+      );
+    });
+
+    test('an epoch after a gap ends one past it', () async {
+      const gap = '{"type":"gap","fromI":0,"toI":4,"reason":"interruption"}\n';
+      final log = await write('a.jsonl', start + gap + epoch(4));
+      await capture.recover(folder.path);
+      expect(await log.readAsString(), start + gap + epoch(4) + endLine(5));
+    });
+
     test('a log without epochs ends at 0', () async {
       final log = await write('a.jsonl', start);
       await capture.recover(folder.path);

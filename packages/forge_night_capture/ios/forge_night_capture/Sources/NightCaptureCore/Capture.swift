@@ -98,6 +98,20 @@ public struct AnalyzerTimeline {
     if stretches.count > 64 { stretches.removeFirst() }
   }
 
+  /// The session time just after the last frame fed.
+  public var end: Double? {
+    stretches.last.map { $0.at + Double(frames - $0.frame) / sampleRate }
+  }
+
+  /// How many of the [available] samples just before [at] to feed as
+  /// pre-roll: up to [ClassifierGate.preRoll] seconds, never audio already
+  /// fed.
+  public func preRollCount(before at: Double, available: Int) -> Int {
+    var seconds = ClassifierGate.preRoll
+    if let end { seconds = min(seconds, max(0, at - end)) }
+    return min(available, Int((seconds * sampleRate).rounded()))
+  }
+
   /// The session time of the analyzer's [seconds] into its stream.
   public func sessionTime(analyzerSeconds seconds: Double) -> Double {
     let frame = Int64((seconds * sampleRate).rounded())
