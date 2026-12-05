@@ -12,6 +12,9 @@
 ///   only its times.
 /// - [scoreManualNight] scores a night known only by its bed and wake
 ///   times; [sleepDebt] sums the last two weeks' shortfall.
+/// - [smartWakeNow] says whether a smart alarm rings now, from the
+///   epochs of a night still being recorded: inside the wake window, when
+///   the latest minutes say light sleep or awake.
 /// - [SleepConstants] holds every tunable number and the score's version.
 ///
 /// No setup outside Dart.
@@ -24,3 +27,4 @@ export 'src/night_log.dart'
 export 'src/sleep_constants.dart' show SleepConstants;
 export 'src/sleep_debt.dart' show sleepDebt;
 export 'src/sleep_score.dart' show SleepScore, SleepTargets, scoreManualNight;
+export 'src/smart_wake.dart' show smartWakeNow;
