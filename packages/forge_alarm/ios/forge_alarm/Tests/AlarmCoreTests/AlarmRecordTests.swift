@@ -7,8 +7,8 @@ final class AlarmRecordTests: XCTestCase {
   let at = Date(timeIntervalSince1970: 1_800_000_000)
   let look = AlarmLook(title: "t", stop: "s", snooze: "z", snoozed: "zz", tint: 0xFF11_2233)
 
-  func record() -> AlarmRecord {
-    AlarmRecord(id: UUID(), at: at, window: 1800, snooze: 540, look: look)
+  func record(snoozeLimit: Int? = nil) -> AlarmRecord {
+    AlarmRecord(id: UUID(), at: at, window: 1800, snooze: 540, snoozeLimit: snoozeLimit, look: look)
   }
 
   func testAlertSnoozeAlertStop() {
@@ -16,7 +16,7 @@ final class AlarmRecordTests: XCTestCase {
     XCTAssertFalse(r.observe(.scheduled, at: at - 60))
     XCTAssertTrue(r.observe(.alerting, at: at + 1))
     XCTAssertEqual(r.phase, .alerting)
-    XCTAssertEqual(r.rangAt, at + 1)
+    XCTAssertEqual(r.rangAt, at, "seen late, it rang at its fire time")
     XCTAssertFalse(r.observe(.alerting, at: at + 2))
     XCTAssertTrue(r.observe(.countdown, at: at + 30))
     XCTAssertEqual(r.phase, .snoozed)
@@ -26,7 +26,7 @@ final class AlarmRecordTests: XCTestCase {
     r.observe(.countdown, at: at + 580)
     XCTAssertEqual(r.snoozes, 2)
     r.observe(.alerting, at: at + 1120)
-    XCTAssertEqual(r.rangAt, at + 1, "rang at stays the first alert")
+    XCTAssertEqual(r.rangAt, at, "rang at stays the first alert")
     XCTAssertTrue(r.observe(.absent, at: at + 1130))
     XCTAssertEqual(r.phase, .stopped)
     XCTAssertFalse(r.observe(.absent, at: at + 1140))
@@ -67,16 +67,57 @@ final class AlarmRecordTests: XCTestCase {
     XCTAssertEqual(r.rangAt, at - 600)
   }
 
+  func testFirstSeenRingingAfterMissedSnoozesRangAtFireTime() {
+    var r = record()
+    r.observe(.alerting, at: at + 1200)
+    XCTAssertEqual(r.phase, .alerting)
+    XCTAssertEqual(r.rangAt, at)
+  }
+
+  func testNoLimitAlwaysOffersSnooze() {
+    var r = record()
+    for k in 0..<5 {
+      r.observe(.alerting, at: at + Double(k) * 600)
+      r.observe(.countdown, at: at + Double(k) * 600 + 10)
+    }
+    XCTAssertEqual(r.snoozes, 5)
+    XCTAssertTrue(r.mayOfferSnooze)
+    XCTAssertNil(r.stopOnlyAlertAt)
+  }
+
+  func testLimitReachedNeedsAStopOnlyAlert() {
+    var r = record(snoozeLimit: 2)
+    XCTAssertTrue(r.snoozeOffered)
+    r.observe(.alerting, at: at)
+    r.observe(.countdown, at: at + 10)
+    XCTAssertTrue(r.mayOfferSnooze)
+    XCTAssertNil(r.stopOnlyAlertAt, "one snooze of two")
+    r.observe(.alerting, at: at + 550)
+    XCTAssertNil(r.stopOnlyAlertAt, "ringing, not snoozed")
+    r.observe(.countdown, at: at + 560)
+    XCTAssertFalse(r.mayOfferSnooze)
+    XCTAssertEqual(r.stopOnlyAlertAt, at + 560 + 540)
+    r.snoozeOffered = false
+    XCTAssertNil(r.stopOnlyAlertAt, "already replaced")
+  }
+
+  func testLimitZeroNeverOffersSnooze() {
+    let r = record(snoozeLimit: 0)
+    XCTAssertFalse(r.snoozeOffered)
+    XCTAssertFalse(r.mayOfferSnooze)
+  }
+
   func testChannelMap() {
     var r = record()
-    r.observe(.alerting, at: at + 1.5)
+    r.fireAt = at + 1.5
+    r.observe(.alerting, at: at + 2)
     let map = r.channelMap
     XCTAssertEqual(map["state"] as? String, "alerting")
     XCTAssertEqual(map["at"] as? Int, 1_800_000_000_000)
     XCTAssertEqual(map["window"] as? Int, 1_800_000)
     XCTAssertEqual(map["rangAt"] as? Int, 1_800_000_001_500)
     XCTAssertEqual(map["snoozes"] as? Int, 0)
-    var plain = AlarmRecord(id: UUID(), at: at, window: nil, snooze: 60, look: look)
+    var plain = AlarmRecord(id: UUID(), at: at, window: nil, snooze: 60, snoozeLimit: nil, look: look)
     plain.phase = .scheduled
     XCTAssertNil(plain.channelMap["window"])
     XCTAssertNil(plain.channelMap["rangAt"])

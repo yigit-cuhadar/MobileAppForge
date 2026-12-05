@@ -44,6 +44,7 @@ void main() {
         at: at,
         window: const Duration(minutes: 30),
         snooze: const Duration(minutes: 9),
+        snoozeLimit: 3,
         look: look,
       );
       expect(calls.single.method, 'schedule');
@@ -51,6 +52,7 @@ void main() {
         'at': at.millisecondsSinceEpoch,
         'window': 1800000,
         'snooze': 540000,
+        'snoozeLimit': 3,
         'title': 'Wake up',
         'stop': 'Stop',
         'snoozeLabel': 'Snooze',
@@ -66,6 +68,7 @@ void main() {
         look: look,
       );
       expect((calls.single.arguments as Map)['window'], isNull);
+      expect((calls.single.arguments as Map)['snoozeLimit'], isNull);
     });
 
     test('authorization reads the state by name', () async {
@@ -104,26 +107,43 @@ void main() {
       expect(await alarm.status(), AlarmStatus.none);
     });
 
-    test('changes streams the native statuses', () async {
+    test('listeners share one native stream', () async {
+      var listens = 0;
+      late MockStreamHandlerEventSink native;
       messenger.setMockStreamHandler(
         events,
         MockStreamHandler.inline(
           onListen: (_, sink) {
+            listens++;
+            native = sink;
             sink.success({'state': 'none', 'snoozes': 0});
-            sink.success({
-              'state': 'alerting',
-              'at': at.millisecondsSinceEpoch,
-              'rangAt': at.millisecondsSinceEpoch,
-              'snoozes': 0,
-            });
-            sink.endOfStream();
           },
         ),
       );
-      expect(await alarm.changes.map((s) => s.state).toList(), [
+      final first = <AlarmState>[];
+      final second = <AlarmState>[];
+      final a = alarm.changes.listen((s) => first.add(s.state));
+      await pumpEventQueue();
+      final b = alarm.changes.listen((s) => second.add(s.state));
+      await pumpEventQueue();
+      native.success({
+        'state': 'alerting',
+        'at': at.millisecondsSinceEpoch,
+        'rangAt': at.millisecondsSinceEpoch,
+        'snoozes': 0,
+      });
+      await pumpEventQueue();
+      await a.cancel();
+      native.success({'state': 'stopped', 'snoozes': 0});
+      await pumpEventQueue();
+      expect(listens, 1);
+      expect(first, [AlarmState.none, AlarmState.alerting]);
+      expect(second, [
         AlarmState.none,
         AlarmState.alerting,
+        AlarmState.stopped,
       ]);
+      await b.cancel();
     });
 
     test('ringNow and cancel call through', () async {

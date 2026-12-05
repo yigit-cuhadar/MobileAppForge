@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:forge_core/forge_core.dart';
@@ -121,16 +123,21 @@ class SystemAlarm {
   /// Sets the alarm at [at], replacing any alarm set before (which stays
   /// until the new one is in place). [window] is kept for the app's smart
   /// wake; the system alarm rings at [at] whatever happens to the app.
-  /// Snooze rings it again after [snooze].
+  /// Snooze rings it again after [snooze]. After [snoozeLimit] snoozes
+  /// (none when null) the alert offers only Stop; that takes the app's
+  /// process running when the last snooze happens, as it does while a night
+  /// is measured.
   Future<void> schedule({
     required DateTime at,
     Duration? window,
     required Duration snooze,
+    int? snoozeLimit,
     required AlarmLook look,
   }) => _invoke<void>('schedule', {
     'at': at.millisecondsSinceEpoch,
     'window': window?.inMilliseconds,
     'snooze': snooze.inMilliseconds,
+    'snoozeLimit': snoozeLimit,
     'title': look.title,
     'stop': look.stop,
     'snoozeLabel': look.snooze,
@@ -154,12 +161,38 @@ class SystemAlarm {
     return AlarmStatus._fromMap(await _invoke<Map<Object?, Object?>>('status'));
   }
 
-  /// The status now, then on every change; empty where unsupported.
-  Stream<AlarmStatus> get changes => _supported
-      ? _events.receiveBroadcastStream().map(
-          (map) => AlarmStatus._fromMap(map as Map<Object?, Object?>),
-        )
-      : const Stream.empty();
+  /// The status now, then on every change; empty where unsupported. Any
+  /// number of listeners share one native stream.
+  Stream<AlarmStatus> get changes {
+    if (!_supported) return const Stream.empty();
+    return Stream.multi((listener) {
+      final last = _last;
+      if (last != null) listener.add(last);
+      final subscription = _shared.stream.listen(
+        listener.add,
+        onError: listener.addError,
+      );
+      listener.onCancel = subscription.cancel;
+    });
+  }
+
+  /// The latest status while anyone listens.
+  static AlarmStatus? _last;
+  static StreamSubscription<Object?>? _native;
+  static final StreamController<AlarmStatus> _shared =
+      StreamController<AlarmStatus>.broadcast(
+        onListen: () =>
+            _native = _events.receiveBroadcastStream().listen((map) {
+              final status = AlarmStatus._fromMap(map as Map<Object?, Object?>);
+              _last = status;
+              _shared.add(status);
+            }, onError: _shared.addError),
+        onCancel: () async {
+          _last = null;
+          await _native?.cancel();
+          _native = null;
+        },
+      );
 
   Future<AlarmAuthorization> _authorization(String method) async {
     if (!_supported) return AlarmAuthorization.unsupported;

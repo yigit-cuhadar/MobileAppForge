@@ -47,21 +47,41 @@ public struct AlarmRecord: Codable, Equatable, Sendable {
   public var window: TimeInterval?
   /// The snooze length, in seconds.
   public var snooze: TimeInterval
+  /// Snoozes allowed before the alert offers only Stop; nil for no limit.
+  public var snoozeLimit: Int?
   public var look: AlarmLook
+  /// Whether the current AlarmKit alarm's alert has a snooze button.
+  public var snoozeOffered: Bool
   public var phase: AlarmPhase = .scheduled
   /// When it first alerted.
   public var rangAt: Date?
   public var snoozes = 0
+  /// When it was last seen snoozed.
+  public var snoozedAt: Date?
 
   public init(
-    id: UUID, at: Date, window: TimeInterval?, snooze: TimeInterval, look: AlarmLook
+    id: UUID, at: Date, window: TimeInterval?, snooze: TimeInterval, snoozeLimit: Int?,
+    look: AlarmLook
   ) {
     self.id = id
     self.at = at
     self.fireAt = at
     self.window = window
     self.snooze = snooze
+    self.snoozeLimit = snoozeLimit
     self.look = look
+    self.snoozeOffered = snoozeLimit.map { $0 > 0 } ?? true
+  }
+
+  /// Whether the next alert may still offer snooze.
+  public var mayOfferSnooze: Bool { snoozeLimit.map { snoozes < $0 } ?? true }
+
+  /// When the snoozed alarm must alert again from an alarm without snooze:
+  /// the limit was reached while the current one still offers it. Nil
+  /// otherwise.
+  public var stopOnlyAlertAt: Date? {
+    guard phase == .snoozed, snoozeOffered, !mayOfferSnooze, let snoozedAt else { return nil }
+    return snoozedAt.addingTimeInterval(snooze)
   }
 
   /// Moves the record by what AlarmKit says at [now]; whether it changed.
@@ -75,17 +95,21 @@ public struct AlarmRecord: Codable, Equatable, Sendable {
     switch observation {
     case .alerting:
       if phase != .alerting {
-        rangAt = rangAt ?? now
+        // First seen ringing (perhaps after snoozes the app missed): it
+        // rang no later than its fire time.
+        rangAt = rangAt ?? min(now, fireAt)
         phase = .alerting
       }
     case .countdown, .paused:
       switch phase {
       case .alerting:
         snoozes += 1
+        snoozedAt = now
         phase = .snoozed
       case .scheduled where now >= fireAt:
         rangAt = rangAt ?? fireAt
         snoozes += 1
+        snoozedAt = now
         phase = .snoozed
       case .scheduled, .snoozed, .stopped:
         break

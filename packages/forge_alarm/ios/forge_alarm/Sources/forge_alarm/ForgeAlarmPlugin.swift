@@ -3,7 +3,7 @@ import Flutter
 import UIKit
 
 /// Channels: `forge_alarm` ("authorization", "requestAuthorization",
-/// "schedule" ({at, window, snooze, title, stop, snoozeLabel, snoozed,
+/// "schedule" ({at, window, snooze, snoozeLimit, title, stop, snoozeLabel, snoozed,
 /// tint}), "ringNow", "cancel", "status") and the event channel
 /// `forge_alarm/status`, which sends the status at once and on every
 /// change. Failures carry the codes of Dart's `AlarmError`.
@@ -41,7 +41,7 @@ public class ForgeAlarmPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
           try await alarm.schedule(
             at: Date(timeIntervalSince1970: Double(at) / 1000),
             window: (args["window"] as? Int).map { Double($0) / 1000 },
-            snooze: Double(snooze) / 1000, look: look)
+            snooze: Double(snooze) / 1000, snoozeLimit: args["snoozeLimit"] as? Int, look: look)
           return nil
         }
       case "ringNow":
