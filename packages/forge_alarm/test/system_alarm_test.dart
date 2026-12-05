@@ -1,0 +1,192 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:forge_alarm/forge_alarm.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('forge_alarm');
+  const events = EventChannel('forge_alarm/status');
+  const alarm = SystemAlarm();
+  const look = AlarmLook(
+    title: 'Wake up',
+    stop: 'Stop',
+    snooze: 'Snooze',
+    snoozed: 'Snoozing',
+    tint: Color(0xFF112233),
+  );
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  late List<MethodCall> calls;
+  late Object? Function(MethodCall call) answer;
+  final at = DateTime.utc(2026, 12, 6, 4, 30);
+
+  setUp(() {
+    calls = [];
+    answer = (_) => null;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return answer(call);
+    });
+  });
+
+  tearDown(() {
+    messenger.setMockMethodCallHandler(channel, null);
+    messenger.setMockStreamHandler(events, null);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  group('on iOS', () {
+    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.iOS);
+
+    test('schedule passes the time, window, snooze and look', () async {
+      await alarm.schedule(
+        at: at,
+        window: const Duration(minutes: 30),
+        snooze: const Duration(minutes: 9),
+        look: look,
+      );
+      expect(calls.single.method, 'schedule');
+      expect(calls.single.arguments, {
+        'at': at.millisecondsSinceEpoch,
+        'window': 1800000,
+        'snooze': 540000,
+        'title': 'Wake up',
+        'stop': 'Stop',
+        'snoozeLabel': 'Snooze',
+        'snoozed': 'Snoozing',
+        'tint': 0xFF112233,
+      });
+    });
+
+    test('a plain time has no window', () async {
+      await alarm.schedule(
+        at: at,
+        snooze: const Duration(minutes: 9),
+        look: look,
+      );
+      expect((calls.single.arguments as Map)['window'], isNull);
+    });
+
+    test('authorization reads the state by name', () async {
+      answer = (_) => 'denied';
+      expect(await alarm.authorization(), AlarmAuthorization.denied);
+      answer = (_) => 'authorized';
+      expect(await alarm.requestAuthorization(), AlarmAuthorization.authorized);
+      expect(calls.map((c) => c.method), [
+        'authorization',
+        'requestAuthorization',
+      ]);
+    });
+
+    test('status reads every field', () async {
+      answer = (_) => {
+        'state': 'snoozed',
+        'at': at.millisecondsSinceEpoch,
+        'window': 1200000,
+        'rangAt': at.millisecondsSinceEpoch - 60000,
+        'snoozes': 2,
+      };
+      expect(
+        await alarm.status(),
+        AlarmStatus(
+          state: AlarmState.snoozed,
+          at: at.toLocal(),
+          window: const Duration(minutes: 20),
+          rangAt: at.subtract(const Duration(minutes: 1)).toLocal(),
+          snoozes: 2,
+        ),
+      );
+    });
+
+    test('no alarm is the none status', () async {
+      answer = (_) => {'state': 'none', 'snoozes': 0};
+      expect(await alarm.status(), AlarmStatus.none);
+    });
+
+    test('changes streams the native statuses', () async {
+      messenger.setMockStreamHandler(
+        events,
+        MockStreamHandler.inline(
+          onListen: (_, sink) {
+            sink.success({'state': 'none', 'snoozes': 0});
+            sink.success({
+              'state': 'alerting',
+              'at': at.millisecondsSinceEpoch,
+              'rangAt': at.millisecondsSinceEpoch,
+              'snoozes': 0,
+            });
+            sink.endOfStream();
+          },
+        ),
+      );
+      expect(await alarm.changes.map((s) => s.state).toList(), [
+        AlarmState.none,
+        AlarmState.alerting,
+      ]);
+    });
+
+    test('ringNow and cancel call through', () async {
+      await alarm.ringNow();
+      await alarm.cancel();
+      expect(calls.map((c) => c.method), ['ringNow', 'cancel']);
+    });
+
+    for (final code in [
+      AlarmError.notAuthorized,
+      AlarmError.noAlarm,
+      AlarmError.failed,
+    ]) {
+      test('a ${code.name} failure is an AlarmException', () async {
+        answer = (_) => throw PlatformException(code: code.name, message: 'm');
+        await expectLater(
+          alarm.ringNow(),
+          throwsA(
+            isA<AlarmException>()
+                .having((e) => e.code, 'code', code)
+                .having((e) => e.message, 'message', 'm'),
+          ),
+        );
+      });
+    }
+
+    test('another failure stays a PlatformException', () async {
+      answer = (_) => throw PlatformException(code: 'badArguments');
+      await expectLater(alarm.ringNow(), throwsA(isA<PlatformException>()));
+    });
+  });
+
+  group('elsewhere', () {
+    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.android);
+
+    test('authorization is unsupported', () async {
+      expect(await alarm.authorization(), AlarmAuthorization.unsupported);
+      expect(
+        await alarm.requestAuthorization(),
+        AlarmAuthorization.unsupported,
+      );
+    });
+
+    test('schedule and ringNow throw unsupported', () async {
+      final unsupported = throwsA(
+        isA<AlarmException>().having(
+          (e) => e.code,
+          'code',
+          AlarmError.unsupported,
+        ),
+      );
+      await expectLater(
+        alarm.schedule(at: at, snooze: Duration.zero, look: look),
+        unsupported,
+      );
+      await expectLater(alarm.ringNow(), unsupported);
+    });
+
+    test('status is none, changes empty and cancel does nothing', () async {
+      expect(await alarm.status(), AlarmStatus.none);
+      expect(await alarm.changes.isEmpty, isTrue);
+      await alarm.cancel();
+      expect(calls, isEmpty);
+    });
+  });
+}

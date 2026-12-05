@@ -1,0 +1,92 @@
+import Foundation
+import XCTest
+
+@testable import AlarmCore
+
+final class AlarmRecordTests: XCTestCase {
+  let at = Date(timeIntervalSince1970: 1_800_000_000)
+  let look = AlarmLook(title: "t", stop: "s", snooze: "z", snoozed: "zz", tint: 0xFF11_2233)
+
+  func record() -> AlarmRecord {
+    AlarmRecord(id: UUID(), at: at, window: 1800, snooze: 540, look: look)
+  }
+
+  func testAlertSnoozeAlertStop() {
+    var r = record()
+    XCTAssertFalse(r.observe(.scheduled, at: at - 60))
+    XCTAssertTrue(r.observe(.alerting, at: at + 1))
+    XCTAssertEqual(r.phase, .alerting)
+    XCTAssertEqual(r.rangAt, at + 1)
+    XCTAssertFalse(r.observe(.alerting, at: at + 2))
+    XCTAssertTrue(r.observe(.countdown, at: at + 30))
+    XCTAssertEqual(r.phase, .snoozed)
+    XCTAssertEqual(r.snoozes, 1)
+    XCTAssertFalse(r.observe(.countdown, at: at + 40))
+    r.observe(.alerting, at: at + 570)
+    r.observe(.countdown, at: at + 580)
+    XCTAssertEqual(r.snoozes, 2)
+    r.observe(.alerting, at: at + 1120)
+    XCTAssertEqual(r.rangAt, at + 1, "rang at stays the first alert")
+    XCTAssertTrue(r.observe(.absent, at: at + 1130))
+    XCTAssertEqual(r.phase, .stopped)
+    XCTAssertFalse(r.observe(.absent, at: at + 1140))
+  }
+
+  func testStoppedWhileNotWatchingRangAtFireTime() {
+    var r = record()
+    r.observe(.absent, at: at + 3600)
+    XCTAssertEqual(r.phase, .stopped)
+    XCTAssertEqual(r.rangAt, at)
+  }
+
+  func testGoneBeforeFireTimeNeverRang() {
+    var r = record()
+    r.observe(.absent, at: at - 60)
+    XCTAssertEqual(r.phase, .stopped)
+    XCTAssertNil(r.rangAt)
+  }
+
+  func testFoundSnoozedWhileNotWatching() {
+    var r = record()
+    r.observe(.countdown, at: at + 120)
+    XCTAssertEqual(r.phase, .snoozed)
+    XCTAssertEqual(r.rangAt, at)
+    XCTAssertEqual(r.snoozes, 1)
+  }
+
+  func testCountdownBeforeFireTimeIsNoSnooze() {
+    var r = record()
+    XCTAssertFalse(r.observe(.countdown, at: at - 120))
+    XCTAssertEqual(r.phase, .scheduled)
+  }
+
+  func testMovedToNowInfersFromTheNewFireTime() {
+    var r = record()
+    r.fireAt = at - 600
+    r.observe(.absent, at: at - 300)
+    XCTAssertEqual(r.rangAt, at - 600)
+  }
+
+  func testChannelMap() {
+    var r = record()
+    r.observe(.alerting, at: at + 1.5)
+    let map = r.channelMap
+    XCTAssertEqual(map["state"] as? String, "alerting")
+    XCTAssertEqual(map["at"] as? Int, 1_800_000_000_000)
+    XCTAssertEqual(map["window"] as? Int, 1_800_000)
+    XCTAssertEqual(map["rangAt"] as? Int, 1_800_000_001_500)
+    XCTAssertEqual(map["snoozes"] as? Int, 0)
+    var plain = AlarmRecord(id: UUID(), at: at, window: nil, snooze: 60, look: look)
+    plain.phase = .scheduled
+    XCTAssertNil(plain.channelMap["window"])
+    XCTAssertNil(plain.channelMap["rangAt"])
+  }
+
+  func testCodableRoundTrip() throws {
+    var r = record()
+    r.observe(.alerting, at: at)
+    r.observe(.countdown, at: at + 10)
+    let data = try JSONEncoder().encode(r)
+    XCTAssertEqual(try JSONDecoder().decode(AlarmRecord.self, from: data), r)
+  }
+}
