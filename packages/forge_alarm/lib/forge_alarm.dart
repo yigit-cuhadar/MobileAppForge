@@ -11,13 +11,18 @@
 ///   its time when it fails; [SystemAlarm.cancel]; the [AlarmStatus]
 ///   (scheduled, alerting, snoozed, stopped; when it rang, how many
 ///   snoozes) by [SystemAlarm.status] and [SystemAlarm.changes].
-/// - Stop and snooze are the system alert's buttons; the snooze length and
-///   every text and the tint come from the app ([AlarmLook]). Snoozing is
-///   AlarmKit's countdown: it rings again after the snooze.
+/// - Stop and snooze are the system alert's buttons; the snooze length,
+///   the tint and every text come from the app ([AlarmLook]): `title` (the
+///   alert's), `stop` (the stop button's, used below iOS 26.1), `snooze`
+///   (the snooze button's) and `snoozed` (the title while snoozed).
+///   Snoozing is AlarmKit's countdown: it rings again after the snooze.
 /// - The status is kept natively, so a stop or snooze while the app was
 ///   not running is caught up at the next launch; when it was not seen, it
 ///   rang at the time it was due.
 /// - When to ring early is the app's call (forge_sleep's `smartWakeNow`).
+///   [SystemAlarm.ringNow] runs only while the app's process is alive: in
+///   the background something must keep it running, such as the app's own
+///   audio session during a measured night.
 ///
 /// ## App setup (iOS 26, Swift Package Manager)
 ///
@@ -33,6 +38,16 @@
 ///   has `NSExtension` › `NSExtensionPointIdentifier`
 ///   `com.apple.widgetkit-extension` and `NSSupportsLiveActivities` true;
 ///   no entitlements or App Group.
+/// - The extension target has Debug, Profile and Release configurations,
+///   each based on the Runner's matching xcconfig (`Flutter/Debug.xcconfig`
+///   or `Flutter/Release.xcconfig`), so `FLUTTER_BUILD_NAME` and
+///   `FLUTTER_BUILD_NUMBER` give it the app's version and build number
+///   (`MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` set from them).
+/// - In the Runner's build phases, "Embed Foundation Extensions" comes
+///   before Flutter's "Thin Binary" script phase, or the build can cycle.
+/// - Adding the target with the `xcodeproj` gem links an SDK-versioned
+///   `Foundation.framework` into it: remove that file reference and build
+///   file.
 /// - No App Intents: AlarmKit runs stop and snooze itself.
 library;
 

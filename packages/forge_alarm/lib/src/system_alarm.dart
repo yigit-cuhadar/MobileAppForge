@@ -147,7 +147,9 @@ class SystemAlarm {
 
   /// Rings the set alarm now instead of at its time, for smart wake. On
   /// failure it throws and the alarm stays set for its time. An alarm
-  /// already ringing or snoozed is left as it is.
+  /// already ringing or snoozed is left as it is. It runs only while the
+  /// app's process is alive: in the background something must keep it
+  /// running, such as the app's own audio session during a measured night.
   Future<void> ringNow() => _invoke<void>('ringNow');
 
   /// Cancels the alarm, ringing or not, and forgets it.
