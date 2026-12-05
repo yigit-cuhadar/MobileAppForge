@@ -136,9 +136,9 @@ class SoundscapeEngine {
     final List<LayerPlayer> players;
     try {
       if (starting) await _audio.start();
-      players = await Future.wait([
+      players = await loadAll([
         for (final l in added) LayerPlayer.load(l.layer, _audio, _random),
-      ]);
+      ], (p) => p.unload());
     } catch (_) {
       if (starting) await _release();
       rethrow;
@@ -162,10 +162,9 @@ class SoundscapeEngine {
     } else if (_state.status == SoundscapeStatus.fadingOut) {
       _audio.fadeMaster(1, SoundscapeTiming.layerFade);
     }
-    _emit(mix: mix);
-    if (starting || _state.status == SoundscapeStatus.fadingOut) {
-      _startTimer();
-    }
+    final restart = starting || _state.status == SoundscapeStatus.fadingOut;
+    _emit(mix: mix, status: SoundscapeStatus.playing);
+    if (restart) _startTimer();
   }
 
   /// Counts the timer from now and schedules its fade.
@@ -178,10 +177,16 @@ class SoundscapeEngine {
     final fade = timer < SoundscapeTiming.timerFade
         ? timer
         : SoundscapeTiming.timerFade;
-    _endTimer = Timer(timer - fade, () {
+    void fadeOutNow() {
       _emit(status: SoundscapeStatus.fadingOut);
       _fadeStep(fadeOut(1, fade), 0);
-    });
+    }
+
+    if (timer > fade) {
+      _endTimer = Timer(timer - fade, fadeOutNow);
+    } else {
+      fadeOutNow();
+    }
   }
 
   void _fadeStep(List<FadeStep> steps, int i) {

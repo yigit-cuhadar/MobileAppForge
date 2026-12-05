@@ -19,16 +19,9 @@ sealed class LayerPlayer {
       LoopLayer(:final takes) => takes,
       ScatterLayer(:final shots) => shots,
     };
-    final loads = [for (final a in assets) audio.load(a)];
-    final results = await Future.wait([
-      for (final l in loads) l.then<AudioClip?>((c) => c, onError: (_) => null),
-    ]);
-    if (results.contains(null)) {
-      await Future.wait([for (final c in results.nonNulls) audio.unload(c)]);
-      // Rethrows the first load's error.
-      await Future.wait(loads);
-    }
-    final clips = results.cast<AudioClip>();
+    final clips = await loadAll([
+      for (final a in assets) audio.load(a),
+    ], audio.unload);
     return switch (layer) {
       LoopLayer() => _LoopPlayer(layer, audio, clips, random),
       ScatterLayer() => _ScatterPlayer(layer, audio, clips, random),
@@ -61,8 +54,12 @@ sealed class LayerPlayer {
   Future<void> close() async {
     _timer?.cancel();
     _bus.close();
-    await Future.wait([for (final c in _clips) _audio.unload(c)]);
+    await unload();
   }
+
+  /// Unloads the files of a player never started.
+  Future<void> unload() =>
+      Future.wait([for (final c in _clips) _audio.unload(c)]);
 }
 
 final class _LoopPlayer extends LayerPlayer {
@@ -121,4 +118,20 @@ final class _ScatterPlayer extends LayerPlayer {
       _begin();
     });
   }
+}
+
+/// Waits for every one of [loads]; if one fails, undoes the others and
+/// throws the first failure.
+Future<List<T>> loadAll<T extends Object>(
+  List<Future<T>> loads,
+  Future<void> Function(T) undo,
+) async {
+  final results = await Future.wait([
+    for (final l in loads) l.then<T?>((v) => v, onError: (Object _) => null),
+  ]);
+  if (results.contains(null)) {
+    await Future.wait([for (final v in results.nonNulls) undo(v)]);
+    await Future.wait(loads);
+  }
+  return results.cast<T>();
 }
