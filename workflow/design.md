@@ -30,7 +30,7 @@ before it is asked.
   HTML page, `design/canvas/<topic>.html` in the repo being designed,
   committed with the batch's picks and opened in the browser (a Claude
   session may also publish it as an artifact for the owner; the file stays
-  the source). A row is named
+  the source, and the decisions row names the file, not the link). A row is named
   "<code> · <short question>" with a one or two line intro (in the owner's
   language) on what differs and why it is a decision.
 - Columns, each a 390px phone drawn as a real screen in the studio's look
@@ -66,7 +66,10 @@ file that opens in any browser.
   it; then run the check (`--fix` rebuilds the lists below) and commit. The claude.ai link of a studio (in the app's SPEC under Design) is
   a published copy for the owner to open anywhere: a Claude session
   republishes the file to it in the same change; another tool says in its
-  report that the link is behind.
+  report that the link is behind. The link belongs to the Claude account
+  that published it; a session on another account publishes the file as
+  its own artifact and replaces the link (`AGENTS.md` › Where things are
+  written).
 - Each thing is drawn once. A Forge component is drawn only in MobileAppForge
   Studio; an app's studio lists the Forge components it uses with their
   screens and links each to its card. A screen is a screen board, not also a
