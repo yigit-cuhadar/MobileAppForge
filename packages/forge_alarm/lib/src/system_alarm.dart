@@ -70,6 +70,7 @@ class AlarmStatus extends Equatable {
     this.snoozes = 0,
     this.canSnooze = false,
     this.ringsAgainAt,
+    this.snooze,
   });
 
   static const none = AlarmStatus(state: AlarmState.none);
@@ -94,18 +95,23 @@ class AlarmStatus extends Equatable {
   /// When the snoozed alarm rings again; null unless snoozed.
   final DateTime? ringsAgainAt;
 
+  /// The snooze it was scheduled with; null with no alarm.
+  final Duration? snooze;
+
   factory AlarmStatus._fromMap(Map<Object?, Object?> map) {
     DateTime? time(Object? ms) =>
         ms is int ? DateTime.fromMillisecondsSinceEpoch(ms) : null;
-    final window = map['window'];
+    Duration? length(Object? ms) =>
+        ms is int ? Duration(milliseconds: ms) : null;
     return AlarmStatus(
       state: AlarmState.values.byName(map['state']! as String),
       at: time(map['at']),
-      window: window is int ? Duration(milliseconds: window) : null,
+      window: length(map['window']),
       rangAt: time(map['rangAt']),
       snoozes: map['snoozes'] as int? ?? 0,
       canSnooze: map['canSnooze'] as bool? ?? false,
       ringsAgainAt: time(map['ringsAgainAt']),
+      snooze: length(map['snooze']),
     );
   }
 
@@ -118,6 +124,7 @@ class AlarmStatus extends Equatable {
     snoozes,
     canSnooze,
     ringsAgainAt,
+    snooze,
   ];
 }
 

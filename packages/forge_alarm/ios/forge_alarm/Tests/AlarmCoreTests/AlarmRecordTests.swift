@@ -145,6 +145,7 @@ final class AlarmRecordTests: XCTestCase {
     XCTAssertEqual(map["rangAt"] as? Int, 1_800_000_001_500)
     XCTAssertEqual(map["snoozes"] as? Int, 0)
     XCTAssertEqual(map["canSnooze"] as? Bool, true)
+    XCTAssertEqual(map["snooze"] as? Int, 540_000)
     XCTAssertNil(map["ringsAgainAt"])
     var plain = AlarmRecord(id: UUID(), at: at, window: nil, snooze: 60, snoozeLimit: nil, look: look)
     plain.phase = .scheduled

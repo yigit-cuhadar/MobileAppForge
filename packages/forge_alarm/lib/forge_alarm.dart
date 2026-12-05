@@ -10,7 +10,7 @@
 ///   [SystemAlarm.ringNow] for smart wake, which leaves the alarm set for
 ///   its time when it fails; [SystemAlarm.cancel]; the [AlarmStatus]
 ///   (scheduled, alerting, snoozed, stopped; when it rang, how many
-///   snoozes, whether it may snooze, when it rings again) by
+///   snoozes, whether it may snooze, when it rings again, its snooze) by
 ///   [SystemAlarm.status] and [SystemAlarm.changes].
 /// - Stop and snooze are the system alert's buttons; the app's own ringing
 ///   screen has [SystemAlarm.snooze] and [SystemAlarm.cancel]. The snooze

@@ -135,13 +135,14 @@ public struct AlarmRecord: Codable, Equatable, Sendable {
   }
 
   /// The record for Dart's `AlarmStatus`: times in milliseconds since the
-  /// epoch, the window in milliseconds.
+  /// epoch, the window and the snooze in milliseconds.
   public var channelMap: [String: Any] {
     var map: [String: Any] = [
       "state": phase.rawValue,
       "at": Self.millis(at),
       "snoozes": snoozes,
       "canSnooze": canSnooze,
+      "snooze": Int((snooze * 1000).rounded()),
     ]
     if let window { map["window"] = Int((window * 1000).rounded()) }
     if let rangAt { map["rangAt"] = Self.millis(rangAt) }

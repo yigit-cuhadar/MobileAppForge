@@ -91,6 +91,7 @@ void main() {
         'snoozes': 2,
         'canSnooze': false,
         'ringsAgainAt': at.millisecondsSinceEpoch + 300000,
+        'snooze': 300000,
       };
       expect(
         await alarm.status(),
@@ -101,6 +102,7 @@ void main() {
           rangAt: at.subtract(const Duration(minutes: 1)).toLocal(),
           snoozes: 2,
           ringsAgainAt: at.add(const Duration(minutes: 5)).toLocal(),
+          snooze: const Duration(minutes: 5),
         ),
       );
     });
