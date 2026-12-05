@@ -14,178 +14,111 @@ public enum SoundKind: String, CaseIterable {
   }
 }
 
-/// A finished sound event as the night log's `event` line holds it. Times
-/// are seconds from the session's start.
+/// A classified segment as the night log's `event` line holds it.
 public struct SoundEvent: Equatable {
   public let kind: SoundKind
   public let at: Double
   public let seconds: Double
-  /// The classifier's label with the highest confidence; nil for noise.
+  /// The classifier's label; nil for noise.
   public let label: String?
   public let confidence: Double?
-  /// The loudest buffer from the event's start until it was closed.
   public let peak: Double
 }
 
-public enum DetectorOutput: Equatable {
-  /// An event began; the session may start its clip.
-  case started(id: Int)
-  case ended(id: Int, event: SoundEvent)
-  /// A loud stretch turned out to carry a label: noise event [from] is
-  /// dropped and its clip belongs to event [to].
-  case handedOver(from: Int, to: Int)
-}
-
-/// Decides when sound events start and end, from each audio buffer's level
-/// and from the classifier's results, all in seconds from the start.
-///
-/// - A labelled event of a kind starts with a result whose confidence for
-///   one of the kind's labels is at least 0.6 and ends once 2 s pass with
-///   no such result; it spans from its first result's start to its last
-///   result's end.
-/// - A noise event is a run of buffers at least 20 dB above the floor for
-///   at least 1 s while no labelled event is open; it ends with the first
-///   buffer under that.
-public struct EventDetector {
+/// The morning pass's decisions, after the microphone is off: which
+/// segments still need an event, what each one is, and which clips stay.
+public enum MorningPass {
   static let confident = 0.6
-  static let quietToEnd = 2.0
-  static let noiseAbove = 20.0
-  static let noiseSeconds = 1.0
-  static let classifyAbove = 10.0
-  static let history = 10.0
+  public static let clipLimit = 30
 
-  /// Whether a buffer at [level] is worth classifying.
-  public static func shouldClassify(level: Double, floor: Double) -> Bool {
-    level >= floor + classifyAbove
+  /// A `sound` line of the log.
+  public struct Sound: Equatable {
+    public let segment: SoundSegment
+    public let file: String
   }
 
-  private struct Labelled {
-    let id: Int
-    let at: Double
-    var lastAbove: Double
-    var label: String
-    var confidence: Double
-    var peak: Double
+  /// The `sound` lines that have no `event` line yet (matched by `at`),
+  /// in log order.
+  public static func pending(log text: String) -> [Sound] {
+    let lines = parse(text)
+    let done = Set(lines.filter { $0["type"] as? String == "event" }.compactMap(at))
+    return lines.compactMap(sound).filter { !done.contains(key($0.segment.at)) }
   }
 
-  private struct Loud {
-    var id: Int?
-    let start: Double
-    var end: Double
-    var peak: Double
-    /// A labelled event covered it, so it is no noise event.
-    var labelled: Bool
+  /// The segment files no event keeps, once every `sound` line has its
+  /// event: they are deleted. Repeating it changes nothing.
+  public static func unkept(log text: String) -> [String] {
+    let lines = parse(text)
+    let sounds = lines.compactMap(sound)
+    let events = lines.filter { $0["type"] as? String == "event" }
+    let done = Set(events.compactMap(at))
+    guard sounds.allSatisfy({ done.contains(key($0.segment.at)) }) else { return [] }
+    let kept = Set(events.compactMap { $0["clip"] as? String })
+    return sounds.map(\.file).filter { !kept.contains($0) }
   }
 
-  private var open: [SoundKind: Labelled] = [:]
-  private var loud: Loud?
-  private var recent: [(at: Double, level: Double)] = []
-  private var lastID = 0
-  private var now = 0.0
-
-  public init() {}
-
-  public mutating func level(
-    _ level: Double, floor: Double, at t: Double, duration: Double
-  ) -> [DetectorOutput] {
-    var out: [DetectorOutput] = []
-    now = max(now, t + duration)
-    recent.append((t, level))
-    recent.removeAll { $0.at < now - Self.history }
-    for kind in open.keys { open[kind]!.peak = max(open[kind]!.peak, level) }
-    if level >= floor + Self.noiseAbove {
-      if var run = loud {
-        run.end = t + duration
-        run.peak = max(run.peak, level)
-        loud = run
-      } else {
-        loud = Loud(start: t, end: t + duration, peak: level, labelled: !open.isEmpty)
-      }
-      if let run = loud, run.id == nil, !run.labelled,
-        run.end - run.start >= Self.noiseSeconds
-      {
-        lastID += 1
-        loud!.id = lastID
-        out.append(.started(id: lastID))
-      }
-    } else if let run = loud {
-      loud = nil
-      out += endNoise(run)
+  /// What a segment is from the classifier's highest confidence per label
+  /// across its windows: the kept label with the highest confidence if it
+  /// reaches 0.6, else noise. Nil confidences (classifying failed) are
+  /// noise.
+  public static func event(_ segment: SoundSegment, confidences: [String: Double]?)
+    -> SoundEvent
+  {
+    let best = (confidences ?? [:])
+      .filter { SoundKind.of(label: $0.key) != nil }
+      .max { $0.value < $1.value || ($0.value == $1.value && $0.key > $1.key) }
+    guard let best, best.value >= confident, let kind = SoundKind.of(label: best.key) else {
+      return SoundEvent(
+        kind: .noise, at: segment.at, seconds: segment.seconds, label: nil, confidence: nil,
+        peak: segment.peak)
     }
-    return out + closeQuiet()
+    return SoundEvent(
+      kind: kind, at: segment.at, seconds: segment.seconds, label: best.key,
+      confidence: best.value, peak: segment.peak)
   }
 
-  public mutating func classification(
-    _ confidences: [String: Double], from t0: Double, to t1: Double
-  ) -> [DetectorOutput] {
-    var out: [DetectorOutput] = []
-    now = max(now, t1)
-    var best: [SoundKind: (label: String, confidence: Double)] = [:]
-    for (label, confidence) in confidences {
-      guard confidence >= Self.confident, let kind = SoundKind.of(label: label) else {
-        continue
-      }
-      if confidence > best[kind]?.confidence ?? 0 { best[kind] = (label, confidence) }
-    }
-    for kind in SoundKind.allCases {
-      guard let found = best[kind] else { continue }
-      if var event = open[kind] {
-        event.lastAbove = max(event.lastAbove, t1)
-        if found.confidence > event.confidence {
-          event.label = found.label
-          event.confidence = found.confidence
+  /// The `event` lines, in the order given, each with its clip: at most
+  /// [clipLimit], labelled events first by confidence, then noise by peak,
+  /// and only files that exist.
+  public static func lines(_ classified: [(sound: Sound, event: SoundEvent, fileExists: Bool)])
+    -> String
+  {
+    let ranked = classified.indices
+      .filter { classified[$0].fileExists }
+      .sorted { a, b in
+        let (x, y) = (classified[a].event, classified[b].event)
+        switch (x.confidence, y.confidence) {
+        case (let p?, let q?): return p != q ? p > q : a < b
+        case (.some, nil): return true
+        case (nil, .some): return false
+        case (nil, nil): return x.peak != y.peak ? x.peak > y.peak : a < b
         }
-        open[kind] = event
-        continue
       }
-      lastID += 1
-      let peak = recent.filter { $0.at >= t0 }.map(\.level).max() ?? Level.silence
-      open[kind] = Labelled(
-        id: lastID, at: t0, lastAbove: t1, label: found.label,
-        confidence: found.confidence, peak: peak)
-      out.append(.started(id: lastID))
-      if var run = loud, !run.labelled {
-        run.labelled = true
-        loud = run
-        if let noise = run.id { out.append(.handedOver(from: noise, to: lastID)) }
-      }
+    let kept = Set(ranked.prefix(clipLimit))
+    return classified.indices.map { index in
+      NightLog.event(
+        classified[index].event, clip: kept.contains(index) ? classified[index].sound.file : nil)
+    }.joined()
+  }
+
+  private static func parse(_ text: String) -> [[String: Any]] {
+    text.split(separator: "\n").compactMap { line in
+      (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any]
     }
-    return out + closeQuiet()
   }
 
-  /// Ends every open event, as the session stops at [t].
-  public mutating func finish(at t: Double) -> [DetectorOutput] {
-    now = max(now, t)
-    var out = open.values.sorted { $0.id < $1.id }.map(ended)
-    open = [:]
-    if let run = loud { out += endNoise(run) }
-    loud = nil
-    return out
+  private static func sound(_ json: [String: Any]) -> Sound? {
+    guard json["type"] as? String == "sound", let at = json["at"] as? Double,
+      let seconds = json["seconds"] as? Double, let peak = json["peak"] as? Double,
+      let file = json["file"] as? String
+    else { return nil }
+    return Sound(segment: SoundSegment(at: at, seconds: seconds, peak: peak), file: file)
   }
 
-  private mutating func closeQuiet() -> [DetectorOutput] {
-    let done = open.filter { now >= $0.value.lastAbove + Self.quietToEnd }
-    for kind in done.keys { open[kind] = nil }
-    return done.values.sorted { $0.id < $1.id }.map(ended)
+  private static func at(_ json: [String: Any]) -> String? {
+    (json["at"] as? Double).map(key)
   }
 
-  private func ended(_ event: Labelled) -> DetectorOutput {
-    let kind = SoundKind.of(label: event.label)!
-    return .ended(
-      id: event.id,
-      event: SoundEvent(
-        kind: kind, at: event.at, seconds: event.lastAbove - event.at,
-        label: event.label, confidence: event.confidence, peak: event.peak))
-  }
-
-  private func endNoise(_ run: Loud) -> [DetectorOutput] {
-    guard let id = run.id, !run.labelled else { return [] }
-    return [
-      .ended(
-        id: id,
-        event: SoundEvent(
-          kind: .noise, at: run.start, seconds: run.end - run.start,
-          label: nil, confidence: nil, peak: run.peak))
-    ]
-  }
+  /// Times as the log writes them.
+  private static func key(_ at: Double) -> String { NightLog.number(at, 1) }
 }

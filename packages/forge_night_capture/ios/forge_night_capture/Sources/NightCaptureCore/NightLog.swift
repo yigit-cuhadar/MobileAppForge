@@ -15,17 +15,17 @@ public enum NightLog {
   }
 
   /// `night-<yyyyMMdd-HHmmss>` of the local start time; the log adds
-  /// `.jsonl`, a clip `-e<NNN>.m4a`.
+  /// `.jsonl`, a segment `-s<NNNN>.m4a`.
   public static func baseName(startedAt: Date, timeZone: TimeZone = .current) -> String {
     "night-" + format(startedAt, "yyyyMMdd-HHmmss", timeZone)
   }
 
   public static func logName(base: String) -> String { base + ".jsonl" }
 
-  /// Clips count from 1.
-  public static func clipName(base: String, number: Int) -> String {
+  /// Segments count from 1.
+  public static func segmentName(base: String, number: Int) -> String {
     let digits = String(number)
-    return base + "-e" + String(repeating: "0", count: max(0, 3 - digits.count)) + digits
+    return base + "-s" + String(repeating: "0", count: max(0, 4 - digits.count)) + digits
       + ".m4a"
   }
 
@@ -65,6 +65,16 @@ public enum NightLog {
       ("fromI", String(fromI)),
       ("toI", String(toI)),
       ("reason", string("interruption")),
+    ])
+  }
+
+  public static func sound(_ segment: SoundSegment, file: String) -> String {
+    line([
+      ("type", string("sound")),
+      ("at", number(segment.at, 1)),
+      ("seconds", number(segment.seconds, 1)),
+      ("peak", number(segment.peak, 1)),
+      ("file", string(file)),
     ])
   }
 

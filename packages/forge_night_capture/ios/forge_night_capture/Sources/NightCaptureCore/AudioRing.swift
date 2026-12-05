@@ -21,6 +21,8 @@ public struct AudioRing {
     }
   }
 
+  public var count: Int { filled ? storage.count : next }
+
   public var samples: [Float] {
     filled ? Array(storage[next...] + storage[..<next]) : Array(storage[..<next])
   }

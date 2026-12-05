@@ -7,8 +7,10 @@
 ///   unfinished.
 /// - The session is native: it keeps running and writing while no Dart
 ///   runs. Every 30 seconds an epoch of movement (accelerometer) and sound
-///   level; sound events from the built-in classifier with short clips.
-///   It writes night log version 1, documented in forge_sleep's `NightLog`,
+///   level; loud stretches are cut into short files. When the night ends
+///   (stop, the 14-hour limit, or recovery) and the microphone is off, a
+///   classifier names each stretch and the most telling ones stay as
+///   clips. It writes night log version 1, documented in forge_sleep's `NightLog`,
 ///   into the folder the app passes, excluded from backup and writable
 ///   while the phone is locked.
 ///

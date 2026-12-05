@@ -80,12 +80,12 @@ void main() {
     test('status maps every field', () async {
       answer = (_) => {
         'running': true,
+        'finishing': true,
         'logPath': '/n/a.jsonl',
         'startedAt': 1000,
         'epochs': 4,
         'lastWrite': 61000,
-        'events': 2,
-        'clips': 1,
+        'sounds': 3,
         'paused': true,
       };
       final status = await capture.status();
@@ -94,8 +94,8 @@ void main() {
       expect(status.startedAt, DateTime.fromMillisecondsSinceEpoch(1000));
       expect(status.epochs, 4);
       expect(status.lastWrite, DateTime.fromMillisecondsSinceEpoch(61000));
-      expect(status.events, 2);
-      expect(status.clips, 1);
+      expect(status.finishing, isTrue);
+      expect(status.sounds, 3);
       expect(status.paused, isTrue);
     });
 
@@ -103,6 +103,7 @@ void main() {
       answer = (_) => {'running': false};
       final status = await capture.status();
       expect(status.running, isFalse);
+      expect(status.finishing, isFalse);
       expect(status.logPath, isNull);
       expect(status.startedAt, isNull);
       expect(status.lastWrite, isNull);
@@ -114,6 +115,12 @@ void main() {
   group('recover', () {
     late Directory folder;
     String? runningLog;
+    late bool finishing;
+    late bool classifyFails;
+    late List<String> classified;
+    const event =
+        '{"type":"event","at":3.0,"seconds":3.2,"kind":"noise","label":null,'
+        '"confidence":null,"peak":-30.0,"clip":null}\n';
 
     const start =
         '{"type":"start","version":1,"startedAt":"2026-12-05T23:12:04.120+03:00",'
@@ -140,9 +147,26 @@ void main() {
     setUp(() async {
       folder = await Directory.systemTemp.createTemp('night_capture_test');
       runningLog = null;
-      answer = (_) => runningLog == null
-          ? {'running': false}
-          : {'running': true, 'logPath': runningLog};
+      finishing = false;
+      classifyFails = false;
+      classified = [];
+      answer = (call) {
+        if (call.method == 'classify') {
+          final path = (call.arguments as Map)['logPath'] as String;
+          classified.add(path);
+          if (classifyFails) throw PlatformException(code: 'audioUnavailable');
+          // The native pass appends its event lines.
+          File(path).writeAsStringSync(event, mode: FileMode.append);
+          return null;
+        }
+        return runningLog == null
+            ? {'running': false}
+            : {
+                'running': !finishing,
+                'finishing': finishing,
+                'logPath': runningLog,
+              };
+      };
     });
 
     tearDown(() => folder.delete(recursive: true));
@@ -161,7 +185,7 @@ void main() {
       expect(await capture.recover(folder.path), [log.path]);
       expect(
         await log.readAsString(),
-        start + epoch(0) + epoch(1) + endLine(2),
+        start + epoch(0) + epoch(1) + event + endLine(2),
       );
       final last = const LineSplitter().convert(await log.readAsString()).last;
       expect(jsonDecode(last), containsPair('reason', 'interrupted'));
@@ -173,7 +197,7 @@ void main() {
       await capture.recover(folder.path);
       expect(
         await log.readAsString(),
-        start + epoch(0) + epoch(1) + gap + endLine(9),
+        start + epoch(0) + epoch(1) + gap + event + endLine(9),
       );
     });
 
@@ -181,13 +205,16 @@ void main() {
       const gap = '{"type":"gap","fromI":0,"toI":4,"reason":"interruption"}\n';
       final log = await write('a.jsonl', start + gap + epoch(4));
       await capture.recover(folder.path);
-      expect(await log.readAsString(), start + gap + epoch(4) + endLine(5));
+      expect(
+        await log.readAsString(),
+        start + gap + epoch(4) + event + endLine(5),
+      );
     });
 
     test('a log without epochs ends at 0', () async {
       final log = await write('a.jsonl', start);
       await capture.recover(folder.path);
-      expect(await log.readAsString(), start + endLine(0));
+      expect(await log.readAsString(), start + event + endLine(0));
     });
 
     test('drops a cut last line first', () async {
@@ -198,7 +225,7 @@ void main() {
       await capture.recover(folder.path);
       expect(
         await log.readAsString(),
-        start + epoch(0) + epoch(1) + endLine(2),
+        start + epoch(0) + epoch(1) + event + endLine(2),
       );
     });
 
@@ -208,7 +235,7 @@ void main() {
       await capture.recover(folder.path);
       expect(
         await log.readAsString(),
-        start + epoch(0) + epoch(1) + endLine(2),
+        start + epoch(0) + epoch(1) + event + endLine(2),
       );
     });
 
@@ -234,6 +261,38 @@ void main() {
         expect(await log.exists(), isFalse);
       });
     }
+
+    test('classifies the cut log before its end line', () async {
+      final log = await write(
+        'a.jsonl',
+        '$start${epoch(0)}{"type":"sound","at":3.0,"secon',
+      );
+      expect(await capture.recover(folder.path), [log.path]);
+      expect(classified, [log.path]);
+      expect(await log.readAsString(), start + epoch(0) + event + endLine(1));
+    });
+
+    test('ends the log when classifying fails', () async {
+      classifyFails = true;
+      final log = await write('a.jsonl', start + epoch(0));
+      expect(await capture.recover(folder.path), [log.path]);
+      expect(classified, [log.path]);
+      expect(await log.readAsString(), start + epoch(0) + endLine(1));
+    });
+
+    test('a finished log is not classified again', () async {
+      await write('a.jsonl', start + epoch(0) + end);
+      await capture.recover(folder.path);
+      expect(classified, isEmpty);
+    });
+
+    test('skips the session that is finishing', () async {
+      final log = await write('a.jsonl', start + epoch(0));
+      runningLog = log.path;
+      finishing = true;
+      expect(await capture.recover(folder.path), isEmpty);
+      expect(classified, isEmpty);
+    });
 
     test('a missing folder has nothing to recover', () async {
       expect(await capture.recover('${folder.path}/none'), isEmpty);

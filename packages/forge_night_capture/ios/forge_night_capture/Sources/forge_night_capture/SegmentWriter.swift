@@ -1,7 +1,7 @@
 import AVFoundation
 
-/// One clip: mono samples at the input's rate in, mono AAC at 16 kHz out.
-final class ClipWriter {
+/// One segment file: mono samples at the input's rate in, mono AAC at 16 kHz out.
+final class SegmentWriter {
   private let file: AVAudioFile
   private let input: AVAudioFormat
   private let converter: AVAudioConverter
@@ -19,7 +19,7 @@ final class ClipWriter {
       commonFormat: .pcmFormatFloat32,
       interleaved: false)
     guard let converter = AVAudioConverter(from: input, to: file.processingFormat) else {
-      throw CaptureError.audioUnavailable("No converter for clips")
+      throw CaptureError.audioUnavailable("No converter for segments")
     }
     self.converter = converter
   }
@@ -57,7 +57,7 @@ final class ClipWriter {
       return nil
     }
     if status == .error {
-      throw error ?? CaptureError.audioUnavailable("Clip conversion failed")
+      throw error ?? CaptureError.audioUnavailable("Segment conversion failed")
     }
     if out.frameLength > 0 { try file.write(from: out) }
   }

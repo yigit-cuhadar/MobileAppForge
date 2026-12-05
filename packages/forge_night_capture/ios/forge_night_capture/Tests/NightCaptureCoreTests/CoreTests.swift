@@ -34,102 +34,6 @@ final class NoiseFloorTests: XCTestCase {
   }
 }
 
-final class EventDetectorTests: XCTestCase {
-  private let floor = -60.0
-
-  func testClassifiesOnlyTenDecibelsOverTheFloor() {
-    XCTAssertFalse(EventDetector.shouldClassify(level: -50.1, floor: floor))
-    XCTAssertTrue(EventDetector.shouldClassify(level: -50, floor: floor))
-  }
-
-  func testSnoringStartsAtSixtyPercentAndEndsTwoSecondsLater() {
-    var detector = EventDetector()
-    XCTAssertEqual(detector.classification(["snoring": 0.59], from: 9, to: 10), [])
-    XCTAssertEqual(detector.level(-35, floor: floor, at: 10, duration: 0.5), [])
-    XCTAssertEqual(
-      detector.classification(["snoring": 0.7, "speech": 0.2], from: 10, to: 11),
-      [.started(id: 1)])
-    XCTAssertEqual(detector.level(-30, floor: floor, at: 11, duration: 0.5), [])
-    XCTAssertEqual(detector.classification(["snoring": 0.8], from: 11, to: 12), [])
-    XCTAssertEqual(detector.classification(["snoring": 0.3], from: 12, to: 13.5), [])
-    // 12 + 2 s: closed.
-    XCTAssertEqual(
-      detector.level(-50, floor: floor, at: 13.5, duration: 0.5),
-      [
-        .ended(
-          id: 1,
-          event: SoundEvent(
-            kind: .snoring, at: 10, seconds: 2, label: "snoring", confidence: 0.8, peak: -30))
-      ])
-  }
-
-  func testWhisperingIsSpeech() {
-    var detector = EventDetector()
-    _ = detector.classification(["whispering": 0.9], from: 0, to: 1)
-    let out = detector.finish(at: 5)
-    guard case .ended(_, let event) = out.first else { return XCTFail("\(out)") }
-    XCTAssertEqual(event.kind, .speech)
-    XCTAssertEqual(event.label, "whispering")
-  }
-
-  func testUnmappedLabelsAreIgnored() {
-    var detector = EventDetector()
-    XCTAssertEqual(detector.classification(["dog": 0.95], from: 0, to: 1), [])
-  }
-
-  func testNoiseNeedsTwentyDecibelsForASecond() {
-    var detector = EventDetector()
-    XCTAssertEqual(detector.level(-40.1, floor: floor, at: 0, duration: 0.5), [])
-    XCTAssertEqual(detector.level(-40, floor: floor, at: 0.5, duration: 0.5), [])
-    XCTAssertEqual(detector.level(-30, floor: floor, at: 1, duration: 0.5), [.started(id: 1)])
-    XCTAssertEqual(
-      detector.level(-60, floor: floor, at: 1.5, duration: 0.5),
-      [
-        .ended(
-          id: 1,
-          event: SoundEvent(
-            kind: .noise, at: 0.5, seconds: 1, label: nil, confidence: nil, peak: -30))
-      ])
-  }
-
-  func testAShortNoiseIsNoEvent() {
-    var detector = EventDetector()
-    XCTAssertEqual(detector.level(-30, floor: floor, at: 0, duration: 0.5), [])
-    XCTAssertEqual(detector.level(-60, floor: floor, at: 0.5, duration: 0.5), [])
-  }
-
-  func testALabelTakesOverANoise() {
-    var detector = EventDetector()
-    _ = detector.level(-30, floor: floor, at: 0, duration: 0.5)
-    XCTAssertEqual(detector.level(-30, floor: floor, at: 0.5, duration: 0.5), [.started(id: 1)])
-    XCTAssertEqual(
-      detector.classification(["cough": 0.9], from: 0, to: 1),
-      [.started(id: 2), .handedOver(from: 1, to: 2)])
-    // The loud run ends with no noise event.
-    XCTAssertEqual(detector.level(-60, floor: floor, at: 1, duration: 0.5), [])
-  }
-
-  func testNoNoiseWhileALabelIsOpen() {
-    var detector = EventDetector()
-    _ = detector.classification(["speech": 0.9], from: 0, to: 1)
-    XCTAssertEqual(detector.level(-30, floor: floor, at: 1, duration: 0.5), [])
-    XCTAssertEqual(detector.level(-30, floor: floor, at: 1.5, duration: 0.5), [])
-  }
-
-  func testFinishEndsWhatIsOpen() {
-    var detector = EventDetector()
-    _ = detector.level(-30, floor: floor, at: 0, duration: 1)
-    XCTAssertEqual(
-      detector.finish(at: 1),
-      [
-        .ended(
-          id: 1,
-          event: SoundEvent(
-            kind: .noise, at: 0, seconds: 1, label: nil, confidence: nil, peak: -30))
-      ])
-  }
-}
-
 final class NightLogTests: XCTestCase {
   private let istanbul = TimeZone(secondsFromGMT: 3 * 3600)!
   // 2026-12-05 23:12:04.120 at +03:00.
@@ -177,14 +81,23 @@ final class NightLogTests: XCTestCase {
         SoundEvent(
           kind: .snoring, at: 1234.52, seconds: 11, label: "snoring", confidence: 0.834,
           peak: -31.21),
-        clip: "night-20261205-231204-e003.m4a"),
-      #"{"type":"event","at":1234.5,"seconds":11.0,"kind":"snoring","label":"snoring","confidence":0.83,"peak":-31.2,"clip":"night-20261205-231204-e003.m4a"}"#
+        clip: "night-20261205-231204-s0003.m4a"),
+      #"{"type":"event","at":1234.5,"seconds":11.0,"kind":"snoring","label":"snoring","confidence":0.83,"peak":-31.2,"clip":"night-20261205-231204-s0003.m4a"}"#
         + "\n")
     XCTAssertEqual(
       NightLog.event(
         SoundEvent(kind: .noise, at: 3, seconds: 1, label: nil, confidence: nil, peak: -20),
         clip: nil),
       #"{"type":"event","at":3.0,"seconds":1.0,"kind":"noise","label":null,"confidence":null,"peak":-20.0,"clip":null}"#
+        + "\n")
+  }
+
+  func testSoundLine() {
+    XCTAssertEqual(
+      NightLog.sound(
+        SoundSegment(at: 1229.54, seconds: 6.21, peak: -31.24),
+        file: "night-20261205-231204-s0001.m4a"),
+      #"{"type":"sound","at":1229.5,"seconds":6.2,"peak":-31.2,"file":"night-20261205-231204-s0001.m4a"}"#
         + "\n")
   }
 
@@ -206,7 +119,10 @@ final class NightLogTests: XCTestCase {
     let base = NightLog.baseName(startedAt: startedAt, timeZone: istanbul)
     XCTAssertEqual(base, "night-20261205-231204")
     XCTAssertEqual(NightLog.logName(base: base), "night-20261205-231204.jsonl")
-    XCTAssertEqual(NightLog.clipName(base: base, number: 3), "night-20261205-231204-e003.m4a")
+    XCTAssertEqual(
+      NightLog.segmentName(base: base, number: 3), "night-20261205-231204-s0003.m4a")
+    XCTAssertEqual(
+      NightLog.segmentName(base: base, number: 2000), "night-20261205-231204-s2000.m4a")
   }
 
   func testStringsAreEscaped() {

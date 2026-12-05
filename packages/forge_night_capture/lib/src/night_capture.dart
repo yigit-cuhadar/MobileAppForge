@@ -22,24 +22,29 @@ final class NightCaptureException implements Exception {
 final class CaptureStatus {
   const CaptureStatus({
     required this.running,
+    this.finishing = false,
     this.logPath,
     this.startedAt,
     this.epochs = 0,
     this.lastWrite,
-    this.events = 0,
-    this.clips = 0,
+    this.sounds = 0,
     this.paused = false,
   });
 
   final bool running;
+
+  /// Stopped and classifying the night's sounds before its `end` line;
+  /// no new session starts meanwhile.
+  final bool finishing;
   final String? logPath;
   final DateTime? startedAt;
 
   /// Epoch lines written to the log.
   final int epochs;
   final DateTime? lastWrite;
-  final int events;
-  final int clips;
+
+  /// Loud stretches cut so far (`sound` lines).
+  final int sounds;
 
   /// In an interruption (a call, another app's audio).
   final bool paused;
@@ -61,7 +66,9 @@ class NightCapture {
   Future<String> start({required String folder}) =>
       _invoke<String>('start', {'folder': folder});
 
-  /// Ends the session, if one runs, with its `end` line.
+  /// Ends the session, if one runs. Completes once the night is complete:
+  /// its sounds classified (which can take minutes after a loud night) and
+  /// its `end` line written.
   Future<void> stop() async {
     await _invoke<void>('stop');
   }
@@ -72,12 +79,12 @@ class NightCapture {
         ms is int ? DateTime.fromMillisecondsSinceEpoch(ms) : null;
     return CaptureStatus(
       running: map['running'] == true,
+      finishing: map['finishing'] == true,
       logPath: map['logPath'] as String?,
       startedAt: time(map['startedAt']),
       epochs: map['epochs'] as int? ?? 0,
       lastWrite: time(map['lastWrite']),
-      events: map['events'] as int? ?? 0,
-      clips: map['clips'] as int? ?? 0,
+      sounds: map['sounds'] as int? ?? 0,
       paused: map['paused'] == true,
     );
   }
@@ -86,16 +93,20 @@ class NightCapture {
   Future<List<String>> soundLabels() async =>
       (await _invoke<List<Object?>>('soundLabels')).cast<String>();
 
-  /// Ends every log in [folder] that has no `end` line, except the running
-  /// session's; one without a whole `start` line is deleted. A log is cut
-  /// back to just after its last newline (dropping a line a kill cut
-  /// short), then gets an `interrupted` end line with the device's current
-  /// UTC offset, past its last epoch and its last gap. The recovered logs' paths.
+  /// Ends every log in [folder] that has no `end` line, except the
+  /// session's that runs or finishes; one without a whole `start` line is
+  /// deleted. A log is cut back to just after its last newline (dropping a
+  /// line a kill cut short), its sounds are classified (a failure leaves
+  /// them unclassified), then it gets an `interrupted` end line with the
+  /// device's current UTC offset, past its last epoch and its last gap.
+  /// The recovered logs' paths.
   Future<List<String>> recover(String folder) async {
     final directory = Directory(folder);
     if (!await directory.exists()) return [];
     final current = await status();
-    final running = current.running ? current.logPath : null;
+    final running = current.running || current.finishing
+        ? current.logPath
+        : null;
     final recovered = <String>[];
     final logs = await directory
         .list()
@@ -133,6 +144,18 @@ class NightCapture {
         }
       }
       if (ended) continue;
+      // Cut first: the morning pass appends event lines after it.
+      final cut = await log.open(mode: FileMode.writeOnlyAppend);
+      try {
+        await cut.truncate(kept);
+      } finally {
+        await cut.close();
+      }
+      try {
+        await _invoke<void>('classify', {'logPath': log.path});
+      } on Exception {
+        // Unclassified sounds stay without events; the night still ends.
+      }
       final end = jsonEncode({
         'type': 'end',
         'i': next,
@@ -143,8 +166,7 @@ class NightCapture {
       });
       final file = await log.open(mode: FileMode.writeOnlyAppend);
       try {
-        await file.truncate(kept);
-        await file.setPosition(kept);
+        await file.setPosition(await file.length());
         await file.writeString('$end\n');
         await file.flush();
       } finally {
