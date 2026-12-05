@@ -77,6 +77,21 @@ void main() {
       ]);
     });
 
+    test('setSoundsMuted passes whether sounds are muted', () async {
+      await capture.setSoundsMuted(true);
+      await capture.setSoundsMuted(false);
+      expect(calls.map((c) => [c.method, c.arguments]), [
+        [
+          'setSoundsMuted',
+          {'muted': true},
+        ],
+        [
+          'setSoundsMuted',
+          {'muted': false},
+        ],
+      ]);
+    });
+
     test('status maps every field', () async {
       answer = (_) => {
         'running': true,

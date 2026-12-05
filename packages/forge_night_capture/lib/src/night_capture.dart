@@ -75,6 +75,14 @@ class NightCapture {
     await _invoke<void>('stop');
   }
 
+  /// While the app plays a sound of its own, such as an alarm: the
+  /// session keeps measuring movement and sound level, but cuts no loud
+  /// stretch, and the one being cut ends at once. Unmuted, cutting goes
+  /// on from that moment. Without a running session, nothing.
+  Future<void> setSoundsMuted(bool muted) async {
+    await _invoke<void>('setSoundsMuted', {'muted': muted});
+  }
+
   Future<CaptureStatus> status() async {
     final map = await _invoke<Map<Object?, Object?>>('status');
     DateTime? time(Object? ms) =>

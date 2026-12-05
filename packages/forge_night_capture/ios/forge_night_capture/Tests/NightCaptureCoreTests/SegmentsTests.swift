@@ -99,6 +99,34 @@ final class SegmenterTests: XCTestCase {
       [.close(SoundSegment(at: 9, seconds: 2, peak: loud))])
     XCTAssertFalse(segmenter.isOpen)
   }
+
+  func testMutingClosesTheOpenSegmentAndOpensNothing() {
+    _ = feed(loud, 2)  // opens from 9.0
+    XCTAssertEqual(
+      segmenter.setMuted(true, at: 10.5),
+      [.close(SoundSegment(at: 9, seconds: 1.5, peak: loud))])
+    XCTAssertEqual(feed(loud, 200), [])
+    XCTAssertFalse(segmenter.isOpen)
+    XCTAssertEqual(segmenter.setMuted(true, at: t), [])
+  }
+
+  func testUnmutedThePreRollStartsAtTheUnmute() {
+    XCTAssertEqual(segmenter.setMuted(true, at: 10), [])
+    _ = feed(loud, 10)  // to 11.0
+    XCTAssertEqual(segmenter.setMuted(false, at: 11), [])
+    XCTAssertEqual(feed(loud), [])
+    // Loud from 11.0, opened at 11.2: a second before would be 10.0.
+    XCTAssertEqual(feed(loud), [.open(at: 11)])
+  }
+
+  func testUnmutingTwiceKeepsTheFirstUnmute() {
+    _ = segmenter.setMuted(true, at: 10)
+    _ = segmenter.setMuted(false, at: 10.5)
+    XCTAssertEqual(segmenter.setMuted(false, at: 12), [])
+    t = 12
+    _ = feed(loud)
+    XCTAssertEqual(feed(loud), [.open(at: 11)])
+  }
 }
 
 final class MorningPassTests: XCTestCase {

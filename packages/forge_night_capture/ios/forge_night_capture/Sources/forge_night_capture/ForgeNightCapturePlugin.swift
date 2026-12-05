@@ -2,8 +2,8 @@ import Flutter
 import UIKit
 
 /// Channel `forge_night_capture`: "microphoneGranted", "requestMicrophone",
-/// "start" ({folder}), "stop", "status", "soundLabels" and "classify"
-/// ({logPath}). Failures carry
+/// "start" ({folder}), "stop", "setSoundsMuted" ({muted}), "status",
+/// "soundLabels" and "classify" ({logPath}). Failures carry
 /// the codes of Dart's `NightCaptureError`.
 public class ForgeNightCapturePlugin: NSObject, FlutterPlugin {
   public static func register(with registrar: FlutterPluginRegistrar) {
@@ -27,6 +27,12 @@ public class ForgeNightCapturePlugin: NSObject, FlutterPlugin {
           result(try NightCapture.shared.start(folder: folder))
         case "stop":
           NightCapture.shared.stop { result(nil) }
+        case "setSoundsMuted":
+          guard let muted = (call.arguments as? [String: Any])?["muted"] as? Bool else {
+            return result(FlutterError(code: "badArguments", message: "No muted", details: nil))
+          }
+          NightCapture.shared.setSoundsMuted(muted)
+          result(nil)
         case "classify":
           guard let logPath = (call.arguments as? [String: Any])?["logPath"] as? String else {
             return result(FlutterError(code: "badArguments", message: "No logPath", details: nil))

@@ -20,6 +20,8 @@ public struct SoundSegment: Equatable {
 ///   that audio began (as much as the ring holds).
 /// - It closes after 2 s without loud audio, or at 15 s; still loud at
 ///   15 s, the next one opens at once.
+/// - Muted (while the app plays a sound of its own, such as an alarm),
+///   nothing opens; unmuted, no pre-roll reaches back into the muted time.
 public struct Segmenter {
   static let loudAbove = 15.0
   static let openAfter = 0.2
@@ -44,6 +46,9 @@ public struct Segmenter {
 
   private var run: (start: Double, peak: Double)?
   private var open: Open?
+  private var muted = false
+  /// Where the audio a pre-roll may take starts: the last unmute.
+  private var heardFrom = -Double.infinity
 
   public init() {}
 
@@ -54,6 +59,7 @@ public struct Segmenter {
   public mutating func level(
     _ level: Double, floor: Double, at: Double, duration: Double, buffered: Double
   ) -> [Output] {
+    guard !muted else { return [] }
     let now = at + duration
     let loud = level >= floor + Self.loudAbove
     if var segment = open {
@@ -81,7 +87,7 @@ public struct Segmenter {
     run = (start, peak)
     guard now - start >= Self.openAfter - 1e-9 else { return [] }
     run = nil
-    let from = max(start - Self.preRoll, now - buffered)
+    let from = max(start - Self.preRoll, now - buffered, heardFrom)
     open = Open(at: from, lastLoud: now, peak: peak)
     return [.open(at: from)]
   }
@@ -91,6 +97,15 @@ public struct Segmenter {
     run = nil
     guard open != nil else { return [] }
     return [close(at: at)]
+  }
+
+  /// Mutes or unmutes at [at]; muting closes the open segment there.
+  public mutating func setMuted(_ muted: Bool, at: Double) -> [Output] {
+    guard muted != self.muted else { return [] }
+    self.muted = muted
+    if muted { return finish(at: at) }
+    heardFrom = at
+    return []
   }
 
   private mutating func close(at end: Double) -> Output {

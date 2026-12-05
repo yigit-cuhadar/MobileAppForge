@@ -177,6 +177,14 @@ final class NightSession {
     file = nil
   }
 
+  /// While the app plays a sound of its own (an alarm): the epochs go on,
+  /// but no loud stretch is cut; the open one closes at once.
+  func setSoundsMuted(_ muted: Bool) {
+    dispatchPrecondition(condition: .onQueue(queue))
+    guard running else { return }
+    handle(segmenter.setMuted(muted, at: audioNow))
+  }
+
   // MARK: Epochs
 
   private var elapsed: TimeInterval { Date().timeIntervalSince(startedAt) }

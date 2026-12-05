@@ -74,6 +74,12 @@ final class NightCapture: @unchecked Sendable {
     }
   }
 
+  /// Mutes or unmutes the running session's sound cutting; without one,
+  /// nothing.
+  @MainActor func setSoundsMuted(_ muted: Bool) {
+    queue.sync { session?.setSoundsMuted(muted) }
+  }
+
   /// The morning pass over a log no session writes (one a killed app
   /// left), without its `end` line, which recovery writes.
   @MainActor func classify(logPath: String, done: @escaping () -> Void) {
