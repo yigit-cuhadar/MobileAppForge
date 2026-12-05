@@ -135,7 +135,7 @@ void main() {
   group('fadeOut', () {
     test('steps down a quadratic curve to silence', () {
       final steps = fadeOut(1, _s * 30);
-      expect(steps, hasLength(SoundscapeTiming.fadeSteps));
+      expect(steps, hasLength(fadeSteps));
       expect(steps.every((s) => s.length == _s * 5), isTrue);
       expect(steps.first.gain, closeTo(25 / 36, 1e-9));
       expect(steps[2].gain, closeTo(0.25, 1e-9));
@@ -149,6 +149,22 @@ void main() {
       final steps = fadeOut(0.5, _s * 12);
       expect(steps.first.length, _s * 2);
       expect(steps.first.gain, closeTo(0.5 * 25 / 36, 1e-9));
+    });
+  });
+
+  group('crossfade', () {
+    test('keeps the power of the two takes constant', () {
+      final steps = crossfade(_s * 5);
+      expect(steps, hasLength(crossfadeSteps));
+      expect(steps.every((s) => s.length == _s * 5 ~/ 4), isTrue);
+      for (final step in steps) {
+        expect(
+          step.fadeIn * step.fadeIn + step.fadeOut * step.fadeOut,
+          closeTo(1, 1e-9),
+        );
+      }
+      expect(steps.first.fadeIn, closeTo(sin(pi / 8), 1e-9));
+      expect(steps.last, (length: _s * 5 ~/ 4, fadeIn: 1.0, fadeOut: 0.0));
     });
   });
 }

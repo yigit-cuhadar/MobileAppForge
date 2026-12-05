@@ -1,3 +1,4 @@
+import 'clip_cache.dart' show ClipCache;
 import 'soloud_audio.dart' show SoloudAudio;
 
 /// The audio engine under `SoundscapeEngine`: buses, voices and fades.
@@ -11,16 +12,14 @@ abstract interface class SoundscapeAudio {
   /// Lets the output device stop when nothing plays.
   void idle();
 
-  /// Loads an asset into memory.
+  /// Loads an asset into memory. Loading an asset already loaded gives the
+  /// same sound, which one [unload] frees: [ClipCache] counts the users.
   Future<AudioClip> load(String asset);
 
   Future<void> unload(AudioClip clip);
 
   /// A new mixing bus at [volume].
   AudioBus openBus(double volume);
-
-  /// Fades the volume of everything the engine plays.
-  void fadeMaster(double to, Duration time);
 }
 
 /// A loaded sound.

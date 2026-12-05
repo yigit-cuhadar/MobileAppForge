@@ -11,9 +11,14 @@
 /// - [SoundscapeEngine] plays a list of [MixLayer]s: [SoundscapeEngine.play],
 ///   [SoundscapeEngine.add], [SoundscapeEngine.remove],
 ///   [SoundscapeEngine.setVolume], [SoundscapeEngine.setTimer],
-///   [SoundscapeEngine.stop], and [SoundscapeEngine.states].
+///   [SoundscapeEngine.stop], and [SoundscapeEngine.states]. Every call
+///   that can fail returns a `Result`.
 /// - [SoundscapeSession]: the OS audio session, which the app implements.
-/// - [SoundscapeTiming] holds every fade and range.
+/// - [SoundscapeTiming]: the timer's and a stop's fades.
+///
+/// Each layer plays through its own flutter_soloud bus, and fades scale
+/// those buses: flutter_soloud's global volume is never touched, so the
+/// app's other flutter_soloud sounds are left alone.
 ///
 /// ## App setup
 ///
@@ -47,6 +52,10 @@
 /// - Crossfades between takes, and changes to the mix, without a click.
 /// - Android with the screen off: whether playback lasts the night without
 ///   a foreground service.
+/// - Memory: files load whole into memory, decoded. The memory of a theme
+///   of four to six layers playing in the background is measured with the
+///   app's own files; if it is too much, loop takes stream from disk
+///   (`LoadMode.disk`) instead.
 library;
 
 export 'src/schedule.dart' show SoundscapeTiming;

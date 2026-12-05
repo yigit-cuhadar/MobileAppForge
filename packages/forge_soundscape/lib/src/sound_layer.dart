@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import 'schedule.dart';
+
 /// One sound of a mix, as the app's manifest describes it. Files are asset
 /// keys (OGG or FLAC: MP3 and AAC pad their ends and break a gapless loop).
 sealed class SoundLayer extends Equatable {
@@ -24,7 +26,8 @@ final class LoopLayer extends SoundLayer {
 }
 
 /// Occasional sounds: one of [shots] at a random gap between [minGap] and
-/// [maxGap], at a random volume and pan, never the same one twice running.
+/// [maxGap] (above zero), at a random volume and pan, never the same one
+/// twice running.
 final class ScatterLayer extends SoundLayer {
   ScatterLayer(
     super.id, {
@@ -33,9 +36,7 @@ final class ScatterLayer extends SoundLayer {
     required this.maxGap,
   }) {
     if (shots.isEmpty) throw ArgumentError.value(shots, 'shots', 'empty');
-    if (minGap.isNegative || maxGap < minGap) {
-      throw ArgumentError('Gap $minGap to $maxGap');
-    }
+    checkGaps(minGap, maxGap);
   }
 
   final List<String> shots;

@@ -4,9 +4,11 @@ import 'soundscape_audio.dart';
 
 /// [SoundscapeAudio] over flutter_soloud's one global engine.
 ///
-/// It inits the engine if nobody has, and owns its global volume while
-/// playing. It does not touch the OS audio session (flutter_soloud does
-/// not either): that is `SoundscapeSession`'s.
+/// It inits the engine if nobody has and leaves its global volume alone.
+/// It does not touch the OS audio session (flutter_soloud does not
+/// either): that is `SoundscapeSession`'s.
+///
+/// Files load whole into memory (`LoadMode.memory`).
 class SoloudAudio implements SoundscapeAudio {
   /// Room for many layers, each a bus, two takes crossfading or a few
   /// overlapping one-shots; the engine's default is 16.
@@ -40,14 +42,15 @@ class SoloudAudio implements SoundscapeAudio {
 
   @override
   AudioBus openBus(double volume) {
-    final bus = Bus()..playOnEngine(volume: volume);
+    final bus = Bus();
+    try {
+      bus.playOnEngine(volume: volume);
+    } catch (_) {
+      bus.dispose();
+      rethrow;
+    }
     return _Bus(bus);
   }
-
-  @override
-  void fadeMaster(double to, Duration time) => time == Duration.zero
-      ? _soloud.setGlobalVolume(to)
-      : _soloud.fadeGlobalVolume(to, time);
 }
 
 class _Clip implements AudioClip {

@@ -1,33 +1,36 @@
 import 'dart:math';
 
-/// The engine's tunable times and ranges.
+/// The engine's fades an app may show or wait for.
 abstract final class SoundscapeTiming {
   /// How long the sleep timer's fade lasts before playback stops.
   static const timerFade = Duration(seconds: 30);
 
-  /// [timerFade] is a quadratic curve in this many linear steps.
-  static const fadeSteps = 6;
-
   /// A stop that is not the timer's.
   static const stopFade = Duration(seconds: 1);
-
-  /// A layer added to or removed from a playing mix.
-  static const layerFade = Duration(seconds: 2);
-
-  /// A layer's volume moving to a new value, short enough to follow a
-  /// slider without a zipper noise.
-  static const volumeGlide = Duration(milliseconds: 150);
-
-  /// The longest crossfade between two takes; shorter takes crossfade over
-  /// a quarter of the shortest one.
-  static const maxCrossfade = Duration(seconds: 5);
-
-  /// A one-shot's volume, relative to its layer's.
-  static const shotVolume = (min: 0.5, max: 1.0);
-
-  /// A one-shot's pan lies within ± this (-1 is left, 1 right).
-  static const shotPan = 0.7;
 }
+
+/// A fade to silence is a quadratic curve in this many linear steps.
+const fadeSteps = 6;
+
+/// A take crossfade is an equal-power curve in this many linear steps.
+const crossfadeSteps = 4;
+
+/// A layer added to or removed from a playing mix.
+const layerFade = Duration(seconds: 2);
+
+/// A layer's volume moving to a new value, short enough to follow a slider
+/// without a zipper noise.
+const volumeGlide = Duration(milliseconds: 150);
+
+/// The longest crossfade between two takes; shorter takes crossfade over a
+/// quarter of the shortest one.
+const maxCrossfade = Duration(seconds: 5);
+
+/// A one-shot's volume, relative to its layer's.
+const shotVolume = (min: 0.5, max: 1.0);
+
+/// A one-shot's pan lies within ± this (-1 is left, 1 right).
+const shotPan = 0.7;
 
 /// One take's turn in a loop layer: it starts at [startAt] into the take
 /// and sounds alone for [hold] between its fade-in and its fade-out.
@@ -55,9 +58,7 @@ class LoopPlanner {
   static Duration _crossfade(List<Duration> lengths) {
     if (lengths.isEmpty) return Duration.zero;
     final quarter = lengths.reduce((a, b) => a < b ? a : b) ~/ 4;
-    return quarter < SoundscapeTiming.maxCrossfade
-        ? quarter
-        : SoundscapeTiming.maxCrossfade;
+    return quarter < maxCrossfade ? quarter : maxCrossfade;
   }
 
   TakeTurn next() {
@@ -83,9 +84,7 @@ typedef ShotTurn = ({int shot, Duration delay, double volume, double pan});
 class ScatterPlanner {
   ScatterPlanner(this.count, this.minGap, this.maxGap, this._random) {
     if (count < 1) throw ArgumentError.value(count, 'count');
-    if (minGap.isNegative || maxGap < minGap) {
-      throw ArgumentError('Gap $minGap to $maxGap');
-    }
+    checkGaps(minGap, maxGap);
   }
 
   final int count;
@@ -99,8 +98,8 @@ class ScatterPlanner {
     final first = _last == null;
     final shot = _pickOther(_random, count, _last);
     _last = shot;
-    const volume = SoundscapeTiming.shotVolume;
-    const pan = SoundscapeTiming.shotPan;
+    const volume = shotVolume;
+    const pan = shotPan;
     return (
       shot: shot,
       delay: first
@@ -116,14 +115,40 @@ class ScatterPlanner {
 typedef FadeStep = ({Duration length, double gain});
 
 /// A fade from [from] to silence over [over], following
-/// `from * (1 - t)²`, as [SoundscapeTiming.fadeSteps] linear steps: the
-/// loudness falls evenly to the ear rather than holding and then dropping.
+/// `from * (1 - t)²`, as [fadeSteps] linear steps: the loudness falls
+/// evenly to the ear rather than holding and then dropping.
 List<FadeStep> fadeOut(double from, Duration over) {
-  const n = SoundscapeTiming.fadeSteps;
+  const n = fadeSteps;
   return [
     for (var k = 1; k <= n; k++)
       (length: over ~/ n, gain: from * pow(1 - k / n, 2).toDouble()),
   ];
+}
+
+/// One step of a crossfade: the incoming take ramps linearly to [fadeIn]
+/// and the outgoing one to [fadeOut] over [length].
+typedef CrossfadeStep = ({Duration length, double fadeIn, double fadeOut});
+
+/// An equal-power crossfade over [over], `sin` in and `cos` out, as
+/// [crossfadeSteps] linear steps: the sum's loudness holds steady where a
+/// linear crossfade dips in the middle.
+List<CrossfadeStep> crossfade(Duration over) {
+  const n = crossfadeSteps;
+  return [
+    for (var k = 1; k <= n; k++)
+      (
+        length: over ~/ n,
+        fadeIn: k == n ? 1.0 : sin(k / n * pi / 2),
+        fadeOut: k == n ? 0.0 : cos(k / n * pi / 2),
+      ),
+  ];
+}
+
+/// Throws unless the gaps are a positive range.
+void checkGaps(Duration minGap, Duration maxGap) {
+  if (minGap.isNegative || maxGap <= Duration.zero || maxGap < minGap) {
+    throw ArgumentError('Gap $minGap to $maxGap');
+  }
 }
 
 int _pickOther(Random random, int count, int? last) {

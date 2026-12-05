@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:forge_soundscape/forge_soundscape.dart';
 import 'package:forge_soundscape/src/soundscape_audio.dart';
@@ -5,6 +7,7 @@ import 'package:forge_soundscape/src/soundscape_audio.dart';
 class FakeSession implements SoundscapeSession {
   final calls = <String>[];
   Object? failActivate;
+  Object? failDeactivate;
 
   @override
   Future<void> activate() async {
@@ -13,24 +16,41 @@ class FakeSession implements SoundscapeSession {
   }
 
   @override
-  Future<void> deactivate() async => calls.add('deactivate');
+  Future<void> deactivate() async {
+    calls.add('deactivate');
+    if (failDeactivate case final error?) throw error;
+  }
 }
 
+/// Like flutter_soloud, a second load of a loaded file gives the same clip,
+/// and unloading a clip that is not loaded is an error.
 class FakeAudio implements SoundscapeAudio {
   FakeAudio(this.session);
 
   final FakeSession session;
   final failing = <String>{};
+  final failUnload = <String>{};
+
+  /// Loads of these assets wait until completed.
+  final held = <String, Completer<void>>{};
   final loads = <String>[];
-  final loaded = <String>[];
+  final _clips = <String, FakeClip>{};
   final buses = <FakeBus>[];
-  final master = <(double, Duration)>[];
   var running = false;
+
+  /// Opening a bus throws once this many more have opened.
+  int? openBusFailsAfter;
+
+  /// Every bus closing throws.
+  var failClose = false;
+
+  /// Every bus's play throws.
+  var failPlay = false;
 
   /// The session's calls and this audio's, in order.
   List<String> get calls => session.calls;
 
-  double get masterVolume => master.last.$1;
+  List<String> get loaded => _clips.keys.toList();
 
   List<FakeBus> get openBuses => [
     for (final b in buses)
@@ -52,24 +72,30 @@ class FakeAudio implements SoundscapeAudio {
   @override
   Future<AudioClip> load(String asset) async {
     loads.add(asset);
+    await held[asset]?.future;
     if (failing.contains(asset)) throw StateError('No $asset');
-    loaded.add(asset);
-    return FakeClip(asset, const Duration(seconds: 30));
+    return _clips[asset] ??= FakeClip(asset, const Duration(seconds: 30));
   }
 
   @override
-  Future<void> unload(AudioClip clip) async =>
-      loaded.remove((clip as FakeClip).asset);
+  Future<void> unload(AudioClip clip) async {
+    final asset = (clip as FakeClip).asset;
+    if (!identical(_clips.remove(asset), clip)) {
+      throw StateError('$asset unloaded twice');
+    }
+    if (failUnload.contains(asset)) throw StateError('Unloading $asset');
+  }
 
   @override
   AudioBus openBus(double volume) {
-    final bus = FakeBus(volume);
+    if (openBusFailsAfter case final n?) {
+      if (n == 0) throw StateError('No bus');
+      openBusFailsAfter = n - 1;
+    }
+    final bus = FakeBus(this, volume);
     buses.add(bus);
     return bus;
   }
-
-  @override
-  void fadeMaster(double to, Duration time) => master.add((to, time));
 }
 
 class FakeClip implements AudioClip {
@@ -82,8 +108,9 @@ class FakeClip implements AudioClip {
 }
 
 class FakeBus implements AudioBus {
-  FakeBus(this.volume);
+  FakeBus(this._audio, this.volume);
 
+  final FakeAudio _audio;
   double volume;
   final fades = <(double, Duration)>[];
   final voices = <FakeVoice>[];
@@ -103,6 +130,7 @@ class FakeBus implements AudioBus {
     bool looping = false,
     Duration startAt = Duration.zero,
   }) {
+    if (_audio.failPlay) throw StateError('No voice');
     final voice = FakeVoice(
       (clip as FakeClip).asset,
       clock.now(),
@@ -116,7 +144,10 @@ class FakeBus implements AudioBus {
   }
 
   @override
-  void close() => closed = true;
+  void close() {
+    closed = true;
+    if (_audio.failClose) throw StateError('Bus close');
+  }
 }
 
 class FakeVoice implements AudioVoice {
