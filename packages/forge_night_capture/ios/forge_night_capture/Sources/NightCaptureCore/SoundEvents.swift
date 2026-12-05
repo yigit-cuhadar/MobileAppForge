@@ -57,6 +57,35 @@ public enum MorningPass {
     return sounds.map(\.file).filter { !kept.contains($0) }
   }
 
+  /// Of [files] in the log's folder, the segments of this log (named
+  /// `<base>-s….m4a`) that no `sound` line names: half-written at a kill,
+  /// or their line was cut.
+  public static func orphans(log text: String, base: String, files: [String]) -> [String] {
+    let named = Set(parse(text).compactMap(sound).map(\.file))
+    return files.filter {
+      $0.hasPrefix(base + "-s") && $0.hasSuffix(".m4a") && !named.contains($0)
+    }
+  }
+
+  /// How many clips the log's `event` lines keep already.
+  public static func keptCount(log text: String) -> Int {
+    parse(text).filter { $0["type"] as? String == "event" && $0["clip"] is String }.count
+  }
+
+  /// The `end` line from the log's `stop` line; nil without one, or when
+  /// it has its `end` already.
+  public static func end(log text: String) -> String? {
+    let lines = parse(text)
+    guard !lines.contains(where: { $0["type"] as? String == "end" }),
+      let stop = lines.last(where: { $0["type"] as? String == "stop" }),
+      let i = stop["i"] as? Int, let reason = stop["reason"] as? String,
+      let offset = stop["offset"] as? String
+    else { return nil }
+    return NightLog.end(
+      i: i, reason: reason, offset: offset, battery: stop["battery"] as? Double,
+      charging: stop["charging"] as? Bool)
+  }
+
   /// What a segment is from the classifier's highest confidence per label
   /// across its windows: the kept label with the highest confidence if it
   /// reaches 0.6, else noise. Nil confidences (classifying failed) are
@@ -77,12 +106,12 @@ public enum MorningPass {
       confidence: best.value, peak: segment.peak)
   }
 
-  /// The `event` lines, in the order given, each with its clip: at most
-  /// [clipLimit], labelled events first by confidence, then noise by peak,
-  /// and only files that exist.
-  public static func lines(_ classified: [(sound: Sound, event: SoundEvent, fileExists: Bool)])
-    -> String
-  {
+  /// The `event` lines, in the order given, each with its clip, and how
+  /// many clips they keep: at most [budget], labelled events first by
+  /// confidence, then noise by peak, and only files that exist.
+  public static func lines(
+    _ classified: [(sound: Sound, event: SoundEvent, fileExists: Bool)], budget: Int
+  ) -> (text: String, kept: Int) {
     let ranked = classified.indices
       .filter { classified[$0].fileExists }
       .sorted { a, b in
@@ -94,11 +123,12 @@ public enum MorningPass {
         case (nil, nil): return x.peak != y.peak ? x.peak > y.peak : a < b
         }
       }
-    let kept = Set(ranked.prefix(clipLimit))
-    return classified.indices.map { index in
+    let kept = Set(ranked.prefix(max(0, budget)))
+    let text = classified.indices.map { index in
       NightLog.event(
         classified[index].event, clip: kept.contains(index) ? classified[index].sound.file : nil)
     }.joined()
+    return (text, kept.count)
   }
 
   private static func parse(_ text: String) -> [[String: Any]] {

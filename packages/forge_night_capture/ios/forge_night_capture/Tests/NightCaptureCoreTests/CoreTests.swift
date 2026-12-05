@@ -101,18 +101,25 @@ final class NightLogTests: XCTestCase {
         + "\n")
   }
 
-  func testEndLine() {
+  func testStopLine() {
     XCTAssertEqual(
-      NightLog.end(
+      NightLog.stop(
         i: 960, reason: .stopped, at: startedAt, timeZone: istanbul, battery: 0.61,
         charging: false),
-      #"{"type":"end","i":960,"reason":"stopped","offset":"+03:00","battery":0.61,"charging":false}"#
+      #"{"type":"stop","i":960,"reason":"stopped","offset":"+03:00","battery":0.61,"charging":false}"#
         + "\n")
     XCTAssertTrue(
-      NightLog.end(
+      NightLog.stop(
         i: 0, reason: .limit, at: startedAt, timeZone: TimeZone(secondsFromGMT: -(4 * 3600 + 1800))!,
         battery: nil, charging: nil
       ).contains(#""offset":"-04:30""#))
+  }
+
+  func testEndLine() {
+    XCTAssertEqual(
+      NightLog.end(i: 960, reason: "limit", offset: "+03:00", battery: nil, charging: true),
+      #"{"type":"end","i":960,"reason":"limit","offset":"+03:00","battery":null,"charging":true}"#
+        + "\n")
   }
 
   func testNames() {

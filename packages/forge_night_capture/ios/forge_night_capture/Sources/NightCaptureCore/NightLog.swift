@@ -91,16 +91,32 @@ public enum NightLog {
     ])
   }
 
-  /// [at] gives the line its local UTC offset.
-  public static func end(
+  /// Written as capture stops, before the morning pass: everything the
+  /// `end` line will carry. [at] gives it its local UTC offset.
+  public static func stop(
     i: Int, reason: EndReason, at: Date, timeZone: TimeZone = .current, battery: Double?,
     charging: Bool?
   ) -> String {
+    closing(
+      "stop", i: i, reason: reason.rawValue, offset: format(at, "xxxxx", timeZone),
+      battery: battery, charging: charging)
+  }
+
+  /// The `end` line, from its `stop` line's values.
+  public static func end(
+    i: Int, reason: String, offset: String, battery: Double?, charging: Bool?
+  ) -> String {
+    closing("end", i: i, reason: reason, offset: offset, battery: battery, charging: charging)
+  }
+
+  private static func closing(
+    _ type: String, i: Int, reason: String, offset: String, battery: Double?, charging: Bool?
+  ) -> String {
     line([
-      ("type", string("end")),
+      ("type", string(type)),
       ("i", String(i)),
-      ("reason", string(reason.rawValue)),
-      ("offset", string(format(at, "xxxxx", timeZone))),
+      ("reason", string(reason)),
+      ("offset", string(offset)),
       ("battery", battery.map { number($0, 2) } ?? "null"),
       ("charging", charging.map(String.init) ?? "null"),
     ])

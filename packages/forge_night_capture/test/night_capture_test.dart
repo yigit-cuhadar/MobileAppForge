@@ -211,6 +211,21 @@ void main() {
       );
     });
 
+    test('a stopped log ends with its stop line\'s values', () async {
+      const stop =
+          '{"type":"stop","i":2,"reason":"limit","offset":"-05:30",'
+          '"battery":0.41,"charging":false}\n';
+      const stopped =
+          '{"type":"end","i":2,"reason":"limit","offset":"-05:30",'
+          '"battery":0.41,"charging":false}\n';
+      final log = await write('a.jsonl', start + epoch(0) + epoch(1) + stop);
+      expect(await capture.recover(folder.path), [log.path]);
+      expect(
+        await log.readAsString(),
+        start + epoch(0) + epoch(1) + stop + event + stopped,
+      );
+    });
+
     test('a log without epochs ends at 0', () async {
       final log = await write('a.jsonl', start);
       await capture.recover(folder.path);

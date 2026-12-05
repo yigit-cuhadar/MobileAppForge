@@ -1,15 +1,11 @@
 import Foundation
+import NightCaptureCore
 import SoundAnalysis
 
-/// Classifies one recorded file: the highest confidence of each label
-/// across its windows. The morning pass sees only this, so the model can
-/// be swapped here.
-protocol SoundClassifier {
-  func confidences(of url: URL) throws -> [String: Double]
-}
-
-/// Apple's built-in classifier (`.version1`). It fails while the app
-/// records, so it runs only after the microphone is off.
+/// Apple's built-in classifier (`.version1`), the one model the morning
+/// pass uses now. It fails while the app records and needs the GPU, which
+/// iOS refuses in the background, so it runs only after the microphone is
+/// off and while the app is active.
 struct AppleSoundClassifier: SoundClassifier {
   static func labels() throws -> [String] {
     try SNClassifySoundRequest(classifierIdentifier: .version1).knownClassifications

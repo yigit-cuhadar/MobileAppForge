@@ -10,9 +10,11 @@
 ///   level; loud stretches are cut into short files. When the night ends
 ///   (stop, the 14-hour limit, or recovery) and the microphone is off, a
 ///   classifier names each stretch and the most telling ones stay as
-///   clips. It writes night log version 1, documented in forge_sleep's `NightLog`,
-///   into the folder the app passes, excluded from backup and writable
-///   while the phone is locked.
+///   clips. The classifier needs the app in the foreground: a night
+///   stopped while the app is in the background is classified when it is
+///   next active. It writes night log version 1, documented in
+///   forge_sleep's `NightLog`, into the folder the app passes, excluded
+///   from backup and writable while the phone is locked.
 ///
 /// ## App setup (iOS 26, Swift Package Manager)
 ///

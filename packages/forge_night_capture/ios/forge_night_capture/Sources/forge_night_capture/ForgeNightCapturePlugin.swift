@@ -31,14 +31,7 @@ public class ForgeNightCapturePlugin: NSObject, FlutterPlugin {
           guard let logPath = (call.arguments as? [String: Any])?["logPath"] as? String else {
             return result(FlutterError(code: "badArguments", message: "No logPath", details: nil))
           }
-          NightCapture.classify(logPath: logPath) { error in
-            result(
-              error.map {
-                FlutterError(
-                  code: CaptureError.audioUnavailable("").code,
-                  message: $0.localizedDescription, details: nil)
-              })
-          }
+          NightCapture.shared.classify(logPath: logPath) { result(nil) }
         case "status":
           result(NightCapture.shared.status())
         case "soundLabels":

@@ -40,8 +40,7 @@ let log = Logger(subsystem: "forge_night_capture", category: "session")
 /// timer all arrive, so the state needs no lock.
 ///
 /// Overnight it only measures and cuts loud stretches into segment files
-/// (`sound` lines); they are classified after the microphone is off, as
-/// [stop] ends the night (`Morning`).
+/// (`sound` lines); they are classified after the microphone is off.
 ///
 /// The engine stopping (a route change such as headphones connecting, or
 /// the media services resetting) is restarted at once, before the app can
@@ -62,12 +61,10 @@ final class NightSession {
   private let folder: URL
   private let base: String
   /// Asked to end the session for the 14-hour limit; it reads the battery
-  /// on the main thread and calls [stop].
+  /// on the main thread and calls [endCapture].
   private let onLimit: () -> Void
 
   private(set) var running = false
-  /// Stopped, and the morning pass is classifying before the `end` line.
-  private(set) var finishing = false
   private(set) var epochsWritten = 0
   private(set) var lastWrite: Date?
   private(set) var soundsWritten = 0
@@ -155,18 +152,17 @@ final class NightSession {
     timer.resume()
   }
 
-  /// Ends the capture at once, then classifies the night's segments off
-  /// this queue (with the audio session off: the classifier fails while
-  /// the app records) and writes the `end` line; [done] runs after that.
-  func stop(reason: NightLog.EndReason, battery: Battery, done: @escaping () -> Void) {
+  /// Ends the capture: the open segment closes, the engine and the audio
+  /// session go off, and the `stop` line holds what the `end` line will
+  /// carry once the morning pass has classified the night (`Finisher`).
+  func endCapture(reason: NightLog.EndReason, battery: Battery) {
     dispatchPrecondition(condition: .onQueue(queue))
-    guard running else { return done() }
+    guard running else { return }
     if !ledger.paused { handle(segmenter.finish(at: audioNow)) }
     flush()
     let end = ledger.end(current: nextBoundary - 1)
     if let gap = end.gap { write(NightLog.gap(fromI: gap.fromI, toI: gap.toI)) }
     running = false
-    finishing = true
     timer?.cancel()
     timer = nil
     motion.stopAccelerometerUpdates()
@@ -174,24 +170,11 @@ final class NightSession {
     observers = []
     stopEngine()
     try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    let logURL = logURL
-    DispatchQueue.global(qos: .userInitiated).async { [self] in
-      do {
-        try Morning.run(logURL: logURL)
-      } catch {
-        log.error("Morning pass failed: \(error.localizedDescription)")
-      }
-      queue.async { [self] in
-        write(
-          NightLog.end(
-            i: end.i, reason: reason, at: Date(), battery: battery.level,
-            charging: battery.charging))
-        try? file?.close()
-        file = nil
-        finishing = false
-        done()
-      }
-    }
+    write(
+      NightLog.stop(
+        i: end.i, reason: reason, at: Date(), battery: battery.level, charging: battery.charging))
+    try? file?.close()
+    file = nil
   }
 
   // MARK: Epochs

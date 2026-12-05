@@ -33,8 +33,9 @@ final class CaptureStatus {
 
   final bool running;
 
-  /// Stopped and classifying the night's sounds before its `end` line;
-  /// no new session starts meanwhile.
+  /// A night's sounds are being classified, or wait for the app to be
+  /// active to be: this session's after it stopped, or a log [recover]
+  /// ends. No new session starts meanwhile.
   final bool finishing;
   final String? logPath;
   final DateTime? startedAt;
@@ -67,8 +68,9 @@ class NightCapture {
       _invoke<String>('start', {'folder': folder});
 
   /// Ends the session, if one runs. Completes once the night is complete:
-  /// its sounds classified (which can take minutes after a loud night) and
-  /// its `end` line written.
+  /// its sounds classified (which can take minutes after a loud night, and
+  /// waits while the app is in the background) and its `end` line
+  /// written. Called again meanwhile, it completes then too.
   Future<void> stop() async {
     await _invoke<void>('stop');
   }
@@ -97,9 +99,10 @@ class NightCapture {
   /// session's that runs or finishes; one without a whole `start` line is
   /// deleted. A log is cut back to just after its last newline (dropping a
   /// line a kill cut short), its sounds are classified (a failure leaves
-  /// them unclassified), then it gets an `interrupted` end line with the
-  /// device's current UTC offset, past its last epoch and its last gap.
-  /// The recovered logs' paths.
+  /// them unclassified), then it gets its end line: from its `stop` line
+  /// when capture had stopped, else an `interrupted` one with the device's
+  /// current UTC offset, past its last epoch and its last gap. The
+  /// recovered logs' paths.
   Future<List<String>> recover(String folder) async {
     final directory = Directory(folder);
     if (!await directory.exists()) return [];
@@ -125,6 +128,7 @@ class NightCapture {
       final kept = bytes.lastIndexOf(0x0A) + 1;
       var ended = false;
       var next = 0;
+      Map<Object?, Object?>? stop;
       for (final line in const LineSplitter().convert(
         utf8.decode(bytes.sublist(0, kept), allowMalformed: true),
       )) {
@@ -136,6 +140,7 @@ class NightCapture {
         }
         if (json is! Map) continue;
         if (json['type'] == 'end') ended = true;
+        if (json['type'] == 'stop') stop = json;
         if (json['type'] == 'epoch' && json['i'] is int) {
           next = max(next, (json['i'] as int) + 1);
         }
@@ -158,11 +163,11 @@ class NightCapture {
       }
       final end = jsonEncode({
         'type': 'end',
-        'i': next,
-        'reason': 'interrupted',
-        'offset': _utcOffset(DateTime.now().timeZoneOffset),
-        'battery': null,
-        'charging': null,
+        'i': stop?['i'] ?? next,
+        'reason': stop?['reason'] ?? 'interrupted',
+        'offset': stop?['offset'] ?? _utcOffset(DateTime.now().timeZoneOffset),
+        'battery': stop?['battery'],
+        'charging': stop?['charging'],
       });
       final file = await log.open(mode: FileMode.writeOnlyAppend);
       try {

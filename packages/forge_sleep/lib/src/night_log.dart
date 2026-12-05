@@ -13,10 +13,16 @@ import 'package:forge_core/forge_core.dart';
 /// changes bump `version`.
 ///
 /// File name: `night-<yyyyMMdd-HHmmss>.jsonl`, the session's local start
-/// time. Clips of that night sit beside it as
-/// `night-<yyyyMMdd-HHmmss>-e<NNN>.m4a`.
+/// time. The night's sound segments sit beside it as
+/// `night-<yyyyMMdd-HHmmss>-s<NNNN>.m4a` (mono AAC, 16 kHz, numbered from
+/// 0001); the ones an `event` keeps are its clips, the rest are deleted by
+/// the morning pass, with any segment file of the night that no `sound`
+/// line names (one a kill left half written).
 ///
-/// Lines, in the order they are written:
+/// Lines, in the order they are written: `start`; then, while capture runs,
+/// `epoch`, `gap` and `sound` lines interleaved; `stop` once the microphone
+/// is off; then the morning pass's `event` lines; `end` last. A night is
+/// complete only with its `end` line.
 ///
 /// 1. `start`, once, first:
 ///    `{"type":"start","version":1,"startedAt":"2026-12-05T23:12:04.120+03:00","epochSeconds":30,"platform":"ios","device":"iPhone18,3","battery":0.83,"charging":true}`
@@ -28,46 +34,77 @@ import 'package:forge_core/forge_core.dart';
 ///      `[startedAt + 30·i s, startedAt + 30·(i+1) s)`. Indexes only grow;
 ///      missing ones are covered by a `gap` line.
 ///    - `activity`: the sum, over the epoch's accelerometer samples (25 Hz,
-///      so 750 samples), of the magnitude of the high-passed acceleration,
-///      in g. High-pass per axis: `y[n] = 0.9 · (y[n-1] + x[n] - x[n-1])`,
-///      with `y[0] = 0` and the filter state carried across epochs.
-///    - `moves`: how many times that magnitude rose above 0.015 g after
-///      having been below it for at least 1 s (25 samples). State carries
-///      across epochs.
+///      so 750 samples), of the magnitude of the high-passed acceleration, in
+///      g. High-pass per axis: `y[n] = 0.9 · (y[n-1] + x[n] - x[n-1])`, with
+///      `y[0] = 0` and the filter state carried across epochs.
+///    - `moves`: how many times that magnitude rose above 0.015 g after having
+///      been below it for at least 1 s (25 samples). State carries across
+///      epochs.
 ///    - `levelMean`: the epoch's mean sound power in dBFS,
-///      `10·log10(mean of each audio buffer's mean square)`; `levelPeak`:
-///      the highest single buffer's level in dBFS. Silence floors at -120.
-///    - Written to disk every minute (two epochs per append), so a kill
-///      loses at most a minute.
+///      `10·log10(mean of each audio buffer's mean square)`; `levelPeak`: the
+///      highest single buffer's level in dBFS. Silence floors at -120.
+///    - Written to disk every minute (two epochs per append), so a kill loses
+///      at most a minute.
 /// 3. `gap`, when capture was paused (a phone call, another app taking the
 ///    audio, the media services resetting), written when it resumes:
-///    `{"type":"gap","fromI":120,"toI":131,"reason":"interruption"}`:
-///    epochs `fromI` to `toI - 1` are missing.
-/// 4. `event`, a sound event, written when it ends:
-///    `{"type":"event","at":1234.5,"seconds":11.0,"kind":"snoring","label":"snoring","confidence":0.83,"peak":-31.2,"clip":"night-20261205-231204-e003.m4a"}`
-///    - `at`: seconds from `startedAt`; `seconds`: length.
-///    - `kind`: `snoring`, `cough`, `speech` or `noise`; `label`: the
-///      classifier's own label, or null for `noise`; `confidence`: 0-1, or
-///      null for `noise`; `peak`: dBFS; `clip`: the clip's file name beside
-///      the log, or null.
-/// 5. `end`, once, last:
+///    `{"type":"gap","fromI":120,"toI":131,"reason":"interruption"}` — epochs
+///    `fromI` to `toI - 1` are missing.
+/// 4. `sound`, a loud stretch cut during the night, written when it closes:
+///    `{"type":"sound","at":1229.5,"seconds":6.2,"peak":-31.2,"file":"night-20261205-231204-s0001.m4a"}`
+///    - Cut by level alone: a buffer at least 15 dB above the noise floor
+///      (the 10th percentile of the last 20 epochs' `levelMean`, or -60 dBFS
+///      until 10 epochs exist) is loud. A segment opens after 0.2 s of loud
+///      audio and starts up to 1 s before it; it closes after 2 s without
+///      loud audio or at 15 s, and if still loud then, the next one starts
+///      at once. At most 2000 a night.
+///    - `at`: seconds from `startedAt`, the segment's start including its
+///      pre-roll; `seconds`: its length, pre-roll included; `peak`: its
+///      loudest buffer in dBFS; `file`: its file beside the log.
+/// 5. `stop`, once, when capture stops (asked to, or at the limit), after the
+///    microphone is off:
+///    `{"type":"stop","i":960,"reason":"stopped","offset":"+03:00","battery":0.61,"charging":true}`
+///    - Its fields are the `end` line's, taken at that moment; `end` repeats
+///      them once the night's sounds are classified, which can be much later
+///      (the classifier runs only while the app is in the foreground).
+///      Readers need not read it.
+/// 6. `event`, one per `sound` line, written by the morning pass after
+///    `stop`, before `end`, in chunks of 25:
+///    `{"type":"event","at":1229.5,"seconds":6.2,"kind":"snoring","label":"snoring","confidence":0.83,"peak":-31.2,"clip":"night-20261205-231204-s0001.m4a"}`
+///    - `at`, `seconds`, `peak`: its `sound` line's, which it matches by
+///      `at`.
+///    - `kind`: `snoring`, `cough`, `speech` or `noise`. The classifier's
+///      highest confidence per label across the segment's windows is taken;
+///      the kept label (`snoring`; `cough`; `speech` or `whispering` for
+///      `speech`) with the highest one is the kind if it is at least 0.6,
+///      otherwise (or when its file could not be classified) `noise`.
+///    - `label`: the classifier's own label, or null for `noise`;
+///      `confidence`: 0-1, or null for `noise`.
+///    - `clip`: the segment's file name when it is kept, or null. At most 30
+///      are kept a night: within each chunk, labelled events first by
+///      confidence, then noise by peak, while fewer than 30 are kept.
+/// 7. `end`, once, last:
 ///    `{"type":"end","i":960,"reason":"stopped","offset":"+03:00","battery":0.61,"charging":true}`
-///    - `i`: the number of epoch indexes the session covered (the next
-///      index it would have written).
-///    - `offset`: the local UTC offset when the line is written (`+HH:MM`
-///      or `-HH:MM`), so a night that crosses a daylight saving change
-///      dates its wake right. Readers use the start's offset for the bed
-///      side and this one for the wake side.
+///    - `i`: the number of epoch indexes the session covered (the next index
+///      it would have written).
+///    - `offset`: the local UTC offset when the line is written (`+HH:MM` or
+///      `-HH:MM`), so a night that crosses a daylight saving change dates its
+///      wake right. Readers use the start's offset for the bed side and this
+///      one for the wake side.
 ///    - `reason`: `stopped` (asked to stop), `limit` (14 hours reached) or
-///      `interrupted` (written by recovery at the next launch: the app
-///      died; there `i` is one past the last epoch line, `offset` is the
-///      offset at recovery, and battery and charging are null). Recovery
-///      first cuts the file back to just after its last newline, dropping
-///      a line the kill cut short, then appends the `end` line, so a cut
-///      line is only ever the last line of a log that has no `end`.
+///      `interrupted` (the app died while capturing).
+///    - Written with the `stop` line's values once the events are. A log
+///      without `end` is ended by recovery at the next launch: it first cuts
+///      the file back to just after its last newline, dropping a line the
+///      kill cut short, then writes the missing `event` lines, then appends
+///      the `end` line, so a cut line is only ever the last line of a log
+///      that has no `end`. With a `stop` line, `end` takes its values;
+///      without one, `reason` is `interrupted`, `i` is the larger of one past
+///      the last `epoch` line's `i` and the last `gap` line's `toI`,
+///      `offset` is the offset at recovery, and battery and charging are
+///      null. A log without a whole `start` line is deleted.
 ///
-/// A log without an `end` line is a session still running or one that
-/// died and has not been recovered yet.
+/// A log without an `end` line is a session still running or classifying
+/// its night, or one that died and has not been recovered yet.
 class NightLog extends Equatable {
   const NightLog({
     required this.startedAt,
