@@ -1,0 +1,23 @@
+/// An overnight microphone and motion session that writes a night log.
+/// iOS only for now.
+///
+/// - [NightCapture]: the microphone permission, starting and stopping the
+///   one session, its [CaptureStatus], the built-in sound classifier's
+///   labels, and [NightCapture.recover] for logs a killed app left
+///   unfinished.
+/// - The session is native: it keeps running and writing while no Dart
+///   runs. Every 30 seconds an epoch of movement (accelerometer) and sound
+///   level; sound events from the built-in classifier with short clips.
+///   It writes night log version 1, documented in forge_sleep's `NightLog`,
+///   into the folder the app passes, excluded from backup and writable
+///   while the phone is locked.
+///
+/// ## App setup (iOS 26, Swift Package Manager)
+///
+/// `Info.plist`:
+/// - `UIBackgroundModes` with `audio`: the recording keeps the app alive
+///   while the phone is locked.
+/// - `NSMicrophoneUsageDescription`: the app's reason for listening.
+library;
+
+export 'src/night_capture.dart';

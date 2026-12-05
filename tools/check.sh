@@ -31,6 +31,10 @@ for p in "$@"; do
     if [ "$p" = forge_health ]; then TZ=Europe/Berlin $tool test; fi
     # The authoring tools (Python) check the fixtures, and solve them as the
     # Dart solver's golden answers say.
+    # The Swift core's tests, the epoch fixture among them; macOS only.
+    if [ "$p" = forge_night_capture ] && [ "$(uname)" = Darwin ]; then
+      FORGE_NIGHT_CAPTURE_CORE=1 swift test --package-path ios/forge_night_capture
+    fi
     if [ "$p" = forge_motion ]; then
       python3 tool/validate.py --kits test/fixtures/kits.json test/fixtures/recipes/*.json
       python3 -m unittest discover -s tool

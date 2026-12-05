@@ -1,0 +1,212 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:forge_night_capture/forge_night_capture.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('forge_night_capture');
+  const capture = NightCapture();
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  late List<MethodCall> calls;
+  late Object? Function(MethodCall call) answer;
+
+  setUp(() {
+    calls = [];
+    answer = (_) => null;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return answer(call);
+    });
+  });
+
+  tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+  group('channel', () {
+    test('start passes the folder and returns the log path', () async {
+      answer = (_) => '/n/night-20261205-231204.jsonl';
+      expect(
+        await capture.start(folder: '/n'),
+        '/n/night-20261205-231204.jsonl',
+      );
+      expect(calls.single.method, 'start');
+      expect(calls.single.arguments, {'folder': '/n'});
+    });
+
+    for (final code in NightCaptureError.values) {
+      test('a ${code.name} failure is a NightCaptureException', () async {
+        answer = (_) => throw PlatformException(code: code.name, message: 'm');
+        await expectLater(
+          capture.start(folder: '/n'),
+          throwsA(
+            isA<NightCaptureException>()
+                .having((e) => e.code, 'code', code)
+                .having((e) => e.message, 'message', 'm'),
+          ),
+        );
+      });
+    }
+
+    test('another failure stays a PlatformException', () async {
+      answer = (_) => throw PlatformException(code: 'badArguments');
+      await expectLater(
+        capture.start(folder: '/n'),
+        throwsA(isA<PlatformException>()),
+      );
+    });
+
+    test('the microphone, stop and labels', () async {
+      answer = (call) => switch (call.method) {
+        'microphoneGranted' => false,
+        'requestMicrophone' => true,
+        'soundLabels' => ['snoring', 'cough'],
+        _ => null,
+      };
+      expect(await capture.microphoneGranted(), isFalse);
+      expect(await capture.requestMicrophone(), isTrue);
+      expect(await capture.soundLabels(), ['snoring', 'cough']);
+      await capture.stop();
+      expect(calls.map((c) => c.method), [
+        'microphoneGranted',
+        'requestMicrophone',
+        'soundLabels',
+        'stop',
+      ]);
+    });
+
+    test('status maps every field', () async {
+      answer = (_) => {
+        'running': true,
+        'logPath': '/n/a.jsonl',
+        'startedAt': 1000,
+        'epochs': 4,
+        'lastWrite': 61000,
+        'events': 2,
+        'clips': 1,
+        'paused': true,
+      };
+      final status = await capture.status();
+      expect(status.running, isTrue);
+      expect(status.logPath, '/n/a.jsonl');
+      expect(status.startedAt, DateTime.fromMillisecondsSinceEpoch(1000));
+      expect(status.epochs, 4);
+      expect(status.lastWrite, DateTime.fromMillisecondsSinceEpoch(61000));
+      expect(status.events, 2);
+      expect(status.clips, 1);
+      expect(status.paused, isTrue);
+    });
+
+    test('status without a session', () async {
+      answer = (_) => {'running': false};
+      final status = await capture.status();
+      expect(status.running, isFalse);
+      expect(status.logPath, isNull);
+      expect(status.startedAt, isNull);
+      expect(status.lastWrite, isNull);
+      expect(status.epochs, 0);
+      expect(status.paused, isFalse);
+    });
+  });
+
+  group('recover', () {
+    late Directory folder;
+    String? runningLog;
+
+    const start =
+        '{"type":"start","version":1,"startedAt":"2026-12-05T23:12:04.120+03:00",'
+        '"epochSeconds":30,"platform":"ios","device":"iPhone18,3",'
+        '"battery":0.83,"charging":true}\n';
+    String epoch(int i) =>
+        '{"type":"epoch","i":$i,"activity":0.0,"moves":0,'
+        '"levelMean":-60.0,"levelPeak":-50.0}\n';
+    const end =
+        '{"type":"end","i":2,"reason":"stopped","offset":"+03:00",'
+        '"battery":0.6,"charging":true}\n';
+
+    // Written out here rather than through the package's formatting.
+    final offset = DateTime.now().timeZoneOffset;
+    final minutes = offset.inMinutes.abs();
+    final expectedOffset =
+        '${offset.isNegative ? '-' : '+'}'
+        '${(minutes ~/ 60).toString().padLeft(2, '0')}:'
+        '${(minutes % 60).toString().padLeft(2, '0')}';
+    String endLine(int i) =>
+        '{"type":"end","i":$i,"reason":"interrupted",'
+        '"offset":"$expectedOffset","battery":null,"charging":null}\n';
+
+    setUp(() async {
+      folder = await Directory.systemTemp.createTemp('night_capture_test');
+      runningLog = null;
+      answer = (_) => runningLog == null
+          ? {'running': false}
+          : {'running': true, 'logPath': runningLog};
+    });
+
+    tearDown(() => folder.delete(recursive: true));
+
+    Future<File> write(String name, String text) =>
+        File('${folder.path}/$name').writeAsString(text);
+
+    test('leaves a finished log alone', () async {
+      final log = await write('a.jsonl', start + epoch(0) + epoch(1) + end);
+      expect(await capture.recover(folder.path), isEmpty);
+      expect(await log.readAsString(), start + epoch(0) + epoch(1) + end);
+    });
+
+    test('ends an unfinished log one past its last epoch', () async {
+      final log = await write('a.jsonl', start + epoch(0) + epoch(1));
+      expect(await capture.recover(folder.path), [log.path]);
+      expect(
+        await log.readAsString(),
+        start + epoch(0) + epoch(1) + endLine(2),
+      );
+      final last = const LineSplitter().convert(await log.readAsString()).last;
+      expect(jsonDecode(last), containsPair('reason', 'interrupted'));
+    });
+
+    test('a log without epochs ends at 0', () async {
+      final log = await write('a.jsonl', start);
+      await capture.recover(folder.path);
+      expect(await log.readAsString(), start + endLine(0));
+    });
+
+    test('drops a cut last line first', () async {
+      final log = await write(
+        'a.jsonl',
+        '$start${epoch(0)}${epoch(1)}{"type":"epoch","i":2,"act',
+      );
+      await capture.recover(folder.path);
+      expect(
+        await log.readAsString(),
+        start + epoch(0) + epoch(1) + endLine(2),
+      );
+    });
+
+    test('drops a whole last line that lost its newline', () async {
+      final whole = epoch(2).trimRight();
+      final log = await write('a.jsonl', start + epoch(0) + epoch(1) + whole);
+      await capture.recover(folder.path);
+      expect(
+        await log.readAsString(),
+        start + epoch(0) + epoch(1) + endLine(2),
+      );
+    });
+
+    test('skips the running session and other files', () async {
+      final running = await write('a.jsonl', start + epoch(0));
+      final other = await write('b.m4a', 'audio');
+      final unfinished = await write('c.jsonl', start);
+      runningLog = running.path;
+      expect(await capture.recover(folder.path), [unfinished.path]);
+      expect(await running.readAsString(), start + epoch(0));
+      expect(await other.readAsString(), 'audio');
+    });
+
+    test('a missing folder has nothing to recover', () async {
+      expect(await capture.recover('${folder.path}/none'), isEmpty);
+    });
+  });
+}

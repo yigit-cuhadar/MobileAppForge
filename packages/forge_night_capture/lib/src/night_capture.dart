@@ -1,0 +1,167 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+
+/// Why the session could not start (or the classifier could not load).
+enum NightCaptureError { alreadyRunning, microphoneDenied, audioUnavailable }
+
+final class NightCaptureException implements Exception {
+  const NightCaptureException(this.code, [this.message]);
+
+  final NightCaptureError code;
+  final String? message;
+
+  @override
+  String toString() => 'NightCaptureException(${code.name}): $message';
+}
+
+/// The running session, or the last one of this process
+/// ([running] false); without any, only [running] is set.
+final class CaptureStatus {
+  const CaptureStatus({
+    required this.running,
+    this.logPath,
+    this.startedAt,
+    this.epochs = 0,
+    this.lastWrite,
+    this.events = 0,
+    this.clips = 0,
+    this.paused = false,
+  });
+
+  final bool running;
+  final String? logPath;
+  final DateTime? startedAt;
+
+  /// Epoch lines written to the log.
+  final int epochs;
+  final DateTime? lastWrite;
+  final int events;
+  final int clips;
+
+  /// In an interruption (a call, another app's audio).
+  final bool paused;
+}
+
+/// The one overnight session of the process, on iOS.
+class NightCapture {
+  const NightCapture();
+
+  static const _channel = MethodChannel('forge_night_capture');
+
+  Future<bool> microphoneGranted() => _invoke<bool>('microphoneGranted');
+
+  /// Asks for the microphone if it was never asked; whether it is granted.
+  Future<bool> requestMicrophone() => _invoke<bool>('requestMicrophone');
+
+  /// Starts a session writing into [folder], created if missing; the log's
+  /// path. Throws [NightCaptureException].
+  Future<String> start({required String folder}) =>
+      _invoke<String>('start', {'folder': folder});
+
+  /// Ends the session, if one runs, with its `end` line.
+  Future<void> stop() async {
+    await _invoke<void>('stop');
+  }
+
+  Future<CaptureStatus> status() async {
+    final map = await _invoke<Map<Object?, Object?>>('status');
+    DateTime? time(Object? ms) =>
+        ms is int ? DateTime.fromMillisecondsSinceEpoch(ms) : null;
+    return CaptureStatus(
+      running: map['running'] == true,
+      logPath: map['logPath'] as String?,
+      startedAt: time(map['startedAt']),
+      epochs: map['epochs'] as int? ?? 0,
+      lastWrite: time(map['lastWrite']),
+      events: map['events'] as int? ?? 0,
+      clips: map['clips'] as int? ?? 0,
+      paused: map['paused'] == true,
+    );
+  }
+
+  /// The built-in sound classifier's labels.
+  Future<List<String>> soundLabels() async =>
+      (await _invoke<List<Object?>>('soundLabels')).cast<String>();
+
+  /// Ends every log in [folder] that has no `end` line, except the running
+  /// session's: cuts it back to just after its last newline (dropping a
+  /// line a kill cut short), then appends an `interrupted` end line with
+  /// the device's current UTC offset. The recovered logs' paths.
+  Future<List<String>> recover(String folder) async {
+    final directory = Directory(folder);
+    if (!await directory.exists()) return [];
+    final current = await status();
+    final running = current.running ? current.logPath : null;
+    final recovered = <String>[];
+    final logs = await directory
+        .list()
+        .where((entry) => entry is File && entry.path.endsWith('.jsonl'))
+        .cast<File>()
+        .toList();
+    logs.sort((a, b) => a.path.compareTo(b.path));
+    for (final log in logs) {
+      if (log.path == running) continue;
+      final bytes = await log.readAsBytes();
+      final kept = bytes.lastIndexOf(0x0A) + 1;
+      var ended = false;
+      int? lastEpoch;
+      for (final line in const LineSplitter().convert(
+        utf8.decode(bytes.sublist(0, kept), allowMalformed: true),
+      )) {
+        final Object? json;
+        try {
+          json = jsonDecode(line);
+        } on FormatException {
+          continue;
+        }
+        if (json is! Map) continue;
+        if (json['type'] == 'end') ended = true;
+        if (json['type'] == 'epoch' && json['i'] is int) {
+          lastEpoch = json['i'] as int;
+        }
+      }
+      if (ended) continue;
+      final end = jsonEncode({
+        'type': 'end',
+        'i': lastEpoch == null ? 0 : lastEpoch + 1,
+        'reason': 'interrupted',
+        'offset': _utcOffset(DateTime.now().timeZoneOffset),
+        'battery': null,
+        'charging': null,
+      });
+      final file = await log.open(mode: FileMode.writeOnlyAppend);
+      try {
+        await file.truncate(kept);
+        await file.setPosition(kept);
+        await file.writeString('$end\n');
+        await file.flush();
+      } finally {
+        await file.close();
+      }
+      recovered.add(log.path);
+    }
+    return recovered;
+  }
+
+  /// `+HH:MM` or `-HH:MM`, as night logs write offsets.
+  static String _utcOffset(Duration offset) {
+    final minutes = offset.inMinutes.abs();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${offset.isNegative ? '-' : '+'}'
+        '${two(minutes ~/ 60)}:${two(minutes % 60)}';
+  }
+
+  Future<T> _invoke<T>(String method, [Object? arguments]) async {
+    try {
+      return (await _channel.invokeMethod<T>(method, arguments)) as T;
+    } on PlatformException catch (error) {
+      final code = NightCaptureError.values
+          .where((code) => code.name == error.code)
+          .firstOrNull;
+      if (code == null) rethrow;
+      throw NightCaptureException(code, error.message);
+    }
+  }
+}
