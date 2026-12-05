@@ -76,12 +76,21 @@ public struct AlarmRecord: Codable, Equatable, Sendable {
   /// Whether the next alert may still offer snooze.
   public var mayOfferSnooze: Bool { snoozeLimit.map { snoozes < $0 } ?? true }
 
+  /// Whether the alarm rings now and its alert offers snooze.
+  public var canSnooze: Bool { phase == .alerting && snoozeOffered && mayOfferSnooze }
+
+  /// When the snoozed alarm rings again; nil unless snoozed.
+  public var ringsAgainAt: Date? {
+    guard phase == .snoozed, let snoozedAt else { return nil }
+    return snoozedAt.addingTimeInterval(snooze)
+  }
+
   /// When the snoozed alarm must alert again from an alarm without snooze:
   /// the limit was reached while the current one still offers it. Nil
   /// otherwise.
   public var stopOnlyAlertAt: Date? {
-    guard phase == .snoozed, snoozeOffered, !mayOfferSnooze, let snoozedAt else { return nil }
-    return snoozedAt.addingTimeInterval(snooze)
+    guard snoozeOffered, !mayOfferSnooze else { return nil }
+    return ringsAgainAt
   }
 
   /// Moves the record by what AlarmKit says at [now]; whether it changed.
@@ -132,14 +141,18 @@ public struct AlarmRecord: Codable, Equatable, Sendable {
       "state": phase.rawValue,
       "at": Self.millis(at),
       "snoozes": snoozes,
+      "canSnooze": canSnooze,
     ]
     if let window { map["window"] = Int((window * 1000).rounded()) }
     if let rangAt { map["rangAt"] = Self.millis(rangAt) }
+    if let ringsAgainAt { map["ringsAgainAt"] = Self.millis(ringsAgainAt) }
     return map
   }
 
   /// Dart's `AlarmStatus` with no alarm.
-  public static let noneChannelMap: [String: Any] = ["state": "none", "snoozes": 0]
+  public static let noneChannelMap: [String: Any] = [
+    "state": "none", "snoozes": 0, "canSnooze": false,
+  ]
 
   static func millis(_ date: Date) -> Int {
     Int((date.timeIntervalSince1970 * 1000).rounded())

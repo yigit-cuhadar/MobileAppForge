@@ -10,11 +10,14 @@
 ///   [SystemAlarm.ringNow] for smart wake, which leaves the alarm set for
 ///   its time when it fails; [SystemAlarm.cancel]; the [AlarmStatus]
 ///   (scheduled, alerting, snoozed, stopped; when it rang, how many
-///   snoozes) by [SystemAlarm.status] and [SystemAlarm.changes].
-/// - Stop and snooze are the system alert's buttons; the snooze length,
-///   the tint and every text come from the app ([AlarmLook]): `title` (the
-///   alert's), `stop` (the stop button's, used below iOS 26.1), `snooze`
-///   (the snooze button's) and `snoozed` (the title while snoozed).
+///   snoozes, whether it may snooze, when it rings again) by
+///   [SystemAlarm.status] and [SystemAlarm.changes].
+/// - Stop and snooze are the system alert's buttons; the app's own ringing
+///   screen has [SystemAlarm.snooze] and [SystemAlarm.cancel]. The snooze
+///   length, the tint and every text come from the app ([AlarmLook]):
+///   `title` (the alert's), `stop` (the stop button's, used below iOS
+///   26.1), `snooze` (the snooze button's) and `snoozed` (the title while
+///   snoozed).
 ///   Snoozing is AlarmKit's countdown: it rings again after the snooze.
 /// - The status is kept natively, so a stop or snooze while the app was
 ///   not running is caught up at the next launch; when it was not seen, it
@@ -48,7 +51,21 @@
 /// - Adding the target with the `xcodeproj` gem links an SDK-versioned
 ///   `Foundation.framework` into it: remove that file reference and build
 ///   file.
-/// - No App Intents: AlarmKit runs stop and snooze itself.
+/// - The alert's Stop is an App Intent of this package (`StopAlarmIntent`):
+///   it stops the alarm and brings the app to the front, where the status
+///   turns [AlarmState.stopped]. The Runner registers the package's
+///   intents with one Swift file (untried on a device):
+///
+///   ```swift
+///   import AppIntents
+///   import forge_alarm
+///
+///   struct RunnerIntents: AppIntentsPackage {
+///     static var includedPackages: [any AppIntentsPackage.Type] {
+///       [ForgeAlarmIntents.self]
+///     }
+///   }
+///   ```
 library;
 
 export 'src/system_alarm.dart';

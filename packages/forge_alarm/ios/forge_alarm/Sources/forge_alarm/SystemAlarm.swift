@@ -141,6 +141,29 @@ final class SystemAlarm {
     try? manager.cancel(id: current.id)
   }
 
+  /// Snoozes the ringing alarm, as its alert's Snooze button does. An
+  /// alarm not ringing, or whose alert offers no snooze, is left as it is.
+  func snooze() throws {
+    guard var next = record, next.canSnooze else { return }
+    do {
+      try manager.countdown(id: next.id)
+    } catch {
+      throw AlarmFailure.failed(error)
+    }
+    if next.observe(.countdown, at: Date()) {
+      record = next
+      offerStopOnly()
+    }
+  }
+
+  /// The alert's Stop, through [StopAlarmIntent]: stopped at once,
+  /// before AlarmKit's update arrives.
+  func stopFromAlert(id: Alarm.ID) {
+    try? manager.stop(id: id)
+    guard var next = record, next.id == id else { return }
+    if next.observe(.absent, at: Date()) { record = next }
+  }
+
   /// Cancels the alarm, ringing or not, and forgets it.
   func cancel() {
     generation += 1
@@ -236,7 +259,8 @@ final class SystemAlarm {
     return AlarmManager.AlarmConfiguration(
       countdownDuration: snooze == nil
         ? nil : Alarm.CountdownDuration(preAlert: nil, postAlert: record.snooze),
-      schedule: .fixed(record.fireAt), attributes: attributes)
+      schedule: .fixed(record.fireAt), attributes: attributes,
+      stopIntent: StopAlarmIntent(alarmID: record.id))
   }
 
   private static func name(_ state: AlarmManager.AuthorizationState) -> String {

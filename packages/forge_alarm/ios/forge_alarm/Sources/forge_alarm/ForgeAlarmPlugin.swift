@@ -4,7 +4,7 @@ import UIKit
 
 /// Channels: `forge_alarm` ("authorization", "requestAuthorization",
 /// "schedule" ({at, window, snooze, snoozeLimit, title, stop, snoozeLabel, snoozed,
-/// tint}), "ringNow", "cancel", "status") and the event channel
+/// tint}), "ringNow", "snooze", "cancel", "status") and the event channel
 /// `forge_alarm/status`, which sends the status at once and on every
 /// change. Failures carry the codes of Dart's `AlarmError`.
 public class ForgeAlarmPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
@@ -48,6 +48,15 @@ public class ForgeAlarmPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
         Self.run(result) {
           try await alarm.ringNow()
           return nil
+        }
+      case "snooze":
+        do {
+          try alarm.snooze()
+          result(nil)
+        } catch let failure as AlarmFailure {
+          result(FlutterError(code: failure.code, message: failure.message, details: nil))
+        } catch {
+          result(FlutterError(code: "failed", message: String(describing: error), details: nil))
         }
       case "cancel":
         alarm.cancel()

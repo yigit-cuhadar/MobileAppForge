@@ -68,6 +68,8 @@ class AlarmStatus extends Equatable {
     this.window,
     this.rangAt,
     this.snoozes = 0,
+    this.canSnooze = false,
+    this.ringsAgainAt,
   });
 
   static const none = AlarmStatus(state: AlarmState.none);
@@ -85,6 +87,13 @@ class AlarmStatus extends Equatable {
   final DateTime? rangAt;
   final int snoozes;
 
+  /// Whether it rings now and its alert offers snooze: false once the
+  /// snooze limit is reached.
+  final bool canSnooze;
+
+  /// When the snoozed alarm rings again; null unless snoozed.
+  final DateTime? ringsAgainAt;
+
   factory AlarmStatus._fromMap(Map<Object?, Object?> map) {
     DateTime? time(Object? ms) =>
         ms is int ? DateTime.fromMillisecondsSinceEpoch(ms) : null;
@@ -95,16 +104,27 @@ class AlarmStatus extends Equatable {
       window: window is int ? Duration(milliseconds: window) : null,
       rangAt: time(map['rangAt']),
       snoozes: map['snoozes'] as int? ?? 0,
+      canSnooze: map['canSnooze'] as bool? ?? false,
+      ringsAgainAt: time(map['ringsAgainAt']),
     );
   }
 
   @override
-  List<Object?> get props => [state, at, window, rangAt, snoozes];
+  List<Object?> get props => [
+    state,
+    at,
+    window,
+    rangAt,
+    snoozes,
+    canSnooze,
+    ringsAgainAt,
+  ];
 }
 
 /// The app's one system alarm. It rings through silent mode and Focus,
 /// with the phone locked and the app closed. Stop and snooze happen in the
-/// system's alert; the app learns of them through [changes] or [status].
+/// system's alert, or in the app's own screen through [snooze] and
+/// [cancel]; the app learns of them through [changes] or [status].
 class SystemAlarm {
   const SystemAlarm();
 
@@ -151,6 +171,11 @@ class SystemAlarm {
   /// app's process is alive: in the background something must keep it
   /// running, such as the app's own audio session during a measured night.
   Future<void> ringNow() => _invoke<void>('ringNow');
+
+  /// Snoozes the ringing alarm, as its alert's Snooze does; an alarm not
+  /// ringing, or past its snooze limit ([AlarmStatus.canSnooze]), is left
+  /// as it is.
+  Future<void> snooze() => _invoke<void>('snooze');
 
   /// Cancels the alarm, ringing or not, and forgets it.
   Future<void> cancel() async {

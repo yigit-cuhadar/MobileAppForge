@@ -89,6 +89,8 @@ void main() {
         'window': 1200000,
         'rangAt': at.millisecondsSinceEpoch - 60000,
         'snoozes': 2,
+        'canSnooze': false,
+        'ringsAgainAt': at.millisecondsSinceEpoch + 300000,
       };
       expect(
         await alarm.status(),
@@ -98,8 +100,19 @@ void main() {
           window: const Duration(minutes: 20),
           rangAt: at.subtract(const Duration(minutes: 1)).toLocal(),
           snoozes: 2,
+          ringsAgainAt: at.add(const Duration(minutes: 5)).toLocal(),
         ),
       );
+    });
+
+    test('a ringing alarm may offer snooze', () async {
+      answer = (_) => {
+        'state': 'alerting',
+        'at': at.millisecondsSinceEpoch,
+        'snoozes': 0,
+        'canSnooze': true,
+      };
+      expect((await alarm.status()).canSnooze, isTrue);
     });
 
     test('no alarm is the none status', () async {
@@ -146,10 +159,11 @@ void main() {
       await b.cancel();
     });
 
-    test('ringNow and cancel call through', () async {
+    test('ringNow, snooze and cancel call through', () async {
       await alarm.ringNow();
+      await alarm.snooze();
       await alarm.cancel();
-      expect(calls.map((c) => c.method), ['ringNow', 'cancel']);
+      expect(calls.map((c) => c.method), ['ringNow', 'snooze', 'cancel']);
     });
 
     for (final code in [
