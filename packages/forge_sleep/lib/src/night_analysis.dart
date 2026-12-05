@@ -140,7 +140,7 @@ NightAnalysis analyseNight(NightLog log, SleepTargets targets) {
     return DateTime.utc(l.year, l.month, l.day);
   }
 
-  if (isLowSignal(known, moves)) {
+  if (_lowSignal(known, moves)) {
     return NightAnalysis(
       start: start,
       end: end,
@@ -229,9 +229,7 @@ NightAnalysis analyseNight(NightLog log, SleepTargets targets) {
   );
 }
 
-/// Whether minutes with these sorted known activities and these moves carry
-/// almost no movement signal.
-bool isLowSignal(List<double> sortedKnown, List<int?> moves) {
+bool _lowSignal(List<double> sortedKnown, List<int?> moves) {
   final moveMinutes = moves.where((m) => m != null && m > 0).length;
   final hours = sortedKnown.length / 60;
   final rate = hours == 0 ? 0.0 : moveMinutes / hours;

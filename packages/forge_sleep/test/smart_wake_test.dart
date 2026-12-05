@@ -72,11 +72,20 @@ void main() {
     expect(_wake(_night([(394, 395, null), (397, 398, 20.0)]), 399), isTrue);
   });
 
-  test('a very still night never rings early', () {
-    final still = [
-      for (var m = 0; m < 420; m++) m >= 395 ? 0.012 : 0.010 + (m % 3) / 1000,
-    ];
+  // Activity wanders a little with no move: normalised, the wander alone
+  // would reach the restless level.
+  final still = [
+    for (var m = 0; m < 420; m++) m >= 385 ? 0.012 : 0.010 + (m % 3) / 1000,
+  ];
+
+  test('a still night does not ring on noise', () {
+    expect(_wake(still, 390), isFalse);
     expect(_wake(still, 400), isFalse);
+    expect(_wake(still, 419), isFalse);
+  });
+
+  test('a still night still rings on moves', () {
+    expect(_wake(still, 397, moves: {395: 1, 396: 1}), isTrue);
   });
 
   test('too short a night so far keeps it silent', () {

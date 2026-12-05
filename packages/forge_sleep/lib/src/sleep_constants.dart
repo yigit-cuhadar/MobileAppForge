@@ -57,6 +57,11 @@ abstract final class SleepConstants {
   /// restless: not deep sleep.
   static const smartWakeRestlessActivity = 0.5;
 
+  /// Activity makes a minute restless only while the night's 95th
+  /// percentile is above this many times its median; below, the spread is
+  /// noise and only moves count.
+  static const smartWakeMinSpread = 1.5;
+
   /// Smart wake rings once this many of the latest minutes are restless.
   static const smartWakeRestlessMinutes = 2;
 
