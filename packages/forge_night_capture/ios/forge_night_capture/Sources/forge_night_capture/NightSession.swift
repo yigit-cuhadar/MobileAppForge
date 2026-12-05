@@ -40,6 +40,12 @@ let log = Logger(subsystem: "forge_night_capture", category: "session")
 /// [stop], written to its night log. Every method but `init` runs on
 /// [queue], where the tap's buffers, the motion samples, the classifier's
 /// results and the epoch timer all arrive, so the state needs no lock.
+///
+/// The engine stopping (a route change such as headphones connecting, or
+/// the media services resetting) is restarted at once, before the app can
+/// be suspended; only if that fails, or in an interruption (a call,
+/// another app's audio), capture pauses, and every epoch boundary tries to
+/// resume it. A pause costs the epochs it touched, written as a gap.
 final class NightSession {
   static let clipLimit = 30
   static let clipBefore = 3.0
@@ -55,11 +61,11 @@ final class NightSession {
   private let onLimit: () -> Void
 
   private(set) var running = false
-  private(set) var paused = false
   private(set) var epochsWritten = 0
   private(set) var lastWrite: Date?
   private(set) var eventsWritten = 0
   private(set) var clipsStarted = 0
+  var paused: Bool { ledger.paused }
 
   private var file: FileHandle?
   private var engine: AVAudioEngine?
@@ -75,23 +81,21 @@ final class NightSession {
   private var builder = EpochBuilder()
   private var floor = NoiseFloor()
   private var detector = EventDetector()
+  private var ledger = EpochLedger()
   private var pending: [String] = []
   /// The boundary the timer waits for: epoch `nextBoundary - 1` is running.
   private var nextBoundary = 1
-  /// The first epoch since the last resume; earlier ones are written or
-  /// covered by a gap.
-  private var firstCounted = 0
-  /// The epoch running when capture paused.
-  private var gapFrom = 0
-  /// A resume failed; every epoch boundary tries again.
-  private var resumeWanted = false
 
   /// Seconds from [startedAt] of the first buffer since the engine started,
   /// and the frames heard since.
   private var anchor = 0.0
   private var frames: Int64 = 0
   private var sampleRate = 0.0
+  /// Mono samples at [sampleRate], as clips and the classifier take them.
+  private var mono: AVAudioFormat?
   private var ring = AudioRing(capacity: 0)
+  private var gate = ClassifierGate()
+  private var timeline = AnalyzerTimeline(sampleRate: 1)
 
   private var clip: ClipWriter?
   private var clipOwner: Int?
@@ -111,36 +115,38 @@ final class NightSession {
 
   // MARK: Start and stop
 
+  /// On any failure nothing is left behind: no log, no active audio
+  /// session.
   func start(battery: Battery) throws {
     dispatchPrecondition(condition: .onQueue(queue))
     do {
       try FileManager.default.createDirectory(
         at: folder, withIntermediateDirectories: true, attributes: Self.protection)
       try Self.excludeFromBackup(folder)
-      guard
-        FileManager.default.createFile(
-          atPath: logURL.path, contents: nil, attributes: Self.protection)
-      else { throw CaptureError.audioUnavailable("Log not created at \(logURL.path)") }
+    } catch {
+      throw CaptureError.audioUnavailable("Folder not created: \(error.localizedDescription)")
+    }
+    guard
+      FileManager.default.createFile(atPath: logURL.path, contents: nil, attributes: Self.protection)
+    else { throw CaptureError.audioUnavailable("Log not created at \(logURL.path)") }
+    do {
       try Self.excludeFromBackup(logURL)
       file = try FileHandle(forWritingTo: logURL)
-    } catch let error as CaptureError {
-      throw error
-    } catch {
-      throw CaptureError.audioUnavailable("Log not created: \(error.localizedDescription)")
-    }
-    do {
+      try append(
+        NightLog.start(
+          startedAt: startedAt, device: Self.deviceModel, battery: battery.level,
+          charging: battery.charging))
       try configureAudioSession()
       try startEngine()
     } catch {
+      stopEngine()
       try? file?.close()
+      file = nil
       try? FileManager.default.removeItem(at: logURL)
-      throw CaptureError.audioUnavailable("Audio not started: \(error.localizedDescription)")
+      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      throw CaptureError.audioUnavailable("Not started: \(error.localizedDescription)")
     }
     running = true
-    write(
-      NightLog.start(
-        startedAt: startedAt, device: Self.deviceModel, battery: battery.level,
-        charging: battery.charging))
     startMotion()
     observe()
     let timer = DispatchSource.makeTimerSource(queue: queue)
@@ -153,18 +159,15 @@ final class NightSession {
   func stop(reason: NightLog.EndReason, battery: Battery) {
     dispatchPrecondition(condition: .onQueue(queue))
     guard running else { return }
-    let current = nextBoundary - 1
-    if paused {
-      if current > gapFrom { write(NightLog.gap(fromI: gapFrom, toI: current)) }
-    } else {
-      handle(detector.finish(at: elapsed))
-    }
+    if !ledger.paused { handle(detector.finish(at: elapsed)) }
     finishClip()
     flush()
+    let end = ledger.end(current: nextBoundary - 1)
+    if let gap = end.gap { write(NightLog.gap(fromI: gap.fromI, toI: gap.toI)) }
     write(
       NightLog.end(
-        i: max(current, firstCounted, paused ? gapFrom : 0), reason: reason, at: Date(),
-        battery: battery.level, charging: battery.charging))
+        i: end.i, reason: reason, at: Date(), battery: battery.level,
+        charging: battery.charging))
     running = false
     timer?.cancel()
     timer = nil
@@ -201,18 +204,18 @@ final class NightSession {
 
   private func tick() {
     guard running else { return }
-    let boundary = nextBoundary
-    if !paused && boundary - 1 >= firstCounted {
-      let epoch = builder.take(i: boundary - 1)
+    let ended = nextBoundary - 1
+    if ledger.counts(ended) {
+      let epoch = builder.take(i: ended)
       floor.add(levelMean: epoch.levelMean)
       pending.append(epoch.line)
       if pending.count == 2 { flush() }
     } else {
       builder.discard()
     }
-    nextBoundary = boundary + 1
-    if paused && resumeWanted { resume() }
-    if boundary >= NightLog.limitEpochs {
+    nextBoundary += 1
+    if ledger.paused { resume() }
+    if nextBoundary - 1 >= NightLog.limitEpochs {
       onLimit()
       return
     }
@@ -225,6 +228,8 @@ final class NightSession {
     let session = AVAudioSession.sharedInstance()
     try session.setCategory(
       .playAndRecord, mode: .measurement, options: [.mixWithOthers, .defaultToSpeaker])
+    // An incoming call's ringing does not interrupt; answering it does.
+    try session.setPrefersNoInterruptionsFromSystemAlerts(true)
     try session.setActive(true)
   }
 
@@ -232,12 +237,19 @@ final class NightSession {
     let engine = AVAudioEngine()
     let input = engine.inputNode
     let format = input.outputFormat(forBus: 0)
-    guard format.sampleRate > 0, format.channelCount > 0 else {
+    guard format.sampleRate > 0, format.channelCount > 0,
+      let mono = AVAudioFormat(
+        commonFormat: .pcmFormatFloat32, sampleRate: format.sampleRate, channels: 1,
+        interleaved: false)
+    else {
       throw CaptureError.audioUnavailable("No microphone input")
     }
     sampleRate = format.sampleRate
+    self.mono = mono
     ring = AudioRing(capacity: Int(format.sampleRate * Self.clipBefore))
-    startAnalyzer(format: format)
+    gate = ClassifierGate()
+    timeline = AnalyzerTimeline(sampleRate: format.sampleRate)
+    startAnalyzer(format: mono)
     input.installTap(onBus: 0, bufferSize: 4800, format: format) { [weak self] buffer, _ in
       guard let self else { return }
       self.queue.async { self.process(buffer) }
@@ -272,8 +284,9 @@ final class NightSession {
       let observer = ResultsObserver { [weak self] confidences, from, to in
         guard let self else { return }
         self.queue.async {
-          guard self.running, !self.paused else { return }
-          self.handle(self.detector.classification(confidences, from: from, to: to))
+          guard self.running, !self.ledger.paused else { return }
+          let at = self.timeline.sessionTime(analyzerSeconds: from)
+          self.handle(self.detector.classification(confidences, from: at, to: at + to - from))
         }
       }
       try analyzer.add(
@@ -286,7 +299,9 @@ final class NightSession {
   }
 
   private func process(_ buffer: AVAudioPCMBuffer) {
-    guard running, !paused, let data = buffer.floatChannelData, sampleRate > 0 else { return }
+    guard running, !ledger.paused, buffer.format.sampleRate == sampleRate,
+      let data = buffer.floatChannelData
+    else { return }
     let count = Int(buffer.frameLength)
     let samples = UnsafeBufferPointer(start: data[0], count: count)
     let meanSquare = Level.meanSquare(samples)
@@ -306,11 +321,32 @@ final class NightSession {
       clipSeconds += duration
       if clipSeconds >= Self.clipAfter { finishClip() }
     }
-    ring.append(samples)
-    if let analyzer, EventDetector.shouldClassify(level: level, floor: floorNow) {
-      let position = AVAudioFramePosition(at * sampleRate)
-      analysisQueue.async { analyzer.analyze(buffer, atAudioFramePosition: position) }
+    if analyzer != nil {
+      switch gate.next(level: level, floor: floorNow, duration: duration) {
+      case .skip:
+        break
+      case .open:
+        let preRoll = ring.samples.suffix(Int(sampleRate * ClassifierGate.preRoll))
+        analyze(preRoll, at: at - Double(preRoll.count) / sampleRate)
+        analyze(samples, at: at)
+      case .feed:
+        analyze(samples, at: at)
+      }
     }
+    ring.append(samples)
+  }
+
+  /// Feeds the classifier as one contiguous stream of its own frames.
+  private func analyze<C: Collection>(_ samples: C, at: Double) where C.Element == Float {
+    guard let analyzer, let mono, !samples.isEmpty,
+      let buffer = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: AVAudioFrameCount(samples.count))
+    else { return }
+    let channel = buffer.floatChannelData![0]
+    for (index, sample) in samples.enumerated() { channel[index] = sample }
+    buffer.frameLength = AVAudioFrameCount(samples.count)
+    let position = AVAudioFramePosition(timeline.frames)
+    timeline.feed(count: samples.count, at: at)
+    analysisQueue.async { analyzer.analyze(buffer, atAudioFramePosition: position) }
   }
 
   // MARK: Events and clips
@@ -372,6 +408,7 @@ final class NightSession {
         self.queue.async {
           switch type {
           case .began: self.pause()
+          // With or without `shouldResume`: the night goes on.
           case .ended: self.resume()
           @unknown default: break
           }
@@ -386,18 +423,29 @@ final class NightSession {
     ]
   }
 
-  /// The engine stopped (media services reset, or its configuration
-  /// changed): build it again, leaving a gap.
+  /// The engine stopped (its configuration changed, or the media services
+  /// reset): build it again at once. Open events and the epoch go on;
+  /// a clip ends, as the input's format may have changed.
   private func restart() {
     guard running else { return }
-    pause()
-    resume()
+    if ledger.paused {
+      resume()
+      return
+    }
+    finishClip()
+    stopEngine()
+    do {
+      try configureAudioSession()
+      try startEngine()
+    } catch {
+      log.error("Not restarted: \(error.localizedDescription)")
+      pause()
+    }
   }
 
   private func pause() {
-    guard running, !paused else { return }
-    paused = true
-    gapFrom = nextBoundary - 1
+    guard running, !ledger.paused else { return }
+    ledger.pause(current: nextBoundary - 1)
     handle(detector.finish(at: elapsed))
     finishClip()
     flush()
@@ -405,22 +453,18 @@ final class NightSession {
   }
 
   private func resume() {
-    guard running, paused else { return }
+    guard running, ledger.paused else { return }
     do {
       try configureAudioSession()
       try startEngine()
     } catch {
       log.error("Not resumed: \(error.localizedDescription)")
       stopEngine()
-      resumeWanted = true
       return
     }
-    resumeWanted = false
-    paused = false
-    let resumeAt = Epoch.index(elapsed: elapsed) + 1
-    write(NightLog.gap(fromI: gapFrom, toI: resumeAt))
-    firstCounted = resumeAt
-    builder.discard()
+    if let gap = ledger.resume(current: nextBoundary - 1) {
+      write(NightLog.gap(fromI: gap.fromI, toI: gap.toI))
+    }
   }
 
   // MARK: Files
@@ -433,15 +477,19 @@ final class NightSession {
   }
 
   private func write(_ text: String) {
-    guard let file else { return }
     do {
-      try file.seekToEnd()
-      try file.write(contentsOf: Data(text.utf8))
-      try file.synchronize()
-      lastWrite = Date()
+      try append(text)
     } catch {
       log.error("Log not written: \(error.localizedDescription)")
     }
+  }
+
+  private func append(_ text: String) throws {
+    guard let file else { return }
+    try file.seekToEnd()
+    try file.write(contentsOf: Data(text.utf8))
+    try file.synchronize()
+    lastWrite = Date()
   }
 
   /// Writable while the phone is locked, once it was unlocked after boot.
@@ -466,7 +514,7 @@ final class NightSession {
 }
 
 /// Passes each classification result on as label confidences and its
-/// time range in seconds from the session's start.
+/// time range in seconds of the stream the analyzer was fed.
 final class ResultsObserver: NSObject, SNResultsObserving {
   private let onResult: ([String: Double], Double, Double) -> Void
 

@@ -86,7 +86,8 @@ class NightCapture {
       (await _invoke<List<Object?>>('soundLabels')).cast<String>();
 
   /// Ends every log in [folder] that has no `end` line, except the running
-  /// session's: cuts it back to just after its last newline (dropping a
+  /// session's; one without a whole `start` line is deleted. A log is cut
+  /// back to just after its last newline (dropping a
   /// line a kill cut short), then appends an `interrupted` end line with
   /// the device's current UTC offset. The recovered logs' paths.
   Future<List<String>> recover(String folder) async {
@@ -104,6 +105,11 @@ class NightCapture {
     for (final log in logs) {
       if (log.path == running) continue;
       final bytes = await log.readAsBytes();
+      if (!_startsRight(bytes)) {
+        // Killed before its start line was whole: nothing to keep.
+        await log.delete();
+        continue;
+      }
       final kept = bytes.lastIndexOf(0x0A) + 1;
       var ended = false;
       int? lastEpoch;
@@ -143,6 +149,17 @@ class NightCapture {
       recovered.add(log.path);
     }
     return recovered;
+  }
+
+  static bool _startsRight(List<int> bytes) {
+    final newline = bytes.indexOf(0x0A);
+    if (newline < 0) return false;
+    try {
+      final json = jsonDecode(utf8.decode(bytes.sublist(0, newline)));
+      return json is Map && json['type'] == 'start';
+    } on FormatException {
+      return false;
+    }
   }
 
   /// `+HH:MM` or `-HH:MM`, as night logs write offsets.

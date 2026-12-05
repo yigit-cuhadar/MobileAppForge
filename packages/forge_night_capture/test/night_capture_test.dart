@@ -205,6 +205,19 @@ void main() {
       expect(await other.readAsString(), 'audio');
     });
 
+    for (final (name, text) in [
+      ('empty', ''),
+      ('a cut start line', '{"type":"start","vers'),
+      ('a first line that is no start', epoch(0)),
+    ]) {
+      test('deletes a log with $name', () async {
+        final log = await write('a.jsonl', text);
+        final good = await write('b.jsonl', start);
+        expect(await capture.recover(folder.path), [good.path]);
+        expect(await log.exists(), isFalse);
+      });
+    }
+
     test('a missing folder has nothing to recover', () async {
       expect(await capture.recover('${folder.path}/none'), isEmpty);
     });
