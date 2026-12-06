@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "about": [
+    "Epochs of night log version 1 from given samples, for every implementation of forge_night_capture.",
+    "A case runs its epochs in order through one session's state. accel is runs [count, x, y, z] of identical samples in g; audio is buffers of mono samples (-1 to 1).",
+    "expect is the epoch line's values: activity rounded to 4 decimals, levels to 1. Every value is worked out by hand in its case's note."
+  ],
+  "cases": [
+    {
+      "name": "a still phone",
+      "note": "No change between samples, so the high-pass output is 0: no activity, no move. Silence is -120.",
+      "epochs": [
+        {
+          "accel": [[50, 0, 0, -1]],
+          "audio": [[0, 0, 0, 0]],
+          "expect": { "activity": 0.0, "moves": 0, "levelMean": -120.0, "levelPeak": -120.0 }
+        },
+        {
+          "accel": [[50, 0, 0, -1]],
+          "audio": [[0, 0, 0, 0]],
+          "expect": { "activity": 0.0, "moves": 0, "levelMean": -120.0, "levelPeak": -120.0 }
+        }
+      ]
+    },
+    {
+      "name": "a single step on one axis",
+      "note": "x steps by 0.1 g at the second epoch's first sample, whose previous sample is the first epoch's last. The output is then 0.1 * 0.9^(k+1) for its k-th sample: activity 0.9 * (1 - 0.9^30) = 0.86185. It is above 0.015 for k = 0..17, one rise, after 30 quiet samples: one move. No audio buffers: -120.",
+      "epochs": [
+        {
+          "accel": [[30, 0, 0, -1]],
+          "audio": [],
+          "expect": { "activity": 0.0, "moves": 0, "levelMean": -120.0, "levelPeak": -120.0 }
+        },
+        {
+          "accel": [[30, 0.1, 0, -1]],
+          "audio": [],
+          "expect": { "activity": 0.8618, "moves": 1, "levelMean": -120.0, "levelPeak": -120.0 }
+        }
+      ]
+    },
+    {
+      "name": "two spikes a second apart",
+      "note": "One-sample spikes of 0.05 g on x after 25 and after 29 quiet samples. A spike gives 0.045, then -0.0045 * 0.9^k. Activity = 0.045 + 0.045 * (1 - 0.9^29) + (0.045 - 0.0045 * 0.9^29) + 0.045 * (1 + 0.9^30) * (1 - 0.9^9) = 0.16140. Both rises follow at least 25 quiet samples: two moves.",
+      "epochs": [
+        {
+          "accel": [[25, 0, 0, -1], [1, 0.05, 0, -1], [29, 0, 0, -1], [1, 0.05, 0, -1], [9, 0, 0, -1]],
+          "audio": [],
+          "expect": { "activity": 0.1614, "moves": 2, "levelMean": -120.0, "levelPeak": -120.0 }
+        }
+      ]
+    },
+    {
+      "name": "two spikes too close",
+      "note": "As above with 9 quiet samples between the spikes. Activity = 0.045 + 0.045 * (1 - 0.9^9) + (0.045 - 0.0045 * 0.9^9) + 0.045 * (1 + 0.9^10) * (1 - 0.9^9) = 0.15300. The second rise follows only 9 quiet samples: one move.",
+      "epochs": [
+        {
+          "accel": [[25, 0, 0, -1], [1, 0.05, 0, -1], [9, 0, 0, -1], [1, 0.05, 0, -1], [9, 0, 0, -1]],
+          "audio": [],
+          "expect": { "activity": 0.153, "moves": 1, "levelMean": -120.0, "levelPeak": -120.0 }
+        }
+      ]
+    },
+    {
+      "name": "a square wave at RMS 0.1",
+      "note": "Mean square 0.01 in each buffer: 10 * log10(0.01) = -20.",
+      "epochs": [
+        {
+          "accel": [],
+          "audio": [[0.1, -0.1, 0.1, -0.1], [0.1, -0.1, 0.1, -0.1]],
+          "expect": { "activity": 0.0, "moves": 0, "levelMean": -20.0, "levelPeak": -20.0 }
+        }
+      ]
+    },
+    {
+      "name": "a full-scale sine",
+      "note": "One period in 8 samples: mean square 4 / 8 = 0.5, 10 * log10(0.5) = -3.01.",
+      "epochs": [
+        {
+          "accel": [],
+          "audio": [[0, 0.7071067811865476, 1, 0.7071067811865476, 0, -0.7071067811865476, -1, -0.7071067811865476]],
+          "expect": { "activity": 0.0, "moves": 0, "levelMean": -3.0, "levelPeak": -3.0 }
+        }
+      ]
+    },
+    {
+      "name": "a loud buffer and a silent one",
+      "note": "Mean squares 0.01 and 0: the mean is 10 * log10(0.005) = -23.01, the peak -20.",
+      "epochs": [
+        {
+          "accel": [],
+          "audio": [[0.1, -0.1], [0, 0]],
+          "expect": { "activity": 0.0, "moves": 0, "levelMean": -23.0, "levelPeak": -20.0 }
+        }
+      ]
+    },
+    {
+      "name": "quieter than the floor",
+      "note": "Mean square 1e-14 is -140 dBFS, floored at -120.",
+      "epochs": [
+        {
+          "accel": [],
+          "audio": [[1e-7, -1e-7]],
+          "expect": { "activity": 0.0, "moves": 0, "levelMean": -120.0, "levelPeak": -120.0 }
+        }
+      ]
+    }
+  ]
+}
