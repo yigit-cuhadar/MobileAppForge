@@ -40,8 +40,9 @@
 /// - A pattern played often, such as one per gesture step, replaces the
 ///   last one without a gap or a click.
 /// - [HapticPlayer.stop] cuts a running wave at once on both platforms.
-/// - On an Android phone without amplitude control, a pattern plays as on
-///   and off with its rhythm intact ([KitHapticPlayer]).
+/// - On an Android phone without amplitude control, a pattern plays as
+///   taps with its rhythm intact, a continuous vibration or a wave as one
+///   tap at its start ([HapticPattern.toTaps], [KitHapticPlayer]).
 library;
 
 export 'src/fake_haptic_player.dart';

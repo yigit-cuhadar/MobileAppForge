@@ -136,5 +136,53 @@ void main() {
       expect(HapticPattern.buzz(_ms * 10), HapticPattern.buzz(_ms * 10));
       expect(HapticPattern.wave(_ms * 10), isNot(HapticPattern.buzz(_ms * 10)));
     });
+
+    group('toTaps', () {
+      HapticEvent hum(int at, int length, [double intensity = 0.5]) =>
+          HapticEvent(
+            at: _ms * at,
+            intensity: intensity,
+            sharpness: 0.5,
+            duration: _ms * length,
+          );
+
+      test('turns a wave into one tap at its start', () {
+        final wave = HapticPattern.wave(_ms * 1700, sharpness: 0.5);
+        final first = wave.events.first.intensity;
+        expect(wave.toTaps()!.events, [_tap(0, first)]);
+      });
+
+      test('keeps taps as they are', () {
+        final p = HapticPattern([_tap(0), _tap(20, 0.3), _tap(100, 0.7)]);
+        expect(p.toTaps(), p);
+      });
+
+      test('keeps the timing of a then sequence', () {
+        final p = HapticPattern([_tap(0)])
+            .then(HapticPattern.wave(_ms * 100, sharpness: 0.5))
+            .then(HapticPattern([_tap(30, 0.4)]))
+            .then(HapticPattern([hum(0, 50)]));
+        final wave = p.events[1].intensity;
+        expect(p.toTaps()!.events, [
+          _tap(0),
+          _tap(20, wave),
+          _tap(150, 0.4),
+          _tap(170, 0.5),
+        ]);
+      });
+
+      test('a continuous event of intensity 0 plays nothing', () {
+        expect(HapticPattern([hum(0, 100, 0)]).toTaps(), isNull);
+        expect(HapticPattern([hum(0, 100, 0), _tap(100)]).toTaps()!.events, [
+          _tap(100),
+        ]);
+      });
+
+      test('leaves out an event that starts inside a tap it made', () {
+        expect(HapticPattern([hum(0, 5), _tap(10)]).toTaps()!.events, [
+          _tap(0, 0.5),
+        ]);
+      });
+    });
   });
 }
