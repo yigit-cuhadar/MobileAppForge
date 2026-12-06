@@ -12,14 +12,37 @@ void main() {
       final p = HapticPattern([
         _tap(0),
         HapticEvent(
-          at: _ms * 10,
+          at: _ms * 20,
           intensity: 0.5,
           sharpness: 0,
           duration: _ms * 30,
         ),
-        _tap(40),
+        _tap(50),
       ]);
-      expect(p.length, _ms * 40);
+      expect(p.length, _ms * 70);
+    });
+
+    test('a tap takes the tap length, so nothing starts inside it', () {
+      expect(HapticEvent.tapLength, _ms * 20);
+      expect(() => HapticPattern([_tap(0), _tap(10)]), throwsArgumentError);
+      expect(() => HapticPattern([_tap(0), _tap(19)]), throwsArgumentError);
+      expect(HapticPattern([_tap(0), _tap(20)]).length, _ms * 40);
+    });
+
+    test('rejects a negative duration or one under 1 ms', () {
+      for (final duration in [-_ms, const Duration(microseconds: 500)]) {
+        expect(
+          () => HapticPattern([
+            HapticEvent(
+              at: Duration.zero,
+              intensity: 1,
+              sharpness: 1,
+              duration: duration,
+            ),
+          ]),
+          throwsArgumentError,
+        );
+      }
     });
 
     test('rejects an empty, unordered, overlapping or out-of-range one', () {
@@ -78,16 +101,35 @@ void main() {
       expect(events.every((e) => e.sharpness == 0.6), isTrue);
     });
 
+    test('wave rejects a length under 1 ms or a strength outside 0 to 1', () {
+      expect(
+        () => HapticPattern.wave(const Duration(microseconds: 500)),
+        throwsArgumentError,
+      );
+      expect(
+        () => HapticPattern.wave(_ms * 40, from: -0.1),
+        throwsArgumentError,
+      );
+      expect(() => HapticPattern.wave(_ms * 40, to: 1.1), throwsArgumentError);
+    });
+
     test('then starts the next pattern when this one ends', () {
       final p = HapticPattern.buzz(_ms * 100)
           .then(HapticPattern([_tap(0), _tap(30)]));
       expect(p.events.skip(1).map((e) => e.at), [_ms * 100, _ms * 130]);
-      expect(p.length, _ms * 130);
+      expect(p.length, _ms * 150);
     });
 
     test('scaled multiplies every intensity and keeps the rest', () {
       final p = HapticPattern([_tap(0), _tap(50, 0.5)]).scaled(0.4);
       expect(p.events, [_tap(0, 0.4), _tap(50, 0.2)]);
+      expect(HapticPattern([_tap(0)]).scaled(0).events, [_tap(0, 0)]);
+    });
+
+    test('scaled rejects a strength outside 0 to 1', () {
+      final p = HapticPattern([_tap(0, 0.1)]);
+      expect(() => p.scaled(-0.5), throwsArgumentError);
+      expect(() => p.scaled(2), throwsArgumentError);
     });
 
     test('equal events make equal patterns', () {

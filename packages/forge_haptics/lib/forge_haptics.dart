@@ -11,7 +11,8 @@
 ///   or a platform haptic_kit does not support, every call does nothing, and
 ///   no call throws.
 /// - [HapticPattern]: [HapticEvent]s in time order, each a tap or a
-///   continuous vibration with an intensity and a sharpness (0 to 1). The
+///   continuous vibration with an intensity and a sharpness (0 to 1); a tap
+///   takes [HapticEvent.tapLength], and intensity 0 plays nothing. The
 ///   app builds its own from a list of events, or from
 ///   [HapticPattern.buzz] (sharp, full strength) and [HapticPattern.wave]
 ///   (soft, gliding from one strength to another), joined with
@@ -39,6 +40,8 @@
 /// - A pattern played often, such as one per gesture step, replaces the
 ///   last one without a gap or a click.
 /// - [HapticPlayer.stop] cuts a running wave at once on both platforms.
+/// - On an Android phone without amplitude control, a pattern plays as on
+///   and off with its rhythm intact ([KitHapticPlayer]).
 library;
 
 export 'src/fake_haptic_player.dart';

@@ -10,20 +10,25 @@ void main() {
 
   late List<MethodCall> calls;
   late bool hasVibrator;
+  late bool hasAmplitudeControl;
   late bool fails;
 
   setUp(() {
     calls = [];
     hasVibrator = true;
+    hasAmplitudeControl = true;
     fails = false;
     kit.HapticSettings.resetCapabilitiesCache();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_channel, (call) async {
           if (call.method == 'capabilities.query') {
-            return {'hasVibrator': hasVibrator};
+            return {
+              'hasVibrator': hasVibrator,
+              'hasAmplitudeControl': hasAmplitudeControl,
+            };
           }
-          if (fails) throw PlatformException(code: 'native_error');
           calls.add(call);
+          if (fails) throw PlatformException(code: 'native_error');
           return null;
         });
   });
@@ -97,11 +102,60 @@ void main() {
     expect(calls, isEmpty);
   });
 
+  test('leaves out events of intensity 0', () async {
+    final player = KitHapticPlayer();
+    final pattern = HapticPattern([
+      const HapticEvent(at: Duration.zero, intensity: 0, sharpness: 0.5),
+      const HapticEvent(
+        at: Duration(milliseconds: 20),
+        intensity: 0.5,
+        sharpness: 0.5,
+      ),
+    ]);
+    await player.play(pattern.scaled(0));
+    expect(calls, isEmpty);
+
+    await player.play(pattern);
+    expect((calls.single.arguments as Map)['events'], [
+      {
+        'intensity': 0.5,
+        'sharpness': 0.5,
+        'durationMs': 0,
+        'relativeTimeMs': 20,
+      },
+    ]);
+  });
+
+  test('without amplitude control, plays the rhythm as off and on', () async {
+    hasAmplitudeControl = false;
+    final player = KitHapticPlayer();
+    await player.play(
+      HapticPattern([
+        const HapticEvent(at: Duration.zero, intensity: 1, sharpness: 1),
+        const HapticEvent(
+          at: Duration(milliseconds: 50),
+          intensity: 0,
+          sharpness: 1,
+          duration: Duration(milliseconds: 30),
+        ),
+        const HapticEvent(
+          at: Duration(milliseconds: 100),
+          intensity: 0.3,
+          sharpness: 1,
+        ),
+      ]).then(HapticPattern.wave(const Duration(milliseconds: 50))),
+    );
+    expect(methods(), ['vibration.waveform']);
+    expect((calls.single.arguments as Map)['timingsMs'], [0, 20, 80, 70]);
+  });
+
   test('a failing or missing platform throws nothing', () async {
     fails = true;
     final player = KitHapticPlayer();
     await player.tap(HapticTap.light);
+    await player.play(HapticPattern.buzz(const Duration(milliseconds: 10)));
     await player.stop();
+    expect(methods(), ['haptic.impact', 'pattern.play', 'vibration.cancel']);
 
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_channel, null);

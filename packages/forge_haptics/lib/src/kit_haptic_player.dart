@@ -7,11 +7,19 @@ import 'haptic_player.dart';
 
 /// The [HapticPlayer] over haptic_kit.
 ///
-/// iOS plays a pattern through Core Haptics; an iPhone without it plays one
-/// impact as strong as the pattern's strongest event. Android plays it as
-/// a waveform of amplitudes, without sharpness, a tap as 20 ms. A device
-/// without a vibrator, and a platform haptic_kit does not support, play
-/// nothing.
+/// iOS plays a pattern through Core Haptics. Android plays it as a waveform
+/// of amplitudes, without sharpness, a tap as [HapticEvent.tapLength].
+/// Events of intensity 0 are left out, so they play nothing anywhere.
+///
+/// A device without amplitude control (Android below 8, an Android phone
+/// whose vibrator lacks it, an iPhone without Core Haptics) plays a pattern
+/// as on and off at its own strength: each event on for its length, the
+/// gaps off, so the rhythm stays and intensity and sharpness are lost. An
+/// iPhone without Core Haptics then plays one system vibration when the
+/// events add up to 200 ms or more, otherwise one tap.
+///
+/// A device without a vibrator, and a platform haptic_kit does not support,
+/// play nothing.
 class KitHapticPlayer implements HapticPlayer {
   bool _enabled = true;
 
@@ -26,16 +34,26 @@ class KitHapticPlayer implements HapticPlayer {
 
   @override
   Future<void> tap(HapticTap tap) => _whenAble(
-    () => switch (tap) {
+    (_) => switch (tap) {
       HapticTap.light => kit.Haptics.impact(kit.HapticImpactStyle.light),
       HapticTap.selection => kit.Haptics.selection(),
     },
   );
 
   @override
-  Future<void> play(HapticPattern pattern) => _whenAble(() {
+  Future<void> play(HapticPattern pattern) => _whenAble((device) async {
+    final events = [
+      for (final e in pattern.events)
+        if (e.intensity > 0) e,
+    ];
+    if (events.isEmpty) return;
+    // haptic_kit reads a waveform without amplitudes as off and on, starting
+    // with off, so the pattern's own events would play the wrong parts.
+    if (!device.hasAmplitudeControl) {
+      return kit.Vibration.vibrateWaveform(timings: _onAndOff(events));
+    }
     final builder = kit.HapticPattern.builder();
-    for (final e in pattern.events) {
+    for (final e in events) {
       builder.addEvent(
         kit.HapticEvent(
           intensity: e.intensity,
@@ -51,12 +69,30 @@ class KitHapticPlayer implements HapticPlayer {
   @override
   Future<void> stop() => _quietly(kit.Vibration.cancel);
 
-  Future<void> _whenAble(Future<void> Function() call) => _quietly(() async {
+  Future<void> _whenAble(
+    Future<void> Function(kit.HapticCapabilities device) call,
+  ) => _quietly(() async {
     if (!_enabled) return;
-    if (!(await kit.HapticSettings.capabilities).hasVibrator) return;
-    if (!_enabled) return;
-    await call();
+    final device = await kit.HapticSettings.capabilities;
+    if (!device.hasVibrator || !_enabled) return;
+    await call(device);
   });
+
+  /// Off, on, off, on…: the gap before each event, then the event; events
+  /// back to back make one on.
+  static List<Duration> _onAndOff(List<HapticEvent> events) {
+    final timings = <Duration>[];
+    var free = Duration.zero;
+    for (final e in events) {
+      if (timings.isNotEmpty && e.at == free) {
+        timings.last += e.end - e.at;
+      } else {
+        timings.addAll([e.at - free, e.end - e.at]);
+      }
+      free = e.end;
+    }
+    return timings;
+  }
 
   // A haptic is never worth an error: one that cannot play is skipped.
   static Future<void> _quietly(Future<void> Function() call) async {
