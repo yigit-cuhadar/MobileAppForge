@@ -1,0 +1,22 @@
+name: forge_sun
+description: Sunrise, sunset and civil twilight from an approximate location or the time zone, computed on the device.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_timezone: ^5.1.1
+  forge_core:
+    path: ../forge_core
+  geolocator: ^14.1.2
+  get_it: ^9.3.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
