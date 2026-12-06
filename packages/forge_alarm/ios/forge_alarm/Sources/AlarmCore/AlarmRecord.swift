@@ -127,15 +127,27 @@ public struct AlarmRecord: Codable, Equatable, Sendable {
     return true
   }
 
-  /// At launch the process that would ring it is a new one: an alarm
-  /// that was ringing, or came due while no process ran, is stopped (it
-  /// rang no more than [rangAt] says). Whether it changed.
+  /// How late a ring may still sound, in seconds. A suspended process
+  /// fires its timer only once it runs again, possibly hours on.
+  public static let lateLimit: TimeInterval = 120
+
+  /// Misses a next ring due more than [grace] seconds before [now]: it is
+  /// stopped without sounding, so [rangAt] stays as it was (nil when it
+  /// never rang). Whether it changed.
+  @discardableResult
+  public mutating func miss(at now: Date, grace: TimeInterval) -> Bool {
+    guard let next = nextRingAt, now.timeIntervalSince(next) > grace else { return false }
+    phase = .stopped
+    return true
+  }
+
+  /// At launch the process that would ring it is a new one: an alarm that
+  /// was ringing is stopped and keeps its [rangAt]; one whose next ring
+  /// came due while no process ran is missed. Whether it changed.
   @discardableResult
   public mutating func catchUp(at now: Date) -> Bool {
     if phase == .alerting { return stop() }
-    guard let next = nextRingAt, next <= now else { return false }
-    phase = .stopped
-    return true
+    return miss(at: now, grace: 0)
   }
 
   /// The record for Dart's `AlarmStatus`: times in milliseconds since the

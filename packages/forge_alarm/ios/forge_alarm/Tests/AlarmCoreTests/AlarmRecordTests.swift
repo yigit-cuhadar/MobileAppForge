@@ -106,6 +106,38 @@ final class AlarmRecordTests: XCTestCase {
     XCTAssertEqual(r.phase, .stopped)
   }
 
+  func testARingWithinTheLateLimitIsNotMissed() {
+    var r = record()
+    XCTAssertFalse(r.miss(at: at + AlarmRecord.lateLimit, grace: AlarmRecord.lateLimit))
+    XCTAssertEqual(r.phase, .scheduled)
+  }
+
+  func testALateRingIsMissed() {
+    var r = record()
+    XCTAssertTrue(r.miss(at: at + AlarmRecord.lateLimit + 1, grace: AlarmRecord.lateLimit))
+    XCTAssertEqual(r.phase, .stopped)
+    XCTAssertNil(r.rangAt, "it never rang")
+    XCTAssertFalse(r.ring(at: at + 600), "a missed alarm stays stopped")
+  }
+
+  func testALateSnoozeIsMissedAndKeepsItsFirstRing() {
+    var r = record()
+    r.ring(at: at)
+    r.snooze(at: at)
+    XCTAssertFalse(r.miss(at: at + 540 + 60, grace: AlarmRecord.lateLimit))
+    XCTAssertTrue(r.miss(at: at + 540 + 3600, grace: AlarmRecord.lateLimit))
+    XCTAssertEqual(r.phase, .stopped)
+    XCTAssertEqual(r.rangAt, at)
+  }
+
+  func testOnlyANextRingIsMissed() {
+    var r = record()
+    XCTAssertFalse(r.miss(at: at - 600, grace: 0), "not due")
+    r.ring(at: at)
+    XCTAssertFalse(r.miss(at: at + 3600, grace: 0), "ringing")
+    XCTAssertEqual(r.phase, .alerting)
+  }
+
   func testRampRisesEvenlyInDecibels() {
     XCTAssertEqual(tone.volume(after: 0), AlarmTone.floor, accuracy: 1e-6)
     XCTAssertEqual(tone.volume(after: 30), 0.1, accuracy: 1e-4)

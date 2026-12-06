@@ -1,6 +1,7 @@
 import AVFoundation
 import AlarmCore
 import Foundation
+import UIKit
 import UserNotifications
 import os
 
@@ -33,6 +34,9 @@ final class InAppAlarm {
   private static let rampStep: DispatchTimeInterval = .milliseconds(250)
   /// How long after a tone that did not start it is tried once more.
   private static let retryDelay: DispatchTimeInterval = .seconds(1)
+  /// How often a stopped tone is tried again while the alarm rings: a call
+  /// that interrupted it often sends no end.
+  private static let restartEvery: DispatchTimeInterval = .seconds(5)
 
   /// The file path of a Flutter asset of the app; set by the plugin.
   var assetPath: (String) -> String? = { _ in nil }
@@ -43,10 +47,14 @@ final class InAppAlarm {
   private var rampTimer: DispatchSourceTimer?
   private var player: AVAudioPlayer?
   private var ringingSince: Date?
-  /// Whether ringing set the audio session's category, to undo after.
-  private var ownsSession = false
+  /// The session ringing replaced with `playback`, to give back after.
+  private var replacedSession: ReplacedSession?
   /// Whether ringing sent a `playAndRecord` session's output to the speaker.
   private var overridesOutput = false
+  /// Tries the tone again while the alarm rings without it.
+  private var restartTimer: DispatchSourceTimer?
+  /// Whether the notification sounds, as the tone does not.
+  private var notificationSounds = false
   private var started = false
   private var observers: [NSObjectProtocol] = []
   /// The status streams of the app's engines, by their plugin: each is
@@ -189,9 +197,16 @@ final class InAppAlarm {
   private func fire() {
     timer?.cancel()
     timer = nil
-    guard let next = record?.nextRingAt else { return }
+    guard var next = record, let due = next.nextRingAt else { return }
+    let now = Date()
     // A wall clock set back since arming: wait on.
-    guard next <= Date() else { return arm() }
+    guard due <= now else { return arm() }
+    // A process suspended past the time fires on resuming: too late to wake.
+    if next.miss(at: now, grace: AlarmRecord.lateLimit) {
+      log.error("Missed: the timer fired \(now.timeIntervalSince(due), privacy: .public) s late")
+      record = next
+      return
+    }
     ring()
   }
 
@@ -205,7 +220,8 @@ final class InAppAlarm {
   }
 
   /// Plays the tone; one that does not start is tried once more a moment
-  /// later, if the alarm still alerts then.
+  /// later, if the alarm still alerts then, and after that the alarm rings
+  /// without it (`toneStopped`).
   private func sound(_ tone: AlarmTone) {
     guard !play(tone) else { return }
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.retryDelay) { [weak self] in
@@ -213,9 +229,35 @@ final class InAppAlarm {
         guard let self, self.player == nil, let record = self.record,
           record.phase == .alerting
         else { return }
-        self.play(record.tone)
+        if !self.play(record.tone) { self.toneStopped() }
       }
     }
+  }
+
+  /// The alarm rings on without its tone: the notification sounds instead,
+  /// once until the tone plays again, and the tone is tried again every
+  /// [restartEvery] and when the app becomes active.
+  private func toneStopped() {
+    guard let record, record.phase == .alerting else { return }
+    if !notificationSounds {
+      notificationSounds = true
+      post(record, sound: notificationSound(record.tone))
+    }
+    guard restartTimer == nil else { return }
+    let timer = DispatchSource.makeTimerSource(queue: .main)
+    timer.schedule(deadline: .now() + Self.restartEvery, repeating: Self.restartEvery)
+    timer.setEventHandler { [weak self] in
+      MainActor.assumeIsolated { self?.resumeSound() }
+    }
+    restartTimer = timer
+    timer.resume()
+  }
+
+  /// The tone plays: no more restarts, and a later stop sounds again.
+  private func toneStarted() {
+    restartTimer?.cancel()
+    restartTimer = nil
+    notificationSounds = false
   }
 
   /// Whether the tone started.
@@ -238,6 +280,7 @@ final class InAppAlarm {
       self.player = player
       ringingSince = Date()
       rise(tone)
+      toneStarted()
       return true
     } catch {
       log.error("The tone did not start: \(error.localizedDescription, privacy: .public)")
@@ -267,7 +310,7 @@ final class InAppAlarm {
   /// Plays through the app's audio session as it stands when it already
   /// plays (a recording in `playAndRecord`, say), so nothing it runs is
   /// stopped; otherwise sets `playback`, which sounds through the silent
-  /// switch, for the ring's length.
+  /// switch, for the ring's length, and gives back the session it found.
   ///
   /// A `playAndRecord` session without `defaultToSpeaker` plays through
   /// the earpiece: then the ring sends it to the speaker and gives it back
@@ -276,8 +319,10 @@ final class InAppAlarm {
   private func activateSession() throws {
     let session = AVAudioSession.sharedInstance()
     if session.category != .playAndRecord && session.category != .playback {
+      let replaced = ReplacedSession(
+        category: session.category, mode: session.mode, options: session.categoryOptions)
       try session.setCategory(.playback, mode: .default, options: [])
-      ownsSession = true
+      replacedSession = replaced
     }
     try session.setActive(true)
     if session.category == .playAndRecord, !overridesOutput,
@@ -292,6 +337,9 @@ final class InAppAlarm {
   private func silence() {
     rampTimer?.cancel()
     rampTimer = nil
+    restartTimer?.cancel()
+    restartTimer = nil
+    notificationSounds = false
     player?.stop()
     player = nil
     ringingSince = nil
@@ -301,19 +349,26 @@ final class InAppAlarm {
       try? session.overrideOutputAudioPort(.none)
     }
     // Only a session still in the category ringing set is the alarm's to
-    // end: after a media services reset another part of the app (a
-    // recording) may have set its own since.
-    if ownsSession {
-      ownsSession = false
+    // give back: another part of the app (a night's recording) may have
+    // set its own since.
+    if let replaced = replacedSession {
+      replacedSession = nil
       if session.category == .playback {
         try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        do {
+          try session.setCategory(replaced.category, mode: replaced.mode, options: replaced.options)
+        } catch {
+          log.error("Session not restored: \(error.localizedDescription, privacy: .public)")
+        }
       }
     }
     removeNotification()
   }
 
-  /// A call or another app's audio stops the tone; it plays on after, and
-  /// after the media services reset.
+  /// A call or another app's audio stops the tone: the alarm rings on
+  /// without it until it plays again, at the interruption's end, when the
+  /// app becomes active or on the restart timer. So too after the media
+  /// services reset.
   private func observeAudio() {
     guard observers.isEmpty else { return }
     let center = NotificationCenter.default
@@ -323,8 +378,19 @@ final class InAppAlarm {
       ) { [weak self] notification in
         guard
           let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-          AVAudioSession.InterruptionType(rawValue: raw) == .ended
+          let type = AVAudioSession.InterruptionType(rawValue: raw)
         else { return }
+        MainActor.assumeIsolated {
+          switch type {
+          case .began: self?.toneStopped()
+          case .ended: self?.resumeSound()
+          @unknown default: break
+          }
+        }
+      },
+      center.addObserver(
+        forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+      ) { [weak self] _ in
         MainActor.assumeIsolated { self?.resumeSound() }
       },
       center.addObserver(
@@ -333,7 +399,8 @@ final class InAppAlarm {
         MainActor.assumeIsolated {
           guard let self else { return }
           self.player = nil
-          self.ownsSession = false
+          // The reset session is the system's default, not one to give back.
+          self.replacedSession = nil
           self.overridesOutput = false
           self.resumeSound()
         }
@@ -341,11 +408,12 @@ final class InAppAlarm {
     ]
   }
 
+  /// Plays the tone again while the alarm rings without it.
   private func resumeSound() {
-    guard let record, record.phase == .alerting else { return }
+    guard let record, record.phase == .alerting, player?.isPlaying != true else { return }
     if let player {
       try? AVAudioSession.sharedInstance().setActive(true)
-      if player.play() { return }
+      if player.play() { return toneStarted() }
       self.player = nil
     }
     sound(record.tone)
@@ -372,12 +440,14 @@ final class InAppAlarm {
     }
   }
 
-  private func post(_ record: AlarmRecord) {
+  /// Posts the ringing notification, or replaces it. It has a [sound] only
+  /// while the tone does not play.
+  private func post(_ record: AlarmRecord, sound: UNNotificationSound? = nil) {
     let content = UNMutableNotificationContent()
     content.title = record.look.title
     content.categoryIdentifier = record.canSnooze ? Self.snoozeCategory : Self.stopCategory
     content.interruptionLevel = .timeSensitive
-    // No sound: the app plays the tone.
+    content.sound = sound
     notifications.add(
       UNNotificationRequest(identifier: Self.notificationID, content: content, trigger: nil)
     ) { [log] error in
@@ -387,9 +457,46 @@ final class InAppAlarm {
     }
   }
 
+  /// The tone as a notification sound when it fits the system's limits
+  /// (PCM, IMA4, µ-law or a-law in WAV, CAF or AIFF, under 30 seconds),
+  /// copied to `Library/Sounds`, where notifications find sounds; otherwise
+  /// the default sound.
+  private func notificationSound(_ tone: AlarmTone) -> UNNotificationSound {
+    guard let path = assetPath(tone.asset) else { return .default }
+    let url = URL(fileURLWithPath: path)
+    let fileType = url.pathExtension.lowercased()
+    guard ["wav", "caf", "aif", "aiff"].contains(fileType),
+      let file = try? AVAudioFile(forReading: url),
+      [kAudioFormatLinearPCM, kAudioFormatAppleIMA4, kAudioFormatULaw, kAudioFormatALaw]
+        .contains(file.fileFormat.streamDescription.pointee.mFormatID),
+      Double(file.length) / file.fileFormat.sampleRate < 30
+    else { return .default }
+    let name = "forge_alarm." + tone.asset.replacingOccurrences(of: "/", with: "_")
+    let files = FileManager.default
+    do {
+      let sounds = try files.url(
+        for: .libraryDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+      ).appendingPathComponent("Sounds")
+      try files.createDirectory(at: sounds, withIntermediateDirectories: true)
+      let copy = sounds.appendingPathComponent(name)
+      if files.fileExists(atPath: copy.path) { try files.removeItem(at: copy) }
+      try files.copyItem(at: url, to: copy)
+    } catch {
+      log.error("Tone not copied: \(error.localizedDescription, privacy: .public)")
+      return .default
+    }
+    return UNNotificationSound(named: UNNotificationSoundName(name))
+  }
+
   private func removeNotification() {
     notifications.removePendingNotificationRequests(withIdentifiers: [Self.notificationID])
     notifications.removeDeliveredNotifications(withIdentifiers: [Self.notificationID])
+  }
+
+  private struct ReplacedSession {
+    let category: AVAudioSession.Category
+    let mode: AVAudioSession.Mode
+    let options: AVAudioSession.CategoryOptions
   }
 
   private static func name(_ status: UNAuthorizationStatus) -> String {

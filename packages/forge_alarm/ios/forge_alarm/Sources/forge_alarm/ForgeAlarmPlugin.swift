@@ -84,13 +84,13 @@ public class ForgeAlarmPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
   // MARK: The ringing notification
 
   /// With the app open its own screen rings: the notification goes to the
-  /// list only.
+  /// list only, with its sound when it has one (the tone does not play).
   public func userNotificationCenter(
     _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
     guard InAppAlarm.owns(notification.request) else { return }
-    completionHandler([.list])
+    completionHandler(notification.request.content.sound == nil ? [.list] : [.list, .sound])
   }
 
   public func userNotificationCenter(

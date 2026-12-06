@@ -14,18 +14,29 @@
 /// - It rings only while the app's process lives: in the background
 ///   something must keep it running, such as a recording audio session
 ///   during a measured night. A native wall-clock timer rings it, so the
-///   Flutter engine need not run. A process that starts after the alarm
-///   came due, or while it rang, finds it [AlarmState.stopped]; nothing
-///   rang meanwhile, which [AlarmStatus.rangAt] tells.
+///   Flutter engine need not run. It never rings late: a process that
+///   starts after the alarm came due, or a timer that fires more than two
+///   minutes late (the process was suspended), finds it
+///   [AlarmState.stopped] without ringing; [AlarmStatus.rangAt] stays as it
+///   was. One ringing when its process ended is stopped too, and keeps its
+///   [AlarmStatus.rangAt].
 /// - The tone plays through the app's audio session as it stands when that
-///   is `playAndRecord` (with `defaultToSpeaker`, or it plays at the
-///   earpiece) or `playback`, so a recording goes on; otherwise it sets
-///   `playback` while it rings. Both sound through the silent switch. The
-///   media volume is the ceiling of the ramp.
-/// - The notification plays no sound: the tone is the app's. Snooze works
-///   on a locked phone; Stop opens the app, which sees
+///   is `playAndRecord` or `playback`, so a recording goes on; a
+///   `playAndRecord` session that plays at the earpiece is sent to the
+///   speaker while it rings. Otherwise it sets `playback` while it rings
+///   and then gives back the session it found. Both sound through the
+///   silent switch. The media volume is the ceiling of the ramp.
+/// - The notification plays no sound while the tone plays. When the tone
+///   does not start, or a call or another app stops it, the notification
+///   sounds instead, once: the tone itself when it is a notification sound
+///   (PCM, IMA4, µ-law or a-law in WAV, CAF or AIFF, under 30 seconds),
+///   otherwise the default sound, at the ringer's volume and muted by the
+///   silent switch. The tone is tried again when the interruption
+///   ends, when the app becomes active and every few seconds.
+/// - Snooze works on a locked phone; Stop opens the app, which sees
 ///   [AlarmState.stopped]. With the app open the notification goes only to
-///   the list, as the app's own screen rings. When the app is not allowed
+///   the list, as the app's own screen rings, with its sound when it has
+///   one. When the app is not allowed
 ///   notifications the alarm still rings, without them.
 ///
 /// ## App setup (iOS)
