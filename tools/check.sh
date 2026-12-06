@@ -26,6 +26,10 @@ for p in "$@"; do
     dart format --output=none --set-exit-if-changed lib $([ -d test ] && echo test)
     $tool analyze
     if [ -d test ] && [ -n "$(ls test)" ]; then $tool test; fi
+    # The Swift core's tests, the epoch fixture among them; macOS only.
+    if [ "$p" = forge_night_capture ] && [ "$(uname)" = Darwin ]; then
+      FORGE_NIGHT_CAPTURE_CORE=1 swift test --package-path ios/forge_night_capture
+    fi
     # Local-day logic: run again in a zone with daylight saving time, as
     # CI runs in UTC.
     if [ "$p" = forge_health ]; then TZ=Europe/Berlin $tool test; fi
