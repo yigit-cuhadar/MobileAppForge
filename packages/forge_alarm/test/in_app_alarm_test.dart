@@ -40,6 +40,7 @@ void main() {
         window: const Duration(minutes: 30),
         snooze: const Duration(minutes: 9),
         snoozeLimit: 3,
+        snoozeUntil: at.add(const Duration(hours: 1)),
         look: look,
         tone: tone,
       );
@@ -49,6 +50,7 @@ void main() {
         'window': 1800000,
         'snooze': 540000,
         'snoozeLimit': 3,
+        'snoozeUntil': at.millisecondsSinceEpoch + 3600000,
         'title': 'Wake up',
         'snoozeLabel': 'Snooze',
         'stopLabel': 'Stop',
@@ -70,6 +72,7 @@ void main() {
       );
       expect((calls.single.arguments as Map)['window'], isNull);
       expect((calls.single.arguments as Map)['snoozeLimit'], isNull);
+      expect((calls.single.arguments as Map)['snoozeUntil'], isNull);
     });
 
     test('notifications reads the permission by name', () async {
@@ -93,6 +96,7 @@ void main() {
         'canSnooze': false,
         'ringsAgainAt': at.millisecondsSinceEpoch + 300000,
         'snooze': 300000,
+        'snoozeUntil': at.millisecondsSinceEpoch + 3600000,
       };
       expect(
         await alarm.status(),
@@ -104,6 +108,7 @@ void main() {
           snoozes: 2,
           ringsAgainAt: at.add(const Duration(minutes: 5)).toLocal(),
           snooze: const Duration(minutes: 5),
+          snoozeUntil: at.add(const Duration(hours: 1)).toLocal(),
         ),
       );
     });

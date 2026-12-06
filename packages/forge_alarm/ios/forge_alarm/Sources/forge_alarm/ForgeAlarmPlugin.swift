@@ -4,9 +4,9 @@ import UIKit
 import UserNotifications
 
 /// Channels: `forge_alarm` ("notifications", "requestNotifications",
-/// "schedule" ({at, window, snooze, snoozeLimit, title, snoozeLabel,
-/// stopLabel, tone, ramp}), "ringNow", "snooze", "cancel", "status") and
-/// the event channel `forge_alarm/status`, which sends the status at once
+/// "schedule" ({at, window, snooze, snoozeLimit, snoozeUntil, title,
+/// snoozeLabel, stopLabel, tone, ramp}), "ringNow", "snooze", "cancel",
+/// "status") and the event channel `forge_alarm/status`, which sends the status at once
 /// and on every change. Failures carry the codes of Dart's `AlarmError`.
 ///
 /// The ringing notification's actions arrive through the app delegate,
@@ -62,6 +62,9 @@ public class ForgeAlarmPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
             at: Date(timeIntervalSince1970: Double(at) / 1000),
             window: (args["window"] as? Int).map { Double($0) / 1000 },
             snooze: Double(snooze) / 1000, snoozeLimit: args["snoozeLimit"] as? Int,
+            snoozeUntil: (args["snoozeUntil"] as? Int).map {
+              Date(timeIntervalSince1970: Double($0) / 1000)
+            },
             look: AlarmLook(title: title, snooze: snoozeLabel, stop: stopLabel),
             tone: AlarmTone(asset: tone, ramp: Double(ramp) / 1000))
         }
@@ -102,7 +105,7 @@ public class ForgeAlarmPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     DispatchQueue.main.async {
       MainActor.assumeIsolated {
         switch action {
-        case InAppAlarm.snoozeAction: InAppAlarm.shared.snooze()
+        case InAppAlarm.snoozeAction: InAppAlarm.shared.snoozeFromNotification()
         case InAppAlarm.stopAction: InAppAlarm.shared.stop()
         // A tap on the notification opens the app on its ringing screen.
         default: break

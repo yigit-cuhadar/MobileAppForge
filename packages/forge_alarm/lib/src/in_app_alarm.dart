@@ -81,6 +81,7 @@ class AlarmStatus extends Equatable {
     this.canSnooze = false,
     this.ringsAgainAt,
     this.snooze,
+    this.snoozeUntil,
   });
 
   static const none = AlarmStatus(state: AlarmState.none);
@@ -98,7 +99,8 @@ class AlarmStatus extends Equatable {
   final int snoozes;
 
   /// Whether it rings now and may be snoozed: false once the snooze limit
-  /// is reached.
+  /// is reached, or when a snooze would end after [snoozeUntil]. A new
+  /// status comes when the deadline turns it false.
   final bool canSnooze;
 
   /// When the snoozed alarm rings again; null unless snoozed.
@@ -106,6 +108,9 @@ class AlarmStatus extends Equatable {
 
   /// The snooze it was scheduled with; null with no alarm.
   final Duration? snooze;
+
+  /// The snooze deadline it was scheduled with; null for none.
+  final DateTime? snoozeUntil;
 
   factory AlarmStatus._fromMap(Map<Object?, Object?> map) {
     DateTime? time(Object? ms) =>
@@ -121,6 +126,7 @@ class AlarmStatus extends Equatable {
       canSnooze: map['canSnooze'] as bool? ?? false,
       ringsAgainAt: time(map['ringsAgainAt']),
       snooze: length(map['snooze']),
+      snoozeUntil: time(map['snoozeUntil']),
     );
   }
 
@@ -134,6 +140,7 @@ class AlarmStatus extends Equatable {
     canSnooze,
     ringsAgainAt,
     snooze,
+    snoozeUntil,
   ];
 }
 
@@ -161,14 +168,19 @@ class InAppAlarm {
 
   /// Sets the alarm at [at], replacing any alarm set before, ringing or
   /// not. [window] is kept for the app's smart wake. Snooze rings it again
-  /// after [snooze]; after [snoozeLimit] snoozes (none when null) only
-  /// Stop is offered. Fails with [AlarmError.failed] when [tone]'s asset
-  /// is not in the app.
+  /// after [snooze]; after [snoozeLimit] snoozes (none when null), or once
+  /// a snooze would ring again after [snoozeUntil] (none when null), only
+  /// Stop is offered, in the app's status and in the notification, and a
+  /// Snooze still tapped is refused: the alarm rings on. An [at] more than
+  /// 2 minutes in the past ends as [AlarmState.stopped] without ringing; a
+  /// later one rings at once. Fails with [AlarmError.failed] when [tone]'s
+  /// asset is not in the app.
   Future<void> schedule({
     required DateTime at,
     Duration? window,
     required Duration snooze,
     int? snoozeLimit,
+    DateTime? snoozeUntil,
     required AlarmLook look,
     required AlarmTone tone,
   }) => _invoke<void>('schedule', {
@@ -176,6 +188,7 @@ class InAppAlarm {
     'window': window?.inMilliseconds,
     'snooze': snooze.inMilliseconds,
     'snoozeLimit': snoozeLimit,
+    'snoozeUntil': snoozeUntil?.millisecondsSinceEpoch,
     'title': look.title,
     'snoozeLabel': look.snooze,
     'stopLabel': look.stop,
@@ -188,7 +201,7 @@ class InAppAlarm {
   Future<void> ringNow() => _invoke<void>('ringNow');
 
   /// Snoozes the ringing alarm, as its notification's Snooze does; an
-  /// alarm not ringing, or past its snooze limit ([AlarmStatus.canSnooze]),
+  /// alarm not ringing, or that may not snooze ([AlarmStatus.canSnooze]),
   /// is left as it is.
   Future<void> snooze() => _invoke<void>('snooze');
 

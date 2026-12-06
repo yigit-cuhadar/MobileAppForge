@@ -56,6 +56,8 @@ public struct AlarmRecord: Codable, Equatable, Sendable {
   public var snooze: TimeInterval
   /// Snoozes allowed before only Stop is offered; nil for no limit.
   public var snoozeLimit: Int?
+  /// The latest a snoozed ring may come; nil for none.
+  public var snoozeUntil: Date?
   public var look: AlarmLook
   public var tone: AlarmTone
   public var phase: AlarmPhase = .scheduled
@@ -66,21 +68,31 @@ public struct AlarmRecord: Codable, Equatable, Sendable {
   public var snoozedAt: Date?
 
   public init(
-    at: Date, window: TimeInterval?, snooze: TimeInterval, snoozeLimit: Int?, look: AlarmLook,
-    tone: AlarmTone
+    at: Date, window: TimeInterval?, snooze: TimeInterval, snoozeLimit: Int?, snoozeUntil: Date?,
+    look: AlarmLook, tone: AlarmTone
   ) {
     self.at = at
     self.fireAt = at
     self.window = window
     self.snooze = snooze
     self.snoozeLimit = snoozeLimit
+    self.snoozeUntil = snoozeUntil
     self.look = look
     self.tone = tone
   }
 
-  /// Whether it rings now and may still be snoozed.
-  public var canSnooze: Bool {
-    phase == .alerting && (snoozeLimit.map { snoozes < $0 } ?? true)
+  /// Whether it rings at [now] and may still be snoozed: under the snooze
+  /// limit, and the snooze would end by [snoozeUntil].
+  public func canSnooze(at now: Date) -> Bool {
+    guard phase == .alerting, snoozeLimit.map({ snoozes < $0 }) ?? true else { return false }
+    return snoozeUntil.map { now.addingTimeInterval(snooze) <= $0 } ?? true
+  }
+
+  /// When [snoozeUntil] ends snoozing while it rings: the notification
+  /// then offers Stop only. Nil without a deadline or when not ringing.
+  public var snoozeClosesAt: Date? {
+    guard phase == .alerting, let snoozeUntil else { return nil }
+    return snoozeUntil.addingTimeInterval(-snooze)
   }
 
   /// When the snoozed alarm rings again; nil unless snoozed.
@@ -112,7 +124,7 @@ public struct AlarmRecord: Codable, Equatable, Sendable {
   /// whether it changed.
   @discardableResult
   public mutating func snooze(at now: Date) -> Bool {
-    guard canSnooze else { return false }
+    guard canSnooze(at: now) else { return false }
     snoozes += 1
     snoozedAt = now
     phase = .snoozed
@@ -143,26 +155,48 @@ public struct AlarmRecord: Codable, Equatable, Sendable {
 
   /// At launch the process that would ring it is a new one: an alarm that
   /// was ringing is stopped and keeps its [rangAt]; one whose next ring
-  /// came due while no process ran is missed. Whether it changed.
+  /// came due more than [lateLimit] ago, while no process ran, is missed,
+  /// as a timer that fires late is. Whether it changed.
   @discardableResult
   public mutating func catchUp(at now: Date) -> Bool {
     if phase == .alerting { return stop() }
-    return miss(at: now, grace: 0)
+    return miss(at: now, grace: Self.lateLimit)
   }
 
-  /// The record for Dart's `AlarmStatus`: times in milliseconds since the
-  /// epoch, the window and the snooze in milliseconds.
-  public var channelMap: [String: Any] {
+  /// What the timer of the next ring does when it fires at [now].
+  public enum Firing: Equatable, Sendable {
+    /// No next ring.
+    case none
+    /// Not due: the wall clock was set back since arming. Arm again.
+    case wait
+    /// Due more than [lateLimit] ago, as when the process was suspended
+    /// past it: now stopped without sounding.
+    case missed
+    /// Ring now.
+    case ring
+  }
+
+  /// The timer fired at [now]: waits, misses (and stops) or rings.
+  public mutating func fire(at now: Date) -> Firing {
+    guard let due = nextRingAt else { return .none }
+    guard due <= now else { return .wait }
+    return miss(at: now, grace: Self.lateLimit) ? .missed : .ring
+  }
+
+  /// The record at [now] for Dart's `AlarmStatus`: times in milliseconds
+  /// since the epoch, the window and the snooze in milliseconds.
+  public func channelMap(at now: Date) -> [String: Any] {
     var map: [String: Any] = [
       "state": phase.rawValue,
       "at": Self.millis(at),
       "snoozes": snoozes,
-      "canSnooze": canSnooze,
+      "canSnooze": canSnooze(at: now),
       "snooze": Int((snooze * 1000).rounded()),
     ]
     if let window { map["window"] = Int((window * 1000).rounded()) }
     if let rangAt { map["rangAt"] = Self.millis(rangAt) }
     if let ringsAgainAt { map["ringsAgainAt"] = Self.millis(ringsAgainAt) }
+    if let snoozeUntil { map["snoozeUntil"] = Self.millis(snoozeUntil) }
     return map
   }
 
