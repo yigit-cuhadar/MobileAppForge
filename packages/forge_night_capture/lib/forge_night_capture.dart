@@ -19,10 +19,11 @@
 ///   from backup and writable while the phone is locked.
 /// - The audio session: play-and-record in measurement mode while the
 ///   night records. When it ends (stop, the 14-hour limit, or a start that
-///   fails) the session is set back as the night found it. Only a session
-///   the app had not set (`soloAmbient`) is deactivated, so other apps'
-///   audio resumes; one the app had set stays active, as something of the
-///   app's may still play through it. An interruption only pauses the
+///   fails) the session is set back as the night found it at its start,
+///   whatever interruptions, route changes or media services resets came
+///   between. Only a session the app had not set (`soloAmbient`) is
+///   deactivated, so other apps' audio resumes; one the app had set stays
+///   active, as something of the app's may still play through it. An interruption only pauses the
 ///   night; recovery runs in a new process, whose session was never set.
 /// - Clips: every loud stretch keeps its file, up to 2000 a night. They
 ///   grow with the night's sound, about 11 KB a second (some 25 MB on a
