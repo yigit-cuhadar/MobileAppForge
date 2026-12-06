@@ -14,9 +14,8 @@ let core = Target.target(name: "AlarmCore")
 
 let package = Package(
     name: "forge_alarm",
-    platforms: [
-        .iOS("15.0")
-    ],
+    // The core alone builds and tests on the Mac running them.
+    platforms: coreOnly ? [.macOS("13.0")] : [.iOS("15.0")],
     products: [
         .library(
             name: "forge-alarm",
