@@ -97,6 +97,15 @@ final class NightSession {
   private var segmenter = Segmenter()
   private var segment: (writer: SegmentWriter, file: String)?
   private var segmentsStarted = 0
+  /// The session as the night found it, for [releaseAudioSession].
+  private var previousSession: PreviousSession?
+
+  private struct PreviousSession {
+    let category: AVAudioSession.Category
+    let mode: AVAudioSession.Mode
+    let options: AVAudioSession.CategoryOptions
+    let noSystemAlerts: Bool
+  }
 
   init(folder: URL, queue: DispatchQueue, onLimit: @escaping () -> Void) {
     self.folder = folder
@@ -236,6 +245,9 @@ final class NightSession {
 
   private func configureAudioSession() throws {
     let session = AVAudioSession.sharedInstance()
+    previousSession = PreviousSession(
+      category: session.category, mode: session.mode, options: session.categoryOptions,
+      noSystemAlerts: session.prefersNoInterruptionsFromSystemAlerts)
     try session.setCategory(
       .playAndRecord, mode: .measurement, options: [.mixWithOthers, .defaultToSpeaker])
     // An incoming call's ringing does not interrupt; answering it does.
@@ -243,28 +255,35 @@ final class NightSession {
     try session.setActive(true)
   }
 
-  /// Gives the session back as the system starts it (`soloAmbient`,
-  /// default mode, no options, system alerts allowed), so nothing played
+  /// Gives back the session as the night found it, so nothing played
   /// after the night inherits its play-and-record measurement mode. Only
   /// once the engine is off and `running` is false: never under a night
   /// that records.
+  ///
+  /// It deactivates only a session the app had not set (`soloAmbient`), so
+  /// other apps' audio resumes; one the app had set may still play (sleep
+  /// sounds, an alarm), and deactivating would stop it.
   private func releaseAudioSession() {
     dispatchPrecondition(condition: .onQueue(queue))
     guard !running, engine == nil else {
       log.error("Session not released: the night still records")
       return
     }
+    guard let previous = previousSession else { return }
+    previousSession = nil
     let session = AVAudioSession.sharedInstance()
-    do {
-      try session.setActive(false, options: .notifyOthersOnDeactivation)
-    } catch {
-      log.error("Session not deactivated: \(error.localizedDescription)")
+    if previous.category == .soloAmbient {
+      do {
+        try session.setActive(false, options: .notifyOthersOnDeactivation)
+      } catch {
+        log.error("Session not deactivated: \(error.localizedDescription)")
+      }
     }
     do {
-      try session.setPrefersNoInterruptionsFromSystemAlerts(false)
-      try session.setCategory(.soloAmbient, mode: .default, options: [])
+      try session.setPrefersNoInterruptionsFromSystemAlerts(previous.noSystemAlerts)
+      try session.setCategory(previous.category, mode: previous.mode, options: previous.options)
     } catch {
-      log.error("Session not reset: \(error.localizedDescription)")
+      log.error("Session not restored: \(error.localizedDescription)")
     }
   }
 

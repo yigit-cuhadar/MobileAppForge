@@ -18,11 +18,16 @@
 ///   forge_sleep's `NightLog`, into the folder the app passes, excluded
 ///   from backup and writable while the phone is locked.
 /// - The audio session: play-and-record in measurement mode while the
-///   night records. When it ends (stop or the 14-hour limit) the session
-///   is deactivated and set back to the system's start (`soloAmbient`,
-///   default mode), so the app's sounds after the night choose their
-///   own. An interruption only pauses the night; recovery runs in a new
-///   process, whose session was never set.
+///   night records. When it ends (stop, the 14-hour limit, or a start that
+///   fails) the session is set back as the night found it. Only a session
+///   the app had not set (`soloAmbient`) is deactivated, so other apps'
+///   audio resumes; one the app had set stays active, as something of the
+///   app's may still play through it. An interruption only pauses the
+///   night; recovery runs in a new process, whose session was never set.
+/// - Clips: every loud stretch keeps its file, up to 2000 a night. They
+///   grow with the night's sound, about 11 KB a second (some 25 MB on a
+///   night of 600 stretches), and the package never deletes them: the app
+///   removes the clips it does not keep and a night's folder with it.
 ///
 /// ## App setup (iOS 26, Swift Package Manager)
 ///
