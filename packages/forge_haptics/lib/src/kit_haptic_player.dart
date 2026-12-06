@@ -12,11 +12,12 @@ import 'haptic_player.dart';
 /// Events of intensity 0 are left out, so they play nothing anywhere.
 ///
 /// A device without amplitude control (Android below 8, an Android phone
-/// whose vibrator lacks it, an iPhone without Core Haptics) plays a pattern
-/// as on and off at its own strength: each event on for its length, the
-/// gaps off, so the rhythm stays and intensity and sharpness are lost. An
-/// iPhone without Core Haptics then plays one system vibration when the
-/// events add up to 200 ms or more, otherwise one tap.
+/// whose vibrator lacks it, an iPhone without Core Haptics) plays
+/// [HapticPattern.toTaps] at its own strength: a continuous vibration, or a
+/// run of them such as a wave, is one tap at its start, so a soft long wave
+/// does not become a long buzz; taps keep their rhythm, and intensity and
+/// sharpness are lost. An iPhone without Core Haptics then plays one system
+/// vibration when the taps add up to 200 ms or more, otherwise one tap.
 ///
 /// A device without a vibrator, and a platform haptic_kit does not support,
 /// play nothing.
@@ -42,16 +43,18 @@ class KitHapticPlayer implements HapticPlayer {
 
   @override
   Future<void> play(HapticPattern pattern) => _whenAble((device) async {
+    // haptic_kit reads a waveform without amplitudes as off and on, starting
+    // with off, so the pattern's own events would play the wrong parts.
+    if (!device.hasAmplitudeControl) {
+      final taps = pattern.toTaps();
+      if (taps == null) return;
+      return kit.Vibration.vibrateWaveform(timings: _onAndOff(taps.events));
+    }
     final events = [
       for (final e in pattern.events)
         if (e.intensity > 0) e,
     ];
     if (events.isEmpty) return;
-    // haptic_kit reads a waveform without amplitudes as off and on, starting
-    // with off, so the pattern's own events would play the wrong parts.
-    if (!device.hasAmplitudeControl) {
-      return kit.Vibration.vibrateWaveform(timings: _onAndOff(events));
-    }
     final builder = kit.HapticPattern.builder();
     for (final e in events) {
       builder.addEvent(

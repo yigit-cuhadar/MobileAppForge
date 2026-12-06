@@ -142,6 +142,28 @@ class HapticPattern extends Equatable {
     ]);
   }
 
+  /// This pattern for a device that cannot vary strength: each continuous
+  /// vibration, or run of them back to back such as a wave, becomes one tap
+  /// at its start; taps stay as they are, at their own times. Events of
+  /// intensity 0 are left out, and so is an event that starts inside a tap
+  /// made here. Null when nothing is left to play.
+  HapticPattern? toTaps() {
+    final taps = <HapticEvent>[];
+    var free = Duration.zero;
+    HapticEvent? run;
+    for (final e in events) {
+      final continues =
+          run != null && e.duration > Duration.zero && e.at == run.end;
+      run = e.duration > Duration.zero && e.intensity > 0 ? e : null;
+      if (continues || e.intensity == 0 || e.at < free) continue;
+      taps.add(
+        HapticEvent(at: e.at, intensity: e.intensity, sharpness: e.sharpness),
+      );
+      free = taps.last.end;
+    }
+    return taps.isEmpty ? null : HapticPattern(taps);
+  }
+
   @override
   List<Object> get props => [events];
 

@@ -126,7 +126,7 @@ void main() {
     ]);
   });
 
-  test('without amplitude control, plays the rhythm as off and on', () async {
+  test('without amplitude control, plays the rhythm as taps', () async {
     hasAmplitudeControl = false;
     final player = KitHapticPlayer();
     await player.play(
@@ -146,7 +146,7 @@ void main() {
       ]).then(HapticPattern.wave(const Duration(milliseconds: 50))),
     );
     expect(methods(), ['vibration.waveform']);
-    expect((calls.single.arguments as Map)['timingsMs'], [0, 20, 80, 70]);
+    expect((calls.single.arguments as Map)['timingsMs'], [0, 20, 80, 40]);
   });
 
   test('a failing or missing platform throws nothing', () async {
