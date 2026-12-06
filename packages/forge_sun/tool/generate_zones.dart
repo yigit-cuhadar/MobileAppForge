@@ -1,13 +1,13 @@
 // Writes lib/src/zone_table.g.dart from the time zone database's files in
-// this folder: every zone of zone1970.tab at its principal location; the
-// zones zone.tab adds (per country, such as Europe/Oslo) at theirs; and
-// the remaining links of links.zi (the `L` lines of tzdata.zi, such as
-// Asia/Calcutta) at their target's.
+// this folder: every zone of zone.tab (one or more per country, such as
+// Europe/Oslo) at its principal location, and the links of links.zi (the
+// `L` lines of tzdata.zi, such as Asia/Calcutta) at their target's.
 //
-// The three files come from tzdb 2023c, as the Python `tzdata` package
-// ships it; they are public domain. To update, copy zone1970.tab, zone.tab
-// and the header and `L` lines of tzdata.zi from a newer release
-// (https://data.iana.org/time-zones/), then from the package root run:
+// Both files come from tzdb 2026f; they are public domain. To update,
+// copy zone.tab, and the version line, the public-domain line and the `L`
+// lines of tzdata.zi, from a newer release
+// (https://data.iana.org/time-zones/releases/), then from the package
+// root run:
 //
 //   dart run tool/generate_zones.dart && dart format lib/src/zone_table.g.dart
 //
@@ -21,12 +21,10 @@ void main() {
       .first
       .replaceFirst('# version ', '');
   final places = <String, (double, double)>{};
-  for (final file in ['tool/zone1970.tab', 'tool/zone.tab']) {
-    for (final line in File(file).readAsLinesSync()) {
-      if (line.startsWith('#') || line.trim().isEmpty) continue;
-      final columns = line.split('\t');
-      places.putIfAbsent(columns[2], () => _coordinates(columns[1]));
-    }
+  for (final line in File('tool/zone.tab').readAsLinesSync()) {
+    if (line.startsWith('#') || line.trim().isEmpty) continue;
+    final columns = line.split('\t');
+    places.putIfAbsent(columns[2], () => _coordinates(columns[1]));
   }
   for (final line in File('tool/links.zi').readAsLinesSync()) {
     if (!line.startsWith('L ')) continue;

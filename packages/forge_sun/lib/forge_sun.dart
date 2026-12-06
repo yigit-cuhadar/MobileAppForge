@@ -4,14 +4,15 @@
 ///
 /// The place is an approximate location fix or, without one, the time
 /// zone's estimate: [zonePlace] gives the coordinates of an IANA zone's
-/// main city from the time zone database's `zone1970.tab` (then
-/// `zone.tab` and its links), bundled as a Dart table that
-/// `tool/generate_zones.dart` writes. A [Place] says its [PlaceSource].
+/// main city from the time zone database's `zone.tab` and its links
+/// (tzdb 2026f), bundled as a Dart table that `tool/generate_zones.dart`
+/// writes. A [Place] says its [PlaceSource].
 ///
 /// `import 'package:forge_sun/sun.dart'` is the pure Dart part, for a
 /// domain layer. Register `SunModule()` for the [Locator] in `sl`
 /// ([DeviceLocator], over geolocator and flutter_timezone): it reports
-/// [LocationAccess], asks for location while in use, reads one
+/// [LocationAccess] (see [Locator.access] for what only a request
+/// tells), asks for location while in use, reads one
 /// approximate fix and the device's time zone, and opens the settings.
 ///
 /// Setup outside Dart, approximate location only:

@@ -17,16 +17,24 @@ class DeviceLocator implements Locator {
       _access(await Geolocator.checkPermission());
 
   @override
-  Future<LocationAccess> request() async =>
-      _access(await Geolocator.requestPermission());
+  Future<LocationAccess> request() async {
+    final access = await _access(await Geolocator.requestPermission());
+    // On iOS a request answers "denied" only when it could not prompt:
+    // location is restricted by parental controls or device management.
+    return access == LocationAccess.askable &&
+            defaultTargetPlatform == TargetPlatform.iOS
+        ? LocationAccess.refused
+        : access;
+  }
 
   Future<LocationAccess> _access(LocationPermission permission) async {
     if (!await Geolocator.isLocationServiceEnabled()) return LocationAccess.off;
     return switch (permission) {
       LocationPermission.whileInUse ||
       LocationPermission.always => LocationAccess.allowed,
-      // On iOS "denied" is not asked yet; on Android the prompt shows
-      // again until it is refused for good.
+      // On iOS "denied" is not asked yet, or restricted. Android checks
+      // say "denied" even once it is refused for good; only a request
+      // tells.
       LocationPermission.denied => LocationAccess.askable,
       LocationPermission.deniedForever ||
       LocationPermission.unableToDetermine => LocationAccess.refused,

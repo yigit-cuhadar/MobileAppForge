@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_sun/sun.dart';
 
 void main() {
-  test('a zone of zone1970.tab is at its main city', () {
+  test('a zone of zone.tab is at its main city', () {
     expect(
       zonePlace('Europe/Istanbul'),
       const Place(
@@ -22,6 +22,10 @@ void main() {
       closeTo(-58.45, 1e-4),
     );
     expect(zonePlace('America/Argentina/Buenos_Aires')?.latitude, -34.6);
+  });
+
+  test('a zone added since 2023 is placed', () {
+    expect(zonePlace('America/Coyhaique')?.latitude, closeTo(-45.5667, 1e-4));
   });
 
   test('a country zone of zone.tab keeps its own city', () {

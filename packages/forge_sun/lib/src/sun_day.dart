@@ -24,16 +24,33 @@ class SunDay extends Equatable {
 
   /// The sun on [date]'s year, month and day (its time and zone are
   /// ignored) at [latitude] and [longitude] in degrees, north and east
-  /// positive, by NOAA's solar calculator: the day around that date's
-  /// solar noon at the place, which is its local calendar day wherever
-  /// the clock keeps within a few hours of the sun.
+  /// positive, where clocks are [utcOffset] ahead of UTC on that date, by
+  /// NOAA's solar calculator: the day around the solar noon nearest that
+  /// date's local noon, so places past the date line (UTC+13, UTC+14)
+  /// get their own day.
   factory SunDay.on(
     DateTime date, {
     required double latitude,
     required double longitude,
+    required Duration utcOffset,
   }) {
-    final midnight = DateTime.utc(date.year, date.month, date.day);
-    final noon = _noon(midnight, longitude);
+    final localNoon = DateTime.utc(
+      date.year,
+      date.month,
+      date.day,
+      12,
+    ).subtract(utcOffset);
+    late DateTime midnight, noon;
+    for (final shift in const [-1, 0, 1]) {
+      final day = DateTime.utc(date.year, date.month, date.day + shift);
+      final candidate = _noon(day, longitude);
+      if (shift == -1 ||
+          candidate.difference(localNoon).abs() <
+              noon.difference(localNoon).abs()) {
+        midnight = day;
+        noon = candidate;
+      }
+    }
     final position = _position(_julian(noon));
     final horizon = _hourAngle(latitude, position.declination, _sunriseZenith);
     if (horizon.isNaN) {
@@ -74,13 +91,6 @@ class SunDay extends Equatable {
   final DateTime? civilDawn;
   final DateTime? civilDusk;
   final Polar? polar;
-
-  /// From sunrise to sunset: all day in polar day, none in polar night.
-  Duration get dayLength => switch (polar) {
-    Polar.day => const Duration(days: 1),
-    Polar.night => Duration.zero,
-    null => sunset!.difference(sunrise!),
-  };
 
   @override
   List<Object?> get props => [sunrise, sunset, civilDawn, civilDusk, polar];
@@ -146,7 +156,7 @@ double _cosHourAngle(double latitude, double declination, double zenith) {
 double _hourAngle(double latitude, double declination, double zenith) =>
     _deg(math.acos(_cosHourAngle(latitude, declination, zenith)));
 
-/// Solar noon on [midnight]'s date at [longitude], refined once.
+/// Solar noon on [midnight]'s UTC date at [longitude], refined twice.
 DateTime _noon(DateTime midnight, double longitude) {
   var noon = _minutesAfter(midnight, 720 - 4 * longitude);
   for (var i = 0; i < 2; i++) {
