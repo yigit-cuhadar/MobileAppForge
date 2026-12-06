@@ -70,7 +70,7 @@ final class MorningTests: XCTestCase {
     XCTAssertEqual(events.map { $0["kind"] as? String }, ["snoring", "noise", "noise"])
     // The failed file is noise, and the pass went on.
     XCTAssertEqual(failed, [name(2)])
-    // Three clips fit under the cap: all are kept.
+    // Every sound keeps its clip, the failed one too.
     XCTAssertEqual(events.compactMap { $0["clip"] as? String }, [name(1), name(2), name(3)])
   }
 
@@ -85,20 +85,17 @@ final class MorningTests: XCTestCase {
     XCTAssertEqual(classifier.asked, [])
   }
 
-  func testKeepsThirtyClipsAndDeletesTheRest() throws {
-    try writeNight(35)
-    for n in 1...35 { classifier.answers[name(n)] = [:] }
+  func testKeepsEveryClipAcrossChunks() throws {
+    try writeNight(Morning.chunk + 10)
+    for n in 1...Morning.chunk + 10 { classifier.answers[name(n)] = [:] }
     try Morning.run(logURL: logURL, classifier: classifier)
     let clips = try events().compactMap { $0["clip"] as? String }
-    XCTAssertEqual(clips.count, 30)
-    // Noise by peak: the loudest are the first (-1 dB, -2 dB, ...).
-    XCTAssertEqual(Set(clips), Set((1...30).map(name)))
-    for n in 1...30 { XCTAssertTrue(exists(name(n))) }
-    for n in 31...35 { XCTAssertFalse(exists(name(n))) }
+    XCTAssertEqual(clips, (1...Morning.chunk + 10).map(name))
+    for n in 1...Morning.chunk + 10 { XCTAssertTrue(exists(name(n))) }
   }
 
-  func testTheCapHoldsAfterAPartialWrite() throws {
-    // A pass killed after writing 29 kept clips for sounds 1-29.
+  func testGoesOnAfterAPartialWrite() throws {
+    // A pass killed after writing the events of sounds 1-29.
     try writeNight(35)
     var done = ""
     for n in 1...29 {
@@ -111,7 +108,7 @@ final class MorningTests: XCTestCase {
     for n in 30...35 { classifier.answers[name(n)] = ["snoring": 0.9] }
     try Morning.run(logURL: logURL, classifier: classifier)
     let clips = try events().compactMap { $0["clip"] as? String }
-    XCTAssertEqual(clips.count, 30)
+    XCTAssertEqual(clips, (1...35).map(name))
     XCTAssertEqual(classifier.asked, (30...35).map(name))
   }
 

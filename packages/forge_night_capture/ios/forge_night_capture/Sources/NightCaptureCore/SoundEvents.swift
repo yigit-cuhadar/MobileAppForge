@@ -26,10 +26,9 @@ public struct SoundEvent: Equatable {
 }
 
 /// The morning pass's decisions, after the microphone is off: which
-/// segments still need an event, what each one is, and which clips stay.
+/// segments still need an event and what each one is.
 public enum MorningPass {
   static let confident = 0.6
-  public static let clipLimit = 30
 
   /// A `sound` line of the log.
   public struct Sound: Equatable {
@@ -67,11 +66,6 @@ public enum MorningPass {
     }
   }
 
-  /// How many clips the log's `event` lines keep already.
-  public static func keptCount(log text: String) -> Int {
-    parse(text).filter { $0["type"] as? String == "event" && $0["clip"] is String }.count
-  }
-
   /// The `end` line from the log's `stop` line; nil without one, or when
   /// it has its `end` already.
   public static func end(log text: String) -> String? {
@@ -106,29 +100,13 @@ public enum MorningPass {
       confidence: best.value, peak: segment.peak)
   }
 
-  /// The `event` lines, in the order given, each with its clip, and how
-  /// many clips they keep: at most [budget], labelled events first by
-  /// confidence, then noise by peak, and only files that exist.
-  public static func lines(
-    _ classified: [(sound: Sound, event: SoundEvent, fileExists: Bool)], budget: Int
-  ) -> (text: String, kept: Int) {
-    let ranked = classified.indices
-      .filter { classified[$0].fileExists }
-      .sorted { a, b in
-        let (x, y) = (classified[a].event, classified[b].event)
-        switch (x.confidence, y.confidence) {
-        case (let p?, let q?): return p != q ? p > q : a < b
-        case (.some, nil): return true
-        case (nil, .some): return false
-        case (nil, nil): return x.peak != y.peak ? x.peak > y.peak : a < b
-        }
-      }
-    let kept = Set(ranked.prefix(max(0, budget)))
-    let text = classified.indices.map { index in
-      NightLog.event(
-        classified[index].event, clip: kept.contains(index) ? classified[index].sound.file : nil)
-    }.joined()
-    return (text, kept.count)
+  /// The `event` lines, in the order given, each with its clip when the
+  /// file exists.
+  public static func lines(_ classified: [(sound: Sound, event: SoundEvent, fileExists: Bool)])
+    -> String
+  {
+    classified.map { NightLog.event($0.event, clip: $0.fileExists ? $0.sound.file : nil) }
+      .joined()
   }
 
   private static func parse(_ text: String) -> [[String: Any]] {

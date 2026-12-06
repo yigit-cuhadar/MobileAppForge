@@ -79,9 +79,8 @@ import 'package:forge_core/forge_core.dart';
 ///      otherwise (or when its file could not be classified) `noise`.
 ///    - `label`: the classifier's own label, or null for `noise`;
 ///      `confidence`: 0-1, or null for `noise`.
-///    - `clip`: the segment's file name when it is kept, or null. At most 30
-///      are kept a night: within each chunk, labelled events first by
-///      confidence, then noise by peak, while fewer than 30 are kept.
+///    - `clip`: the segment's file name, or null when the file is missing
+///      (or the log could not be written as the pass went).
 /// 7. `end`, once, last:
 ///    `{"type":"end","i":960,"reason":"stopped","offset":"+03:00","battery":0.61,"charging":true}`
 ///    - `i`: the number of epoch indexes the session covered (the next index

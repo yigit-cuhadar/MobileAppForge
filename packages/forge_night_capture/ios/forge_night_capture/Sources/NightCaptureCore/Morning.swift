@@ -28,7 +28,6 @@ public enum Morning {
     let folder = logURL.deletingLastPathComponent()
     let text = try read(logURL)
     var pending = MorningPass.pending(log: text)
-    var budget = MorningPass.clipLimit - MorningPass.keptCount(log: text)
     var failure: Error?
     while !pending.isEmpty {
       guard keepGoing() else { return false }
@@ -46,14 +45,12 @@ public enum Morning {
         )
       }
       guard keepGoing() else { return false }
-      let lines = MorningPass.lines(classified, budget: budget)
       do {
-        try append(lines.text, to: logURL)
+        try append(MorningPass.lines(classified), to: logURL)
       } catch {
         failure = error
         break
       }
-      budget -= lines.kept
       pending.removeFirst(classified.count)
     }
     if failure != nil {
@@ -63,7 +60,7 @@ public enum Morning {
           fileExists: false
         )
       }
-      try? append(MorningPass.lines(noise, budget: 0).text, to: logURL)
+      try? append(MorningPass.lines(noise), to: logURL)
     }
     let after = (try? read(logURL)) ?? text
     let base = String(logURL.deletingPathExtension().lastPathComponent)
