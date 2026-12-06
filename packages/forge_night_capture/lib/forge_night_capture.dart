@@ -17,6 +17,12 @@
 ///   next active. It writes night log version 1, documented in
 ///   forge_sleep's `NightLog`, into the folder the app passes, excluded
 ///   from backup and writable while the phone is locked.
+/// - The audio session: play-and-record in measurement mode while the
+///   night records. When it ends (stop or the 14-hour limit) the session
+///   is deactivated and set back to the system's start (`soloAmbient`,
+///   default mode), so the app's sounds after the night choose their
+///   own. An interruption only pauses the night; recovery runs in a new
+///   process, whose session was never set.
 ///
 /// ## App setup (iOS 26, Swift Package Manager)
 ///

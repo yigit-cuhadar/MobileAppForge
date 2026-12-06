@@ -139,7 +139,7 @@ final class NightSession {
       try? file?.close()
       file = nil
       try? FileManager.default.removeItem(at: logURL)
-      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      releaseAudioSession()
       throw CaptureError.audioUnavailable("Not started: \(error.localizedDescription)")
     }
     running = true
@@ -152,8 +152,8 @@ final class NightSession {
     timer.resume()
   }
 
-  /// Ends the capture: the open segment closes, the engine and the audio
-  /// session go off, and the `stop` line holds what the `end` line will
+  /// Ends the capture (a stop, or the 14-hour limit): the open segment
+  /// closes, the engine and the audio session go off, and the `stop` line holds what the `end` line will
   /// carry once the morning pass has classified the night (`Finisher`).
   func endCapture(reason: NightLog.EndReason, battery: Battery) {
     dispatchPrecondition(condition: .onQueue(queue))
@@ -169,7 +169,7 @@ final class NightSession {
     for observer in observers { NotificationCenter.default.removeObserver(observer) }
     observers = []
     stopEngine()
-    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    releaseAudioSession()
     write(
       NightLog.stop(
         i: end.i, reason: reason, at: Date(), battery: battery.level, charging: battery.charging))
@@ -241,6 +241,31 @@ final class NightSession {
     // An incoming call's ringing does not interrupt; answering it does.
     try session.setPrefersNoInterruptionsFromSystemAlerts(true)
     try session.setActive(true)
+  }
+
+  /// Gives the session back as the system starts it (`soloAmbient`,
+  /// default mode, no options, system alerts allowed), so nothing played
+  /// after the night inherits its play-and-record measurement mode. Only
+  /// once the engine is off and `running` is false: never under a night
+  /// that records.
+  private func releaseAudioSession() {
+    dispatchPrecondition(condition: .onQueue(queue))
+    guard !running, engine == nil else {
+      log.error("Session not released: the night still records")
+      return
+    }
+    let session = AVAudioSession.sharedInstance()
+    do {
+      try session.setActive(false, options: .notifyOthersOnDeactivation)
+    } catch {
+      log.error("Session not deactivated: \(error.localizedDescription)")
+    }
+    do {
+      try session.setPrefersNoInterruptionsFromSystemAlerts(false)
+      try session.setCategory(.soloAmbient, mode: .default, options: [])
+    } catch {
+      log.error("Session not reset: \(error.localizedDescription)")
+    }
   }
 
   private func startEngine() throws {
