@@ -162,6 +162,36 @@ void main() {
       await b.cancel();
     });
 
+    test('a listen while the last cancel completes keeps its stream', () async {
+      var listens = 0;
+      var cancels = 0;
+      late MockStreamHandlerEventSink native;
+      messenger.setMockStreamHandler(
+        events,
+        MockStreamHandler.inline(
+          onListen: (_, sink) {
+            listens++;
+            native = sink;
+          },
+          onCancel: (_) => cancels++,
+        ),
+      );
+      final first = alarm.changes.listen((_) {});
+      await pumpEventQueue();
+      final cancelling = first.cancel();
+      final second = <AlarmState>[];
+      final b = alarm.changes.listen((s) => second.add(s.state));
+      await cancelling;
+      await pumpEventQueue();
+      native.success({'state': 'none', 'snoozes': 0});
+      await pumpEventQueue();
+      await b.cancel();
+      await pumpEventQueue();
+      expect(second, [AlarmState.none]);
+      expect(listens, 2);
+      expect(cancels, 2, reason: 'the second native stream is cancelled');
+    });
+
     test('ringNow, snooze and cancel call through', () async {
       await alarm.ringNow();
       await alarm.snooze();

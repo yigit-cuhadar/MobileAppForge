@@ -229,10 +229,12 @@ class InAppAlarm {
               _last = status;
               _shared.add(status);
             }, onError: _shared.addError),
-        onCancel: () async {
+        // Cleared before the cancel completes: a listen meanwhile sets its own.
+        onCancel: () {
           _last = null;
-          await _native?.cancel();
+          final native = _native;
           _native = null;
+          unawaited(native?.cancel());
         },
       );
 
