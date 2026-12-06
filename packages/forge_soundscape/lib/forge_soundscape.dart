@@ -1,0 +1,65 @@
+/// Layered ambient sound over flutter_soloud: a mix of loop and scatter
+/// layers changed live without a gap, and a sleep timer that fades out.
+///
+/// ## Main pieces
+///
+/// - [SoundLayer]: a [LoopLayer] crossfades at random between seamless
+///   takes so no cycle is heard; a [ScatterLayer] plays one of many
+///   one-shots at random gaps, volumes and pans, never the same one twice
+///   running. The app builds them from its own manifest; files are asset
+///   keys, OGG or FLAC.
+/// - [SoundscapeEngine] plays a list of [MixLayer]s: [SoundscapeEngine.play],
+///   [SoundscapeEngine.add], [SoundscapeEngine.remove],
+///   [SoundscapeEngine.setVolume], [SoundscapeEngine.setTimer],
+///   [SoundscapeEngine.stop], and [SoundscapeEngine.states]. Every call
+///   that can fail returns a `Result`.
+/// - [SoundscapeSession]: the OS audio session, which the app implements.
+/// - [SoundscapeTiming]: the timer's and a stop's fades.
+///
+/// Each layer plays through its own flutter_soloud bus, and fades scale
+/// those buses: flutter_soloud's global volume is never touched, so the
+/// app's other flutter_soloud sounds are left alone.
+///
+/// ## App setup
+///
+/// iOS, `ios/Runner/Info.plist`, to play on with the phone locked:
+/// ```xml
+/// <key>UIBackgroundModes</key>
+/// <array><string>audio</string></array>
+/// ```
+/// While playing, the output device is kept running between sounds, which
+/// keeps the app awake in the background.
+///
+/// The [SoundscapeSession] the app passes sets the `AVAudioSession`: to play
+/// with the silent switch on and the screen locked, the `playback` category;
+/// beside a night recording, the recorder's `playAndRecord` with
+/// `mixWithOthers`, and no deactivation while the recorder runs. A session
+/// category set while recording can stop the recording, so the app gives
+/// the engine a session that agrees with whatever else holds it.
+///
+/// ## Checked only on a device
+///
+/// These are untried; none is claimed to work until checked on a phone:
+/// - Playback through flutter_soloud while the iOS session also records
+///   (`playAndRecord`, `mixWithOthers`, `measurement` mode): both run, the
+///   recording keeps its level, and nothing is heard in it that should not.
+/// - Starting and stopping a soundscape while a recording runs, in both
+///   orders, with neither interrupting the other.
+/// - Playback with the screen locked through a whole timer, including a
+///   scatter layer's silences, and the 30-second fade at the end.
+/// - A phone call or another app's audio interrupting playback, and
+///   playback coming back after it.
+/// - Crossfades between takes, and changes to the mix, without a click.
+/// - Android with the screen off: whether playback lasts the night without
+///   a foreground service.
+/// - Memory: files load whole into memory, decoded. The memory of a theme
+///   of four to six layers playing in the background is measured with the
+///   app's own files; if it is too much, loop takes stream from disk
+///   (`LoadMode.disk`) instead.
+library;
+
+export 'src/schedule.dart' show SoundscapeTiming;
+export 'src/sound_layer.dart';
+export 'src/soundscape_engine.dart';
+export 'src/soundscape_session.dart';
+export 'src/soundscape_state.dart';
