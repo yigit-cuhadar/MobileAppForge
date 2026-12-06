@@ -98,7 +98,7 @@ final class NightSession {
   private var segment: (writer: SegmentWriter, file: String)?
   private var segmentsStarted = 0
   /// The session as the night found it, for [releaseAudioSession].
-  private var previousSession: PreviousSession?
+  private var previousSession = FoundSession<PreviousSession>()
 
   private struct PreviousSession {
     let category: AVAudioSession.Category
@@ -245,9 +245,14 @@ final class NightSession {
 
   private func configureAudioSession() throws {
     let session = AVAudioSession.sharedInstance()
-    previousSession = PreviousSession(
-      category: session.category, mode: session.mode, options: session.categoryOptions,
-      noSystemAlerts: session.prefersNoInterruptionsFromSystemAlerts)
+    // A restart or resume keeps what the start saved. After a media
+    // services reset the session lost its configuration, but what the
+    // night found before it began is still what to give back.
+    previousSession.save {
+      PreviousSession(
+        category: session.category, mode: session.mode, options: session.categoryOptions,
+        noSystemAlerts: session.prefersNoInterruptionsFromSystemAlerts)
+    }
     try session.setCategory(
       .playAndRecord, mode: .measurement, options: [.mixWithOthers, .defaultToSpeaker])
     // An incoming call's ringing does not interrupt; answering it does.
@@ -269,8 +274,7 @@ final class NightSession {
       log.error("Session not released: the night still records")
       return
     }
-    guard let previous = previousSession else { return }
-    previousSession = nil
+    guard let previous = previousSession.take() else { return }
     let session = AVAudioSession.sharedInstance()
     if previous.category == .soloAmbient {
       do {
