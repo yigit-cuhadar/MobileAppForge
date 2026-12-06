@@ -1,6 +1,8 @@
 /// Sunrise, sunset and civil twilight for a date and a place, computed on
 /// the device by NOAA's solar calculator ([SunDay.on]); polar day and
-/// night are reported in [SunDay.polar], never thrown.
+/// night are reported in [SunDay.polar], never thrown. [MoonPhase.at]
+/// gives the moon's lit fraction, its age through the month and the side
+/// its lit limb is on, for an instant and a latitude.
 ///
 /// The place is an approximate location fix or, without one, the time
 /// zone's estimate: [zonePlace] gives the coordinates of an IANA zone's
