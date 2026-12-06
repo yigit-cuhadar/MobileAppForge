@@ -74,6 +74,12 @@ belongs to.
   app's `workflow/<topic>.md`.
 - A fact about this machine or these accounts goes in `LOCAL.md`, never in a
   repo: both repos may be public.
+- Every page made for the owner (a canvas, a studio, any other page) is a
+  file in the repo, committed in the same change. A claude.ai artifact is
+  only a published copy and opens only for the Claude account that
+  published it: wherever its link is written, the file's path is written
+  too, never the link alone, and a session on another account publishes
+  the file again and replaces the link.
 - Markdown files are only these, in the forge and in every app; paths are
   from the repo's root. A new one is allowed only when none of them fits:
   add its row here in the same change (a rule change, so its own PR).
