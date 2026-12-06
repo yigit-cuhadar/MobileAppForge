@@ -224,8 +224,8 @@ final class InAppAlarm {
     }
   }
 
-  /// Rings with the tone; one that does not start is tried once more a
-  /// moment later, and after that the notification sounds instead.
+  /// Rings with the tone; while it does not play, the notification sounds
+  /// instead and the tone is tried again at every check ([RingSound]).
   private func ring() {
     guard var next = record, next.ring(at: Date()) else { return }
     timer?.cancel()

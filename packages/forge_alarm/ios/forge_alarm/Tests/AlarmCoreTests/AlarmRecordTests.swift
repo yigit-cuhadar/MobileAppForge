@@ -176,13 +176,13 @@ final class AlarmRecordTests: XCTestCase {
 
   func testARingWithinTheLateLimitIsNotMissed() {
     var r = record()
-    XCTAssertFalse(r.miss(at: at + AlarmRecord.lateLimit, grace: AlarmRecord.lateLimit))
+    XCTAssertFalse(r.miss(at: at + AlarmRecord.lateLimit))
     XCTAssertEqual(r.phase, .scheduled)
   }
 
   func testALateRingIsMissed() {
     var r = record()
-    XCTAssertTrue(r.miss(at: at + AlarmRecord.lateLimit + 1, grace: AlarmRecord.lateLimit))
+    XCTAssertTrue(r.miss(at: at + AlarmRecord.lateLimit + 1))
     XCTAssertEqual(r.phase, .stopped)
     XCTAssertNil(r.rangAt, "it never rang")
     XCTAssertFalse(r.ring(at: at + 600), "a missed alarm stays stopped")
@@ -192,17 +192,17 @@ final class AlarmRecordTests: XCTestCase {
     var r = record()
     r.ring(at: at)
     r.snooze(at: at)
-    XCTAssertFalse(r.miss(at: at + 540 + 60, grace: AlarmRecord.lateLimit))
-    XCTAssertTrue(r.miss(at: at + 540 + 3600, grace: AlarmRecord.lateLimit))
+    XCTAssertFalse(r.miss(at: at + 540 + 60))
+    XCTAssertTrue(r.miss(at: at + 540 + 3600))
     XCTAssertEqual(r.phase, .stopped)
     XCTAssertEqual(r.rangAt, at)
   }
 
   func testOnlyANextRingIsMissed() {
     var r = record()
-    XCTAssertFalse(r.miss(at: at - 600, grace: 0), "not due")
+    XCTAssertFalse(r.miss(at: at - 600), "not due")
     r.ring(at: at)
-    XCTAssertFalse(r.miss(at: at + 3600, grace: 0), "ringing")
+    XCTAssertFalse(r.miss(at: at + 3600), "ringing")
     XCTAssertEqual(r.phase, .alerting)
   }
 
@@ -247,8 +247,8 @@ final class AlarmRecordTests: XCTestCase {
 
   func testARecordSavedWithoutADeadlineReads() throws {
     let r = record()
-    var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(r)) as! [String: Any]
-    json["snoozeUntil"] = nil
+    let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(r)) as! [String: Any]
+    XCTAssertNil(json["snoozeUntil"])
     let data = try JSONSerialization.data(withJSONObject: json)
     XCTAssertEqual(try JSONDecoder().decode(AlarmRecord.self, from: data), r)
   }

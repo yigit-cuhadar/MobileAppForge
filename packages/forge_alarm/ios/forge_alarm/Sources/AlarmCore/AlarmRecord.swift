@@ -143,12 +143,12 @@ public struct AlarmRecord: Codable, Equatable, Sendable {
   /// fires its timer only once it runs again, possibly hours on.
   public static let lateLimit: TimeInterval = 120
 
-  /// Misses a next ring due more than [grace] seconds before [now]: it is
+  /// Misses a next ring due more than [lateLimit] before [now]: it is
   /// stopped without sounding, so [rangAt] stays as it was (nil when it
   /// never rang). Whether it changed.
   @discardableResult
-  public mutating func miss(at now: Date, grace: TimeInterval) -> Bool {
-    guard let next = nextRingAt, now.timeIntervalSince(next) > grace else { return false }
+  public mutating func miss(at now: Date) -> Bool {
+    guard let next = nextRingAt, now.timeIntervalSince(next) > Self.lateLimit else { return false }
     phase = .stopped
     return true
   }
@@ -160,7 +160,7 @@ public struct AlarmRecord: Codable, Equatable, Sendable {
   @discardableResult
   public mutating func catchUp(at now: Date) -> Bool {
     if phase == .alerting { return stop() }
-    return miss(at: now, grace: Self.lateLimit)
+    return miss(at: now)
   }
 
   /// What the timer of the next ring does when it fires at [now].
@@ -180,7 +180,7 @@ public struct AlarmRecord: Codable, Equatable, Sendable {
   public mutating func fire(at now: Date) -> Firing {
     guard let due = nextRingAt else { return .none }
     guard due <= now else { return .wait }
-    return miss(at: now, grace: Self.lateLimit) ? .missed : .ring
+    return miss(at: now) ? .missed : .ring
   }
 
   /// The record at [now] for Dart's `AlarmStatus`: times in milliseconds

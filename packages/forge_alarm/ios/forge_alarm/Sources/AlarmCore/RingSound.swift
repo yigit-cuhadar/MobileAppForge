@@ -54,10 +54,12 @@ public struct RingSound: Equatable, Sendable {
   }
 
   /// With the tone [playing] or not at [now]: one that does not play is
-  /// started again with [restart] (whether it started) unless held. The
-  /// notification to post, if it changes.
+  /// started again with [restart] (whether it started). While held,
+  /// nothing changes: the notification stays as it is until the hold
+  /// ends. The notification to post, if it changes.
   public mutating func check(playing: Bool, at now: Date, restart: () -> Bool) -> Notification? {
-    if playing || (!held(at: now) && restart()) { return toneStarted() }
-    return toneStopped()
+    if playing { return toneStarted() }
+    if held(at: now) { return nil }
+    return restart() ? toneStarted() : toneStopped()
   }
 }

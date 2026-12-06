@@ -64,4 +64,13 @@ final class RingSoundTests: XCTestCase {
     XCTAssertFalse(sound.held(at: now + RingSound.hold))
     XCTAssertEqual(sound.check(playing: false, at: now + RingSound.hold) { true }, .silent)
   }
+
+  func testACheckWithinTheHoldDoesNotSoundTheNotification() {
+    var sound = RingSound()
+    sound.becameActive(at: now)
+    XCTAssertNil(
+      sound.check(playing: false, at: now + 1) { XCTFail("held"); return false })
+    XCTAssertFalse(sound.fallback)
+    XCTAssertEqual(sound.check(playing: false, at: now + RingSound.hold) { false }, .sounding)
+  }
 }
