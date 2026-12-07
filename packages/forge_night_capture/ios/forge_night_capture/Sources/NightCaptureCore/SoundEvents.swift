@@ -12,6 +12,21 @@ public enum SoundKind: String, CaseIterable {
     default: nil
     }
   }
+
+  /// The least confidence that names a kind.
+  static let confident = 0.6
+
+  /// The kept label with the highest confidence among a classifier's, if
+  /// it reaches 0.6; nil when none does.
+  public static func recognised(_ confidences: [String: Double])
+    -> (kind: SoundKind, label: String, confidence: Double)?
+  {
+    let best = confidences
+      .filter { of(label: $0.key) != nil }
+      .max { $0.value < $1.value || ($0.value == $1.value && $0.key > $1.key) }
+    guard let best, best.value >= confident, let kind = of(label: best.key) else { return nil }
+    return (kind, best.key, best.value)
+  }
 }
 
 /// A classified segment as the night log's `event` line holds it.
@@ -28,8 +43,6 @@ public struct SoundEvent: Equatable {
 /// The morning pass's decisions, after the microphone is off: which
 /// segments still need an event and what each one is.
 public enum MorningPass {
-  static let confident = 0.6
-
   /// A `sound` line of the log.
   public struct Sound: Equatable {
     public let segment: SoundSegment
@@ -87,17 +100,14 @@ public enum MorningPass {
   public static func event(_ segment: SoundSegment, confidences: [String: Double]?)
     -> SoundEvent
   {
-    let best = (confidences ?? [:])
-      .filter { SoundKind.of(label: $0.key) != nil }
-      .max { $0.value < $1.value || ($0.value == $1.value && $0.key > $1.key) }
-    guard let best, best.value >= confident, let kind = SoundKind.of(label: best.key) else {
+    guard let best = SoundKind.recognised(confidences ?? [:]) else {
       return SoundEvent(
         kind: .noise, at: segment.at, seconds: segment.seconds, label: nil, confidence: nil,
         peak: segment.peak)
     }
     return SoundEvent(
-      kind: kind, at: segment.at, seconds: segment.seconds, label: best.key,
-      confidence: best.value, peak: segment.peak)
+      kind: best.kind, at: segment.at, seconds: segment.seconds, label: best.label,
+      confidence: best.confidence, peak: segment.peak)
   }
 
   /// The `event` lines, in the order given, each with its clip when the

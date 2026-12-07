@@ -1,15 +1,32 @@
 import Flutter
+import NightCaptureCore
 import UIKit
 
 /// Channel `forge_night_capture`: "microphoneGranted", "requestMicrophone",
 /// "start" ({folder}), "stop", "setSoundsMuted" ({muted}), "status",
-/// "soundLabels" and "classify" ({logPath}). Failures carry
-/// the codes of Dart's `NightCaptureError`.
+/// "soundLabels", "classify" ({logPath}), "listen" ({id}) and "cancel"
+/// ({id}). Failures carry the codes of Dart's `NightCaptureError`.
+///
+/// While listening it calls Dart's "heard" ({id, level, kind}, kind a
+/// `SoundKind` raw value or null) and, if the listening stops on its own,
+/// "listenEnded" ({id, code, message}). Dart answers "heard" with true
+/// only for a listening it still has: any other answer (an engine after a
+/// hot restart, a cancelled id) stops the listening.
 public class ForgeNightCapturePlugin: NSObject, FlutterPlugin {
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
       name: "forge_night_capture", binaryMessenger: registrar.messenger())
-    registrar.addMethodCallDelegate(ForgeNightCapturePlugin(), channel: channel)
+    registrar.addMethodCallDelegate(ForgeNightCapturePlugin(channel: channel), channel: channel)
+  }
+
+  private let channel: FlutterMethodChannel
+
+  init(channel: FlutterMethodChannel) {
+    self.channel = channel
+  }
+
+  public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
+    MainActor.assumeIsolated { NightCapture.shared.stopAnyListening() }
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -37,11 +54,23 @@ public class ForgeNightCapturePlugin: NSObject, FlutterPlugin {
           guard let logPath = (call.arguments as? [String: Any])?["logPath"] as? String else {
             return result(FlutterError(code: "badArguments", message: "No logPath", details: nil))
           }
-          NightCapture.shared.classify(logPath: logPath) { result(nil) }
+          try NightCapture.shared.classify(logPath: logPath) { result(nil) }
         case "status":
           result(NightCapture.shared.status())
         case "soundLabels":
           result(try NightCapture.soundLabels())
+        case "listen":
+          guard let id = (call.arguments as? [String: Any])?["id"] as? String else {
+            return result(FlutterError(code: "badArguments", message: "No id", details: nil))
+          }
+          try listen(id: id)
+          result(nil)
+        case "cancel":
+          guard let id = (call.arguments as? [String: Any])?["id"] as? String else {
+            return result(FlutterError(code: "badArguments", message: "No id", details: nil))
+          }
+          NightCapture.shared.stopListening(id: id)
+          result(nil)
         default:
           result(FlutterMethodNotImplemented)
         }
@@ -53,6 +82,21 @@ public class ForgeNightCapturePlugin: NSObject, FlutterPlugin {
             code: CaptureError.audioUnavailable("").code, message: error.localizedDescription,
             details: nil))
       }
+    }
+  }
+
+  @MainActor private func listen(id: String) throws {
+    let channel = channel
+    try NightCapture.shared.listen(id: id) { level, kind in
+      let name: Any = kind?.rawValue ?? NSNull()
+      channel.invokeMethod("heard", arguments: ["id": id, "level": level, "kind": name]) {
+        answer in
+        guard answer as? Bool != true else { return }
+        MainActor.assumeIsolated { NightCapture.shared.stopListening(id: id) }
+      }
+    } failed: { error in
+      channel.invokeMethod(
+        "listenEnded", arguments: ["id": id, "code": error.code, "message": error.message])
     }
   }
 }
