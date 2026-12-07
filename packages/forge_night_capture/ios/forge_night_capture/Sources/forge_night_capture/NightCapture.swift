@@ -78,7 +78,7 @@ final class NightCapture: @unchecked Sendable {
   /// a night records, any morning pass runs, or another listening is on.
   @MainActor func listen(
     id: String,
-    emit: @escaping (_ level: Double, _ kind: SoundKind?) -> Void,
+    emit: @escaping (_ level: Double) -> Void,
     failed: @escaping (CaptureError) -> Void
   ) throws {
     guard Self.microphoneGranted else { throw CaptureError.microphoneDenied }

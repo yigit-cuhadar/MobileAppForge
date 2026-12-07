@@ -1,14 +1,13 @@
 /// An overnight microphone and motion session that writes a night log.
-/// iOS only for now.
+/// iOS only, except [NightCapture.listen], which also runs on Android.
 ///
 /// - [NightCapture]: the microphone permission, starting and stopping the
 ///   one session, its [CaptureStatus], the built-in sound classifier's
 ///   labels, and [NightCapture.recover] for logs a killed app left
 ///   unfinished.
 /// - [NightCapture.listen]: in the foreground and outside a night, the
-///   live sound level and the kind the classifier hears ([HeardKind]), for a moment of
-///   listening in the app (onboarding). iOS only; elsewhere the stream
-///   ends with `unsupported`.
+///   live sound level, for a moment of listening in the app (onboarding).
+///   iOS and Android.
 /// - The session is native: it keeps running and writing while no Dart
 ///   runs. Every 30 seconds an epoch of movement (accelerometer) and sound
 ///   level; loud stretches are cut into short files, except while the
@@ -40,6 +39,11 @@
 /// - `UIBackgroundModes` with `audio`: the recording keeps the app alive
 ///   while the phone is locked.
 /// - `NSMicrophoneUsageDescription`: the app's reason for listening.
+///
+/// ## Android setup
+///
+/// Only [NightCapture.listen] runs on Android. The package declares
+/// `RECORD_AUDIO`; the app asks for it before listening.
 library;
 
 export 'src/night_capture.dart';

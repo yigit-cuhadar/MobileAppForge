@@ -18,7 +18,7 @@ public enum SoundKind: String, CaseIterable {
 
   /// The kept label with the highest confidence among a classifier's, if
   /// it reaches 0.6; nil when none does.
-  public static func recognised(_ confidences: [String: Double])
+  static func recognised(_ confidences: [String: Double])
     -> (kind: SoundKind, label: String, confidence: Double)?
   {
     let best = confidences

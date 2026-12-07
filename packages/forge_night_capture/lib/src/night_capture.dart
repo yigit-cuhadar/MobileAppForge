@@ -3,17 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Why the session or [NightCapture.listen] could not start (or the
-/// classifier could not load). [unsupported]: listening off iOS.
-enum NightCaptureError {
-  alreadyRunning,
-  microphoneDenied,
-  audioUnavailable,
-  unsupported,
-}
+/// classifier could not load).
+enum NightCaptureError { alreadyRunning, microphoneDenied, audioUnavailable }
 
 final class NightCaptureException implements Exception {
   const NightCaptureException(this.code, [this.message]);
@@ -64,23 +58,18 @@ final class CaptureStatus {
   final bool listening;
 }
 
-/// A sound the classifier recognises, as night logs name them.
-enum HeardKind { snoring, cough, speech }
-
 /// A moment of [NightCapture.listen].
 final class Listening {
-  const Listening({required this.level, this.kind});
+  const Listening({required this.level});
 
   /// The mean level in dBFS since the last moment, as night logs measure
-  /// `levelMean`.
+  /// `levelMean`: the mean square of the samples (full scale 1),
+  /// 10 log10 of it, -120 for silence and at least -120.
   final double level;
-
-  /// What the classifier last recognised with a confidence of at least
-  /// 0.6; null for anything else, silence included.
-  final HeardKind? kind;
 }
 
-/// The one overnight session of the process, on iOS.
+/// The one overnight session of the process, on iOS; [listen] on iOS and
+/// Android.
 class NightCapture {
   const NightCapture();
 
@@ -135,28 +124,23 @@ class NightCapture {
   }
 
   /// While the app is in the foreground, about three times a second, the
-  /// sound level and the kind heard, until the subscription is cancelled.
-  /// It runs its own play-and-record audio session, in which haptics and
-  /// system sounds still play, and sets back the session it found when
-  /// cancelled. In the background it pauses; it goes on when the app is
-  /// active again.
+  /// sound level, until the subscription is cancelled. In the background it
+  /// pauses; it goes on when the app is active again.
   ///
-  /// The stream ends with a [NightCaptureException]: `unsupported` off
-  /// iOS, `alreadyRunning` while a night records or any night's sounds are
-  /// classified, `microphoneDenied`, or `audioUnavailable` when it cannot
-  /// listen. While it listens, [start] and [recover] throw
+  /// On iOS it runs its own play-and-record audio session, in which
+  /// haptics and system sounds still play, and sets back the session it
+  /// found when cancelled. On Android it records without the platform's
+  /// processing where the device offers that, and needs `RECORD_AUDIO`,
+  /// which the app requests: [requestMicrophone] is iOS only.
+  ///
+  /// The stream ends with a [NightCaptureException]: `alreadyRunning` while
+  /// a night records or any night's sounds are classified, or another
+  /// listening is on, `microphoneDenied`, or `audioUnavailable` when it
+  /// cannot listen. While it listens, [start] and [recover] throw
   /// `alreadyRunning`. One listening at a time: once the subscription's
   /// cancel completes, the next may start. Each call is its own listening,
   /// and a late cancel of an earlier one never stops a later one.
   Stream<Listening> listen() {
-    if (defaultTargetPlatform != TargetPlatform.iOS) {
-      return Stream.error(
-        const NightCaptureException(
-          NightCaptureError.unsupported,
-          'Listening runs on iOS only',
-        ),
-      );
-    }
     final id = '${DateTime.now().microsecondsSinceEpoch}-${++_lastId}';
     late final StreamController<Listening> controller;
     controller = StreamController<Listening>(
@@ -188,14 +172,7 @@ class NightCapture {
       case 'heard':
         final controller = _listenings[id];
         if (controller == null) return false;
-        controller.add(
-          Listening(
-            level: (map['level'] as num).toDouble(),
-            kind: HeardKind.values
-                .where((kind) => kind.name == map['kind'])
-                .firstOrNull,
-          ),
-        );
+        controller.add(Listening(level: (map['level'] as num).toDouble()));
         return true;
       case 'listenEnded':
         final controller = _listenings.remove(id);

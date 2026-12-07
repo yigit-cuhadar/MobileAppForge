@@ -7,11 +7,11 @@ import UIKit
 /// "soundLabels", "classify" ({logPath}), "listen" ({id}) and "cancel"
 /// ({id}). Failures carry the codes of Dart's `NightCaptureError`.
 ///
-/// While listening it calls Dart's "heard" ({id, level, kind}, kind a
-/// `SoundKind` raw value or null) and, if the listening stops on its own,
-/// "listenEnded" ({id, code, message}). Dart answers "heard" with true
-/// only for a listening it still has: any other answer (an engine after a
-/// hot restart, a cancelled id) stops the listening.
+/// While listening it calls Dart's "heard" ({id, level}) and, if the
+/// listening stops on its own, "listenEnded" ({id, code, message}). Dart
+/// answers "heard" with true only for a listening it still has: any other
+/// answer (an engine after a hot restart, a cancelled id) stops the
+/// listening.
 public class ForgeNightCapturePlugin: NSObject, FlutterPlugin {
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
@@ -87,10 +87,8 @@ public class ForgeNightCapturePlugin: NSObject, FlutterPlugin {
 
   @MainActor private func listen(id: String) throws {
     let channel = channel
-    try NightCapture.shared.listen(id: id) { level, kind in
-      let name: Any = kind?.rawValue ?? NSNull()
-      channel.invokeMethod("heard", arguments: ["id": id, "level": level, "kind": name]) {
-        answer in
+    try NightCapture.shared.listen(id: id) { level in
+      channel.invokeMethod("heard", arguments: ["id": id, "level": level]) { answer in
         guard answer as? Bool != true else { return }
         MainActor.assumeIsolated { NightCapture.shared.stopListening(id: id) }
       }
