@@ -1,0 +1,165 @@
+package dev.mobileappforge.forge_night_capture
+
+import android.Manifest
+import android.app.Activity
+import android.app.Application
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Bundle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.embedding.engine.plugins.activity.ActivityAware
+import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+
+/**
+ * Channel `forge_night_capture` on Android, where only the listening runs:
+ * "listen" ({id}) and "cancel" ({id}), as on iOS. Failures carry the codes
+ * of Dart's `NightCaptureError`.
+ *
+ * While listening it calls Dart's "heard" ({id, level}) and, if the
+ * listening stops on its own, "listenEnded" ({id, code, message}). Dart
+ * answers "heard" with true only for a listening it still has: any other
+ * answer (an engine after a hot restart, a cancelled id) stops the
+ * listening.
+ */
+class ForgeNightCapturePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler {
+    private lateinit var context: Context
+    private lateinit var channel: MethodChannel
+    private var activity: Activity? = null
+
+    override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        context = binding.applicationContext
+        channel = MethodChannel(binding.binaryMessenger, "forge_night_capture")
+        channel.setMethodCallHandler(this)
+    }
+
+    override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        channel.setMethodCallHandler(null)
+        current?.takeIf { it.owner === this }?.let { stopListening(it.id) }
+    }
+
+    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "listen" -> {
+                val id = call.argument<String>("id")
+                    ?: return result.error("badArguments", "No id", null)
+                listen(id, result)
+            }
+            "cancel" -> {
+                val id = call.argument<String>("id")
+                    ?: return result.error("badArguments", "No id", null)
+                stopListening(id)
+                result.success(null)
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    /**
+     * Refused without the microphone, while another listening is on, or
+     * without a started activity ("audioUnavailable"): the listening pauses
+     * and resumes with that activity, so an engine without one, or an app
+     * already in the background, would record unseen.
+     */
+    private fun listen(id: String, result: MethodChannel.Result) {
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return result.error("microphoneDenied", "The microphone is not granted", null)
+        }
+        if (current != null) return result.error("alreadyRunning", "Already listening", null)
+        val started = (activity as? LifecycleOwner)?.lifecycle?.currentState
+            ?.isAtLeast(Lifecycle.State.STARTED) == true
+        if (!started) {
+            return result.error("audioUnavailable", "Not listening: no activity in the foreground", null)
+        }
+        val listener = LiveListener(context, emit = { level -> heard(id, level) }) { message ->
+            if (current?.id == id) {
+                current = null
+                channel.invokeMethod(
+                    "listenEnded",
+                    mapOf("id" to id, "code" to "audioUnavailable", "message" to message),
+                )
+            }
+        }
+        try {
+            listener.start()
+        } catch (error: Exception) {
+            return result.error("audioUnavailable", "Not listening: ${error.message}", null)
+        }
+        current = Current(id, listener, this)
+        result.success(null)
+    }
+
+    private fun heard(id: String, level: Double) {
+        channel.invokeMethod(
+            "heard",
+            mapOf("id" to id, "level" to level),
+            object : MethodChannel.Result {
+                override fun success(answer: Any?) {
+                    if (answer != true) stopListening(id)
+                }
+
+                override fun error(code: String, message: String?, details: Any?) =
+                    stopListening(id)
+
+                override fun notImplemented() = stopListening(id)
+            },
+        )
+    }
+
+    /** Stops the listening [id]; another id, or none, changes nothing. */
+    private fun stopListening(id: String) {
+        val listening = current?.takeIf { it.id == id } ?: return
+        current = null
+        listening.listener.stop()
+    }
+
+    private val lifecycle = object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityResumed(activity: Activity) {
+            if (activity === this@ForgeNightCapturePlugin.activity) owned()?.foreground()
+        }
+
+        override fun onActivityStopped(activity: Activity) {
+            if (activity === this@ForgeNightCapturePlugin.activity) owned()?.background()
+        }
+
+        override fun onActivityCreated(activity: Activity, state: Bundle?) {}
+        override fun onActivityStarted(activity: Activity) {}
+        override fun onActivityPaused(activity: Activity) {}
+        override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) {}
+        override fun onActivityDestroyed(activity: Activity) {}
+    }
+
+    private fun owned() = current?.takeIf { it.owner === this }?.listener
+
+    override fun onAttachedToActivity(binding: ActivityPluginBinding) {
+        activity = binding.activity
+        binding.activity.application.registerActivityLifecycleCallbacks(lifecycle)
+    }
+
+    override fun onDetachedFromActivity() {
+        activity?.application?.unregisterActivityLifecycleCallbacks(lifecycle)
+        activity = null
+    }
+
+    override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) =
+        onAttachedToActivity(binding)
+
+    override fun onDetachedFromActivityForConfigChanges() = onDetachedFromActivity()
+
+    /** The listening and the engine's plugin that started it. */
+    private class Current(
+        val id: String,
+        val listener: LiveListener,
+        val owner: ForgeNightCapturePlugin,
+    )
+
+    private companion object {
+        /** The process's one listening; changed only on the main thread. */
+        var current: Current? = null
+    }
+}

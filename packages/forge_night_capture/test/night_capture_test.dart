@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_night_capture/forge_night_capture.dart';
@@ -144,33 +143,23 @@ void main() {
       return reply.future;
     }
 
-    Future<Object?> heard(String id, double level, String? kind) =>
-        fromPlatform('heard', {'id': id, 'level': level, 'kind': kind});
+    Future<Object?> heard(String id, double level) =>
+        fromPlatform('heard', {'id': id, 'level': level});
 
     List<String> ids(String method) => [
       for (final call in calls)
         if (call.method == method) (call.arguments as Map)['id'] as String,
     ];
 
-    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.iOS);
-    tearDown(() => debugDefaultTargetPlatformOverride = null);
-
-    test('streams the level and the kind heard', () async {
+    test('streams the level heard', () async {
       final moments = <Listening>[];
       final subscription = capture.listen().listen(moments.add);
       await pumpEventQueue();
       final id = ids('listen').single;
-      expect(await heard(id, -42.5, null), isTrue);
-      await heard(id, -30, 'snoring');
-      await heard(id, -28, 'speech');
-      await heard(id, -50, 'dog');
-      expect(moments.map((m) => m.level), [-42.5, -30, -28, -50]);
-      expect(moments.map((m) => m.kind), [
-        null,
-        HeardKind.snoring,
-        HeardKind.speech,
-        null,
-      ]);
+      expect(await heard(id, -42.5), isTrue);
+      await heard(id, -30);
+      await heard(id, -120);
+      expect(moments.map((m) => m.level), [-42.5, -30, -120]);
       await subscription.cancel();
     });
 
@@ -182,7 +171,7 @@ void main() {
         final id = ids('listen').single;
         await subscription.cancel();
         expect(ids('cancel'), [id]);
-        expect(await heard(id, -40, null), isFalse);
+        expect(await heard(id, -40), isFalse);
       },
     );
 
@@ -207,9 +196,9 @@ void main() {
       final later = ids('listen').last;
       expect(later, isNot(first));
       expect(ids('cancel'), isEmpty);
-      expect(await heard(later, -20, 'cough'), isTrue);
-      expect(await heard(first, -20, null), isFalse);
-      expect(second.single.kind, HeardKind.cough);
+      expect(await heard(later, -20), isTrue);
+      expect(await heard(first, -20), isFalse);
+      expect(second.single.level, -20);
       await next!.cancel();
       expect(ids('cancel'), [later]);
     });
@@ -223,7 +212,7 @@ void main() {
       await pumpEventQueue();
       final [a, b] = ids('listen');
       expect(ids('cancel'), [a]);
-      expect(await heard(b, -30, null), isTrue);
+      expect(await heard(b, -30), isTrue);
       await second.cancel();
     });
 
@@ -271,30 +260,20 @@ void main() {
       await ended;
     });
 
+    test('without the platform side the stream ends with its error', () async {
+      messenger.setMockMethodCallHandler(channel, null);
+      await expectLater(
+        capture.listen(),
+        emitsInOrder([emitsError(isA<MissingPluginException>()), emitsDone]),
+      );
+    });
+
     test(
       'moments of a listening this isolate does not have are refused',
       () async {
-        expect(await heard('from-before-a-hot-restart', -30, null), isFalse);
+        expect(await heard('from-before-a-hot-restart', -30), isFalse);
       },
     );
-
-    test('unsupported off iOS, without asking the platform', () async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      await expectLater(
-        capture.listen(),
-        emitsInOrder([
-          emitsError(
-            isA<NightCaptureException>().having(
-              (e) => e.code,
-              'code',
-              NightCaptureError.unsupported,
-            ),
-          ),
-          emitsDone,
-        ]),
-      );
-      expect(calls, isEmpty);
-    });
   });
 
   group('recover', () {

@@ -19,5 +19,8 @@ dev_dependencies:
 flutter:
   plugin:
     platforms:
+      android:
+        package: dev.mobileappforge.forge_night_capture
+        pluginClass: ForgeNightCapturePlugin
       ios:
         pluginClass: ForgeNightCapturePlugin
