@@ -11,7 +11,9 @@
 ///   A night without movement signal is flagged low signal and reports
 ///   only its times.
 /// - [scoreManualNight] scores a night known only by its bed and wake
-///   times; [sleepDebt] sums the last two weeks' shortfall.
+///   times; [fullScore] scores a night measured elsewhere (a watch's
+///   stages) with the same formula, its clock times from [clockMinutes];
+///   [sleepDebt] sums the last two weeks' shortfall.
 /// - [smartWakeNow] says whether a smart alarm rings now, from the
 ///   epochs of a night still being recorded: inside the wake window, when
 ///   the latest minutes say light sleep or awake.
@@ -26,5 +28,6 @@ export 'src/night_log.dart'
     show NightEnd, NightEndReason, NightEpoch, NightGap, NightLog, SoundEvent;
 export 'src/sleep_constants.dart' show SleepConstants;
 export 'src/sleep_debt.dart' show sleepDebt;
-export 'src/sleep_score.dart' show SleepScore, SleepTargets, scoreManualNight;
+export 'src/sleep_score.dart'
+    show SleepScore, SleepTargets, clockMinutes, fullScore, scoreManualNight;
 export 'src/smart_wake.dart' show smartWakeNow;
