@@ -208,6 +208,9 @@ class PlatformHealthSteps implements HealthSteps {
           respiratoryRate: _mean(await read(HealthDataType.RESPIRATORY_RATE)),
           // HealthKit gives a fraction.
           oxygenSaturation: oxygen == null || android ? oxygen : oxygen * 100,
+          wristTemperatureCelsius: android
+              ? null
+              : _mean(await read(HealthDataType.SLEEP_WRIST_TEMPERATURE)),
         );
       });
 

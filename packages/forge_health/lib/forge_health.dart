@@ -35,8 +35,9 @@
 ///    night is built by [buildNight] from the samples of [nightWindow],
 ///    18:00 to 18:00; on iOS a refusal reads as no nights. `GetSleepVitals`
 ///    for a night's `start` to `end`: heart rate, heart rate variability,
-///    breathing rate and blood oxygen, each null when not measured or not
-///    allowed. iOS records variability as SDNN, Health Connect as RMSSD.
+///    breathing rate, blood oxygen and (iOS only) wrist temperature, each
+///    null when not measured or not allowed. iOS records variability as
+///    SDNN, Health Connect as RMSSD.
 ///
 /// Health Connect reads only 30 days before the permission was first
 /// granted, and only while the app is in the foreground. It names a

@@ -92,11 +92,13 @@ class HealthDataSource {
       ? HealthDataType.HEART_RATE_VARIABILITY_RMSSD
       : HealthDataType.HEART_RATE_VARIABILITY_SDNN;
 
-  /// The vitals besides heart rate.
+  /// The vitals besides heart rate. Health Connect has no wrist
+  /// temperature.
   static List<HealthDataType> get _vitals => [
     hrvType,
     HealthDataType.RESPIRATORY_RATE,
     HealthDataType.BLOOD_OXYGEN,
+    if (!_android) HealthDataType.SLEEP_WRIST_TEMPERATURE,
   ];
 
   /// iOS: false on devices without HealthKit, e.g. older iPads. Throws
@@ -197,18 +199,25 @@ class HealthDataSource {
 
   /// The values of [type] measured in [start, end], in the type's default
   /// unit (blood oxygen: a fraction on iOS, percent on Android). Without
-  /// access returns none. Throws [HealthPlatformException] when the platform
+  /// access, or on a device without the type (wrist temperature before iOS
+  /// 16), returns none. Throws [HealthPlatformException] when the platform
   /// could not read.
   Future<List<num>> values(
     HealthDataType type,
     DateTime start,
     DateTime end,
   ) async {
-    final points = await _health.getHealthDataFromTypes(
-      types: [type],
-      startTime: start,
-      endTime: end,
-    );
+    final List<HealthDataPoint> points;
+    try {
+      points = await _health.getHealthDataFromTypes(
+        types: [type],
+        startTime: start,
+        endTime: end,
+      );
+    } on HealthException catch (e) {
+      if (e.errorCode != HealthErrorCode.notSupported) rethrow;
+      return const [];
+    }
     return [
       for (final point in points)
         if (point.value case final NumericHealthValue value) value.numericValue,

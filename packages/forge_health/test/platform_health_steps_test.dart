@@ -890,6 +890,7 @@ void main() {
         HealthDataType.HEART_RATE_VARIABILITY_SDNN,
         HealthDataType.RESPIRATORY_RATE,
         HealthDataType.BLOOD_OXYGEN,
+        HealthDataType.SLEEP_WRIST_TEMPERATURE,
       ]) {
         values(type, const []);
       }
@@ -912,23 +913,27 @@ void main() {
       );
       verify(() => source.values(HealthDataType.HEART_RATE, start, end))
           .called(1);
-      verifyNever(
-        () => source.values(
-          HealthDataType.HEART_RATE_VARIABILITY_SDNN,
-          any(),
-          any(),
-        ),
-      );
+      for (final type in [
+        HealthDataType.HEART_RATE_VARIABILITY_SDNN,
+        HealthDataType.SLEEP_WRIST_TEMPERATURE,
+      ]) {
+        verifyNever(() => source.values(type, any(), any()));
+      }
     });
 
-    test('iOS: SDNN, oxygen from a fraction', () async {
+    test('iOS: SDNN, oxygen from a fraction, wrist temperature', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       values(HealthDataType.HEART_RATE_VARIABILITY_SDNN, const [62]);
       values(HealthDataType.BLOOD_OXYGEN, const [0.95, 0.97]);
-      expect(
-        (await repository.vitals(start, end)).valueOrNull,
-        const SleepVitals(hrvSdnn: 62, oxygenSaturation: 96),
-      );
+      values(HealthDataType.SLEEP_WRIST_TEMPERATURE, const [35.1, 35.3]);
+      final vitals = (await repository.vitals(start, end)).valueOrNull!;
+      expect(vitals.hrvSdnn, 62);
+      expect(vitals.oxygenSaturation, closeTo(96, 1e-9));
+      expect(vitals.wristTemperatureCelsius, closeTo(35.2, 1e-9));
+      expect(vitals.hrvRmssd, isNull);
+      verify(
+        () => source.values(HealthDataType.SLEEP_WRIST_TEMPERATURE, start, end),
+      ).called(1);
     });
 
     test('nothing measured is empty', () async {

@@ -109,6 +109,7 @@ final class SleepVitals extends Equatable {
     this.hrvRmssd,
     this.respiratoryRate,
     this.oxygenSaturation,
+    this.wristTemperatureCelsius,
   });
 
   /// Beats per minute.
@@ -129,6 +130,12 @@ final class SleepVitals extends Equatable {
   /// Mean blood oxygen saturation in percent, 0 to 100.
   final double? oxygenSaturation;
 
+  /// Mean wrist temperature during sleep in degrees Celsius, as an absolute
+  /// value: HealthKit stores the measured temperature, not the deviation
+  /// from the baseline that the Health app shows. iOS 16+ with an Apple
+  /// Watch that measures it; null on Android.
+  final double? wristTemperatureCelsius;
+
   bool get isEmpty => props.every((value) => value == null);
 
   @override
@@ -139,5 +146,6 @@ final class SleepVitals extends Equatable {
     hrvRmssd,
     respiratoryRate,
     oxygenSaturation,
+    wristTemperatureCelsius,
   ];
 }
