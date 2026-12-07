@@ -63,9 +63,13 @@ class FakeAudio implements SoundscapeAudio {
     running = true;
   }
 
+  /// [idle] waits until completed.
+  Completer<void>? idleHeld;
+
   @override
-  void idle() {
+  Future<void> idle() async {
     calls.add('idle');
+    await idleHeld?.future;
     running = false;
   }
 

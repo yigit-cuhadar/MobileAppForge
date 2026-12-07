@@ -9,8 +9,10 @@ abstract interface class SoundscapeAudio {
   /// app in the background.
   Future<void> start();
 
-  /// Lets the output device stop when nothing plays.
-  void idle();
+  /// Lets the output device stop when nothing plays, and stops it now
+  /// unless another sound plays; done once it has stopped, so the OS
+  /// session can then be deactivated (iOS refuses while output runs).
+  Future<void> idle();
 
   /// Loads an asset into memory. Loading an asset already loaded gives the
   /// same sound, which one [unload] frees: [ClipCache] counts the users.
