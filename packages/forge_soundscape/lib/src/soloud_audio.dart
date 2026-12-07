@@ -28,7 +28,13 @@ class SoloudAudio implements SoundscapeAudio {
   }
 
   @override
-  void idle() => _soloud.setAudioDeviceIdleTimeout(_idleTimeout);
+  Future<void> idle() async {
+    _soloud.setAudioDeviceIdleTimeout(_idleTimeout);
+    // Without this the device runs on for the timeout, and deactivating
+    // the session meanwhile fails on iOS (busy). A no-op while the app's
+    // other sounds play.
+    await _soloud.stopAudioDevice();
+  }
 
   @override
   Future<AudioClip> load(String asset) async {

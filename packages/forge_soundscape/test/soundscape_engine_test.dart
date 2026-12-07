@@ -615,6 +615,24 @@ void main() {
       });
     });
 
+    test('deactivates the session only once the output has stopped', () {
+      run((async) {
+        play(async, [MixLayer(_fan, 1)]);
+        audio.idleHeld = Completer();
+
+        Result<void>? result;
+        engine.stop().then((r) => result = r);
+        async.elapse(_s * 5);
+        expect(audio.calls, ['activate', 'start', 'idle']);
+        expect(result, isNull);
+
+        audio.idleHeld!.complete();
+        async.flushMicrotasks();
+        expect(audio.calls, ['activate', 'start', 'idle', 'deactivate']);
+        expect(result, isA<Ok<void>>());
+      });
+    });
+
     test('then play starts again at full volume with the same timer', () {
       run((async) {
         engine.setTimer(_m * 30);

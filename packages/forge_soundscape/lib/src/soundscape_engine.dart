@@ -303,10 +303,11 @@ class SoundscapeEngine {
     }
   }
 
-  /// Lets the audio idle and deactivates the session, which may throw.
+  /// Lets the audio idle and, once its output has stopped, deactivates the
+  /// session, which may throw.
   Future<void> _release() async {
     try {
-      _audio.idle();
+      await _audio.idle();
     } catch (e, s) {
       Log.e('forge_soundscape', 'Idling the audio', e, s);
     }
