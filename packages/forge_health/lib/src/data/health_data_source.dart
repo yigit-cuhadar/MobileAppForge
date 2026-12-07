@@ -16,8 +16,24 @@ typedef RawWorkout = ({
   String source,
 });
 
+/// A sleep data point as the plugin reads it. [id] is the sleep session's
+/// on Android, for its stages too.
+typedef RawSleep = ({
+  String id,
+  HealthDataType type,
+  DateTime start,
+  DateTime end,
+  String sourceId,
+  String sourceName,
+});
+
 /// Thin wrapper over the `health` plugin, intents and URLs; throws.
 class HealthDataSource {
+  HealthDataSource({this.readsSleep = false});
+
+  /// Whether [requestPermissions] also asks for sleep and vitals.
+  final bool readsSleep;
+
   final _health = Health();
 
   // The plugin's iOS side answers this, but its Dart API does not expose it.
@@ -40,6 +56,49 @@ class HealthDataSource {
 
   static const _heartRate = [HealthDataType.HEART_RATE];
 
+  static bool get _android => defaultTargetPlatform == TargetPlatform.android;
+
+  /// All sleep types share one access on each platform.
+  static List<HealthDataType> get _sleep => [
+    _android ? HealthDataType.SLEEP_SESSION : HealthDataType.SLEEP_ASLEEP,
+  ];
+
+  /// The sleep types read. Android's sessions are read for those that have
+  /// no stages.
+  static List<HealthDataType> get _sleepReads => _android
+      ? const [
+          HealthDataType.SLEEP_SESSION,
+          HealthDataType.SLEEP_ASLEEP,
+          HealthDataType.SLEEP_UNKNOWN,
+          HealthDataType.SLEEP_AWAKE,
+          HealthDataType.SLEEP_AWAKE_IN_BED,
+          HealthDataType.SLEEP_OUT_OF_BED,
+          HealthDataType.SLEEP_LIGHT,
+          HealthDataType.SLEEP_DEEP,
+          HealthDataType.SLEEP_REM,
+        ]
+      : const [
+          HealthDataType.SLEEP_IN_BED,
+          HealthDataType.SLEEP_ASLEEP,
+          HealthDataType.SLEEP_AWAKE,
+          HealthDataType.SLEEP_LIGHT,
+          HealthDataType.SLEEP_DEEP,
+          HealthDataType.SLEEP_REM,
+        ];
+
+  /// The heart rate variability the platform records: SDNN in HealthKit,
+  /// RMSSD in Health Connect.
+  static HealthDataType get hrvType => _android
+      ? HealthDataType.HEART_RATE_VARIABILITY_RMSSD
+      : HealthDataType.HEART_RATE_VARIABILITY_SDNN;
+
+  /// The vitals besides heart rate.
+  static List<HealthDataType> get _vitals => [
+    hrvType,
+    HealthDataType.RESPIRATORY_RATE,
+    HealthDataType.BLOOD_OXYGEN,
+  ];
+
   /// iOS: false on devices without HealthKit, e.g. older iPads. Throws
   /// [MissingPluginException] if the plugin drops the method.
   Future<bool> isHealthKitAvailable() async =>
@@ -61,12 +120,56 @@ class HealthDataSource {
   /// is read from but does not need.
   Future<bool?> hasHeartRatePermission() => _health.hasPermissions(_heartRate);
 
-  /// Asks for steps, workouts and heart rate in one sheet: iOS shows no
-  /// second sheet right after the first closes. Android: whether all were
-  /// granted. iOS: whether the sheet was handled.
+  /// As [hasStepsPermission], for sleep.
+  Future<bool?> hasSleepPermission() => _health.hasPermissions(_sleep);
+
+  /// As [hasHeartRatePermission], for the vitals besides heart rate.
+  Future<bool?> hasVitalsPermission() => _health.hasPermissions(_vitals);
+
+  /// Asks for steps, workouts and heart rate, and with [readsSleep] for
+  /// sleep and vitals, in one sheet: iOS shows no second sheet right after
+  /// the first closes. Android: whether all were granted. iOS: whether the
+  /// sheet was handled.
   Future<bool> requestPermissions() => _health.requestAuthorization([
-    ...{..._steps, ..._workouts, ..._heartRate},
+    ...{
+      ..._steps,
+      ..._workouts,
+      ..._heartRate,
+      if (readsSleep) ...[..._sleep, ..._vitals],
+    },
   ]);
+
+  /// The sleep data points that start in [start, end). Android returns none,
+  /// with no error, when the read was refused. A type the device lacks
+  /// (iOS 15 has no stages) is skipped. Throws [HealthPlatformException]
+  /// when the platform could not read.
+  Future<List<RawSleep>> sleep(DateTime start, DateTime end) async {
+    final points = <HealthDataPoint>[];
+    for (final type in _sleepReads) {
+      try {
+        points.addAll(
+          await _health.getHealthDataFromTypes(
+            types: [type],
+            startTime: start,
+            endTime: end,
+          ),
+        );
+      } on HealthException catch (e) {
+        if (e.errorCode != HealthErrorCode.notSupported) rethrow;
+      }
+    }
+    return [
+      for (final point in points)
+        (
+          id: point.uuid,
+          type: point.type,
+          start: point.dateFrom,
+          end: point.dateTo,
+          sourceId: point.sourceId,
+          sourceName: point.sourceName,
+        ),
+    ];
+  }
 
   /// The workouts that started in [start, end). Android returns none, with
   /// no error, when the workout read was refused. Throws
@@ -92,11 +195,17 @@ class HealthDataSource {
     ];
   }
 
-  /// The heart rate samples, in beats per minute, taken in [start, end].
-  /// Throws [HealthPlatformException] when the platform could not read.
-  Future<List<num>> heartRates(DateTime start, DateTime end) async {
+  /// The values of [type] measured in [start, end], in the type's default
+  /// unit (blood oxygen: a fraction on iOS, percent on Android). Without
+  /// access returns none. Throws [HealthPlatformException] when the platform
+  /// could not read.
+  Future<List<num>> values(
+    HealthDataType type,
+    DateTime start,
+    DateTime end,
+  ) async {
     final points = await _health.getHealthDataFromTypes(
-      types: _heartRate,
+      types: [type],
       startTime: start,
       endTime: end,
     );

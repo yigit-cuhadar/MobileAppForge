@@ -39,3 +39,10 @@ List<({DateTime start, DateTime end})> readDays(DateTime first, DateTime last) {
   }
   return days;
 }
+
+/// A [ValidationFailure] unless [end] is after [start].
+void checkTimeRange(DateTime start, DateTime end) {
+  if (!end.isAfter(start)) {
+    throw ValidationFailure('$end is not after $start');
+  }
+}

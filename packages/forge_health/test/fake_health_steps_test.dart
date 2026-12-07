@@ -206,4 +206,63 @@ void main() {
       );
     });
   });
+
+  group('sleep', () {
+    const source = SleepSource('com.example.watch', 'Watch');
+    SleepSample sample(DateTime start) => SleepSample(
+      source: source,
+      start: start,
+      end: start.add(const Duration(hours: 1)),
+      stage: SleepStage.light,
+    );
+
+    test('is granted by the one request', () async {
+      final range = (DateTime(2026, 5, 11, 18), DateTime(2026, 5, 12, 18));
+      expect(
+        (await fake.sleepSamples(range.$1, range.$2)).failureOrNull,
+        isA<PermissionFailure>(),
+      );
+      await fake.requestPermission();
+      expect(
+        (await fake.sleepPermission()).valueOrNull,
+        HealthPermission.granted,
+      );
+      expect((await fake.sleepSamples(range.$1, range.$2)).valueOrNull, []);
+    });
+
+    test('samples are those starting in the range, oldest first', () async {
+      fake
+        ..sleepPermissionStatus = HealthPermission.granted
+        ..sleepList = [
+          sample(DateTime(2026, 5, 12, 2)),
+          sample(DateTime(2026, 5, 11, 17, 30)),
+          sample(DateTime(2026, 5, 11, 23)),
+          sample(DateTime(2026, 5, 12, 18)),
+        ];
+      final result = await fake.sleepSamples(
+        DateTime(2026, 5, 11, 18),
+        DateTime(2026, 5, 12, 18),
+      );
+      expect(
+        [for (final s in result.valueOrNull!) s.start],
+        [DateTime(2026, 5, 11, 23), DateTime(2026, 5, 12, 2)],
+      );
+    });
+
+    test('vitals come from vitalsFor, empty by default', () async {
+      final start = DateTime(2026, 5, 11, 23);
+      final end = DateTime(2026, 5, 12, 7);
+      expect((await fake.vitals(start, end)).valueOrNull!.isEmpty, isTrue);
+      fake.vitalsFor = (s, e) =>
+          SleepVitals(averageHeartRate: e.difference(s).inHours);
+      expect(
+        (await fake.vitals(start, end)).valueOrNull,
+        const SleepVitals(averageHeartRate: 8),
+      );
+      expect(
+        (await fake.vitals(end, start)).failureOrNull,
+        isA<ValidationFailure>(),
+      );
+    });
+  });
 }

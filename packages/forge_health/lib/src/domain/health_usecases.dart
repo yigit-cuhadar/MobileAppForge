@@ -2,6 +2,8 @@ import 'package:forge_core/forge_core.dart';
 
 import 'health_models.dart';
 import 'health_steps.dart';
+import 'sleep_models.dart';
+import 'sleep_night.dart';
 
 class GetHealthAvailability implements UseCase<HealthAvailability, NoParams> {
   const GetHealthAvailability(this._repository);
@@ -78,4 +80,65 @@ class GetHealthWorkouts
   Future<Result<List<HealthWorkout>>> call(
     ({DateTime first, DateTime last}) params,
   ) => _repository.workouts(params.first, params.last);
+}
+
+class GetSleepPermission implements UseCase<HealthPermission, NoParams> {
+  const GetSleepPermission(this._repository);
+  final HealthSteps _repository;
+
+  @override
+  Future<Result<HealthPermission>> call([NoParams params = const NoParams()]) =>
+      _repository.sleepPermission();
+}
+
+/// The nights ending on the local wake days from [first] to [last]
+/// inclusive, oldest first, read at once; days without sleep are left out.
+/// At most [maxStepDays] days.
+class GetSleepNights
+    implements UseCase<List<SleepNight>, ({DateTime first, DateTime last})> {
+  const GetSleepNights(this._repository);
+  final HealthSteps _repository;
+
+  @override
+  Future<Result<List<SleepNight>>> call(
+    ({DateTime first, DateTime last}) params,
+  ) async {
+    final first = params.first.toLocal();
+    final last = params.last.toLocal();
+    final days = [
+      for (
+        var day = DateTime(first.year, first.month, first.day);
+        !day.isAfter(last);
+        day = DateTime(day.year, day.month, day.day + 1)
+      )
+        day,
+    ];
+    if (days.isEmpty) {
+      return Err(ValidationFailure('$last is before $first'));
+    }
+    if (days.length > maxStepDays) {
+      return Err(
+        ValidationFailure(
+          '${days.length} days requested, at most $maxStepDays',
+        ),
+      );
+    }
+    final samples = await _repository.sleepSamples(
+      nightWindow(days.first).start,
+      nightWindow(days.last).end,
+    );
+    return samples.map(
+      (samples) => [for (final day in days) ?buildNight(samples, day)],
+    );
+  }
+}
+
+class GetSleepVitals
+    implements UseCase<SleepVitals, ({DateTime start, DateTime end})> {
+  const GetSleepVitals(this._repository);
+  final HealthSteps _repository;
+
+  @override
+  Future<Result<SleepVitals>> call(({DateTime start, DateTime end}) params) =>
+      _repository.vitals(params.start, params.end);
 }

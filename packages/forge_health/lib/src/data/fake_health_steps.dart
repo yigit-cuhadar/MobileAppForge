@@ -2,12 +2,14 @@ import 'package:forge_core/forge_core.dart';
 
 import '../domain/health_models.dart';
 import '../domain/health_steps.dart';
+import '../domain/sleep_models.dart';
 import 'local_days.dart';
 
 /// In-memory health store for tests, simulators and demos. Deterministic:
 /// each past day has a fixed count from [stepsFor], the current day counts
 /// up through the day by the clock, and future days are zero. Its
-/// workouts are [workoutList]. Every field can be changed while it runs.
+/// workouts are [workoutList], its sleep [sleepList] and its vitals come
+/// from [vitalsFor]. Every field can be changed while it runs.
 class FakeHealthSteps implements HealthSteps {
   FakeHealthSteps({
     this.status = HealthAvailability.available,
@@ -16,8 +18,12 @@ class FakeHealthSteps implements HealthSteps {
     this.workoutsPermissionStatus = HealthPermission.denied,
     int Function(DateTime day)? stepsFor,
     this.workoutList = const [],
+    this.sleepPermissionStatus = HealthPermission.denied,
+    this.sleepList = const [],
+    SleepVitals Function(DateTime start, DateTime end)? vitalsFor,
     DateTime Function()? clock,
   }) : stepsFor = stepsFor ?? defaultSteps,
+       vitalsFor = vitalsFor ?? ((_, _) => const SleepVitals()),
        _clock = clock ?? DateTime.now;
 
   final DateTime Function() _clock;
@@ -27,12 +33,20 @@ class FakeHealthSteps implements HealthSteps {
 
   HealthPermission workoutsPermissionStatus;
 
-  /// What [requestPermission] changes a denied [permissionStatus] and
-  /// [workoutsPermissionStatus] to.
+  HealthPermission sleepPermissionStatus;
+
+  /// What [requestPermission] changes a denied [permissionStatus],
+  /// [workoutsPermissionStatus] and [sleepPermissionStatus] to.
   HealthPermission grantOnRequest;
 
   /// Every workout in the store, in any order.
   List<HealthWorkout> workoutList;
+
+  /// Every sleep sample in the store, in any order.
+  List<SleepSample> sleepList;
+
+  /// The vitals of a range; none by default.
+  SleepVitals Function(DateTime start, DateTime end) vitalsFor;
 
   /// The full count of a past day, given its local midnight.
   int Function(DateTime day) stepsFor;
@@ -65,6 +79,9 @@ class FakeHealthSteps implements HealthSteps {
     if (workoutsPermissionStatus == HealthPermission.denied) {
       workoutsPermissionStatus = grantOnRequest;
     }
+    if (sleepPermissionStatus == HealthPermission.denied) {
+      sleepPermissionStatus = grantOnRequest;
+    }
     return permissionStatus;
   });
 
@@ -96,6 +113,36 @@ class FakeHealthSteps implements HealthSteps {
           for (final w in workoutList)
             if (!w.start.isBefore(from) && w.start.isBefore(to)) w,
         ]..sort((a, b) => a.start.compareTo(b.start));
+      });
+
+  @override
+  Future<Result<HealthPermission>> sleepPermission() => _run(() async {
+    _requireAvailable();
+    return sleepPermissionStatus;
+  });
+
+  @override
+  Future<Result<List<SleepSample>>> sleepSamples(
+    DateTime start,
+    DateTime end,
+  ) => _run(() async {
+    checkTimeRange(start, end);
+    _requireAvailable();
+    if (sleepPermissionStatus == HealthPermission.denied) {
+      throw const PermissionFailure('Sleep read access not granted');
+    }
+    return [
+      for (final s in sleepList)
+        if (!s.start.isBefore(start) && s.start.isBefore(end)) s,
+    ]..sort((a, b) => a.start.compareTo(b.start));
+  });
+
+  @override
+  Future<Result<SleepVitals>> vitals(DateTime start, DateTime end) =>
+      _run(() async {
+        checkTimeRange(start, end);
+        _requireAvailable();
+        return vitalsFor(start, end);
       });
 
   @override

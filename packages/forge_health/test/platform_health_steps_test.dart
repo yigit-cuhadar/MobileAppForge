@@ -36,6 +36,7 @@ void main() {
     when(source.hasWorkoutsPermission).thenAnswer((_) async => true);
     when(source.hasHeartRatePermission).thenAnswer((_) async => true);
     when(source.isHealthKitAvailable).thenAnswer((_) async => true);
+    when(() => source.readsSleep).thenReturn(false);
   });
 
   tearDown(() {
@@ -541,7 +542,7 @@ void main() {
     );
 
     setUp(() {
-      when(() => source.heartRates(any(), any()))
+      when(() => source.values(HealthDataType.HEART_RATE, any(), any()))
           .thenAnswer((_) async => const []);
     });
 
@@ -570,8 +571,13 @@ void main() {
             raw('a', DateTime(2026, 5, 10, 7), distance: 5200, energy: 410),
           ],
         );
-        when(() => source.heartRates(DateTime(2026, 5, 10, 7), any()))
-            .thenAnswer((_) async => const [140, 151, 150]);
+        when(
+          () => source.values(
+            HealthDataType.HEART_RATE,
+            DateTime(2026, 5, 10, 7),
+            any(),
+          ),
+        ).thenAnswer((_) async => const [140, 151, 150]);
 
         final result = await repository.workouts(
           DateTime(2026, 5, 10, 12),
@@ -613,18 +619,19 @@ void main() {
         DateTime(2026, 5, 10),
       );
       expect(result.valueOrNull!.single.averageHeartRate, isNull);
-      verifyNever(() => source.heartRates(any(), any()));
+      verifyNever(() => source.values(HealthDataType.HEART_RATE, any(), any()));
     });
 
     test('a failed heart rate read leaves the average out', () async {
       when(() => source.workouts(any(), any()))
           .thenAnswer((_) async => [raw('a', DateTime(2026, 5, 10, 7))]);
-      when(() => source.heartRates(any(), any())).thenThrow(
-        HealthPlatformException(
-          HealthDataType.HEART_RATE,
-          PlatformException(code: 'RATE_LIMIT_EXCEEDED'),
-        ),
-      );
+      when(() => source.values(HealthDataType.HEART_RATE, any(), any()))
+          .thenThrow(
+            HealthPlatformException(
+              HealthDataType.HEART_RATE,
+              PlatformException(code: 'RATE_LIMIT_EXCEEDED'),
+            ),
+          );
 
       final result = await repository.workouts(
         DateTime(2026, 5, 10),
@@ -679,6 +686,274 @@ void main() {
           DateTime(2026, 5, 10),
           DateTime(2026, 5, 10),
         )).failureOrNull,
+        isA<HealthFailure>(),
+      );
+    });
+  });
+
+  group('sleep', () {
+    final start = DateTime(2026, 5, 11, 18);
+    final end = DateTime(2026, 5, 12, 18);
+
+    RawSleep raw(
+      HealthDataType type,
+      int startHour,
+      int endHour, {
+      String id = 'session',
+      String sourceId = '',
+      String sourceName = 'com.example.watch',
+    }) => (
+      id: id,
+      type: type,
+      start: DateTime(2026, 5, 11, startHour),
+      end: DateTime(2026, 5, 11, endHour),
+      sourceId: sourceId,
+      sourceName: sourceName,
+    );
+
+    SleepSample sample(
+      SleepStage stage,
+      int startHour,
+      int endHour, {
+      SleepSource source = const SleepSource(
+        'com.example.watch',
+        'com.example.watch',
+      ),
+    }) => SleepSample(
+      source: source,
+      start: DateTime(2026, 5, 11, startHour),
+      end: DateTime(2026, 5, 11, endHour),
+      stage: stage,
+    );
+
+    setUp(() {
+      when(source.hasSleepPermission).thenAnswer((_) async => true);
+    });
+
+    test('Android maps stages and drops their staged session', () async {
+      when(() => source.sleep(any(), any())).thenAnswer(
+        (_) async => [
+          raw(HealthDataType.SLEEP_SESSION, 20, 23),
+          raw(HealthDataType.SLEEP_REM, 22, 23),
+          raw(HealthDataType.SLEEP_LIGHT, 20, 21),
+          raw(HealthDataType.SLEEP_DEEP, 21, 22),
+          raw(HealthDataType.SLEEP_AWAKE, 19, 20),
+          raw(HealthDataType.SLEEP_AWAKE_IN_BED, 23, 23),
+          raw(HealthDataType.SLEEP_OUT_OF_BED, 23, 23),
+          raw(HealthDataType.SLEEP_UNKNOWN, 23, 23),
+          raw(HealthDataType.SLEEP_ASLEEP, 23, 23),
+        ],
+      );
+      final result = await repository.sleepSamples(start, end);
+      verify(() => source.sleep(start, end)).called(1);
+      expect(result.valueOrNull, [
+        sample(SleepStage.awake, 19, 20),
+        sample(SleepStage.light, 20, 21),
+        sample(SleepStage.deep, 21, 22),
+        sample(SleepStage.rem, 22, 23),
+        sample(SleepStage.awake, 23, 23),
+        sample(SleepStage.awake, 23, 23),
+        sample(SleepStage.asleep, 23, 23),
+        sample(SleepStage.asleep, 23, 23),
+      ]);
+    });
+
+    test('an Android session without stages is unstaged sleep', () async {
+      when(() => source.sleep(any(), any())).thenAnswer(
+        (_) async => [
+          raw(HealthDataType.SLEEP_SESSION, 20, 23, id: 'plain'),
+          raw(HealthDataType.SLEEP_SESSION, 19, 20, id: 'staged'),
+          raw(HealthDataType.SLEEP_DEEP, 19, 20, id: 'staged'),
+        ],
+      );
+      expect((await repository.sleepSamples(start, end)).valueOrNull, [
+        sample(SleepStage.deep, 19, 20),
+        sample(SleepStage.asleep, 20, 23),
+      ]);
+    });
+
+    test('iOS keeps sources apart by bundle id, and in bed', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      when(() => source.sleep(any(), any())).thenAnswer(
+        (_) async => [
+          raw(
+            HealthDataType.SLEEP_IN_BED,
+            19,
+            23,
+            id: 'a',
+            sourceId: 'com.apple.health.phone',
+            sourceName: 'iPhone',
+          ),
+          raw(
+            HealthDataType.SLEEP_LIGHT,
+            20,
+            23,
+            id: 'b',
+            sourceId: 'com.apple.health.watch',
+            sourceName: 'Watch',
+          ),
+        ],
+      );
+      expect((await repository.sleepSamples(start, end)).valueOrNull, [
+        sample(
+          SleepStage.inBed,
+          19,
+          23,
+          source: const SleepSource('com.apple.health.phone', 'iPhone'),
+        ),
+        sample(
+          SleepStage.light,
+          20,
+          23,
+          source: const SleepSource('com.apple.health.watch', 'Watch'),
+        ),
+      ]);
+      verifyNever(source.hasSleepPermission);
+    });
+
+    test('Android without access is a permission failure', () async {
+      when(source.hasSleepPermission).thenAnswer((_) async => false);
+      expect(
+        (await repository.sleepSamples(start, end)).failureOrNull,
+        isA<PermissionFailure>(),
+      );
+      expect(
+        (await repository.sleepPermission()).valueOrNull,
+        HealthPermission.denied,
+      );
+      verifyNever(() => source.sleep(any(), any()));
+    });
+
+    test('iOS access is undetermined', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      when(source.hasSleepPermission).thenAnswer((_) async => null);
+      expect(
+        (await repository.sleepPermission()).valueOrNull,
+        HealthPermission.undetermined,
+      );
+    });
+
+    test('a failed read is unknown, an empty range fails', () async {
+      when(() => source.sleep(any(), any())).thenThrow(
+        HealthPlatformException(
+          HealthDataType.SLEEP_SESSION,
+          PlatformException(code: 'UNAVAILABLE'),
+        ),
+      );
+      expect(
+        (await repository.sleepSamples(start, end)).failureOrNull,
+        isA<UnknownFailure>(),
+      );
+      expect(
+        (await repository.sleepSamples(end, end)).failureOrNull,
+        isA<ValidationFailure>(),
+      );
+    });
+
+    test('other platforms are unavailable', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      expect(
+        (await repository.sleepSamples(start, end)).failureOrNull,
+        isA<HealthFailure>(),
+      );
+    });
+
+    test('the request asks for sleep only where the module reads it', () async {
+      when(() => source.readsSleep).thenReturn(true);
+      when(source.hasVitalsPermission).thenAnswer((_) async => true);
+      when(source.requestPermissions).thenAnswer((_) async => true);
+      await repository.requestPermission();
+      verifyNever(source.requestPermissions);
+
+      when(source.hasSleepPermission).thenAnswer((_) async => false);
+      await repository.requestPermission();
+      verify(source.requestPermissions).called(1);
+
+      when(() => source.readsSleep).thenReturn(false);
+      await repository.requestPermission();
+      verifyNever(source.requestPermissions);
+    });
+  });
+
+  group('vitals', () {
+    final start = DateTime(2026, 5, 11, 23);
+    final end = DateTime(2026, 5, 12, 7);
+
+    void values(HealthDataType type, List<num> values) =>
+        when(() => source.values(type, any(), any()))
+            .thenAnswer((_) async => values);
+
+    setUp(() {
+      for (final type in [
+        HealthDataType.HEART_RATE,
+        HealthDataType.HEART_RATE_VARIABILITY_RMSSD,
+        HealthDataType.HEART_RATE_VARIABILITY_SDNN,
+        HealthDataType.RESPIRATORY_RATE,
+        HealthDataType.BLOOD_OXYGEN,
+      ]) {
+        values(type, const []);
+      }
+    });
+
+    test('Android: lowest and mean heart rate, RMSSD, percent', () async {
+      values(HealthDataType.HEART_RATE, const [61, 48, 55.4]);
+      values(HealthDataType.HEART_RATE_VARIABILITY_RMSSD, const [40, 50]);
+      values(HealthDataType.RESPIRATORY_RATE, const [14, 15]);
+      values(HealthDataType.BLOOD_OXYGEN, const [96, 98]);
+      expect(
+        (await repository.vitals(start, end)).valueOrNull,
+        const SleepVitals(
+          lowestHeartRate: 48,
+          averageHeartRate: 55,
+          hrvRmssd: 45,
+          respiratoryRate: 14.5,
+          oxygenSaturation: 97,
+        ),
+      );
+      verify(() => source.values(HealthDataType.HEART_RATE, start, end))
+          .called(1);
+      verifyNever(
+        () => source.values(
+          HealthDataType.HEART_RATE_VARIABILITY_SDNN,
+          any(),
+          any(),
+        ),
+      );
+    });
+
+    test('iOS: SDNN, oxygen from a fraction', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      values(HealthDataType.HEART_RATE_VARIABILITY_SDNN, const [62]);
+      values(HealthDataType.BLOOD_OXYGEN, const [0.95, 0.97]);
+      expect(
+        (await repository.vitals(start, end)).valueOrNull,
+        const SleepVitals(hrvSdnn: 62, oxygenSaturation: 96),
+      );
+    });
+
+    test('nothing measured is empty', () async {
+      final vitals = (await repository.vitals(start, end)).valueOrNull!;
+      expect(vitals.isEmpty, isTrue);
+    });
+
+    test('a failed read is unknown', () async {
+      when(() => source.values(HealthDataType.RESPIRATORY_RATE, any(), any()))
+          .thenThrow(
+            HealthPlatformException(
+              HealthDataType.RESPIRATORY_RATE,
+              PlatformException(code: 'UNAVAILABLE'),
+            ),
+          );
+      expect(
+        (await repository.vitals(start, end)).failureOrNull,
+        isA<UnknownFailure>(),
+      );
+    });
+
+    test('other platforms are unavailable', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      expect(
+        (await repository.vitals(start, end)).failureOrNull,
         isA<HealthFailure>(),
       );
     });
