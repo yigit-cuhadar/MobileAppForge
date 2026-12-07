@@ -1,5 +1,6 @@
 /// An overnight microphone and motion session that writes a night log.
-/// iOS only, except [NightCapture.listen], which also runs on Android.
+/// iOS only, except the microphone's permission and [NightCapture.listen],
+/// which also run on Android.
 ///
 /// - [NightCapture]: the microphone permission, starting and stopping the
 ///   one session, its [CaptureStatus], the built-in sound classifier's
@@ -42,8 +43,10 @@
 ///
 /// ## Android setup
 ///
-/// Only [NightCapture.listen] runs on Android. The package declares
-/// `RECORD_AUDIO`; the app asks for it before listening.
+/// Only the microphone's permission ([NightCapture.microphoneGranted],
+/// [NightCapture.requestMicrophone]) and [NightCapture.listen] run on
+/// Android. The package declares `RECORD_AUDIO` and asks for it through
+/// [NightCapture.requestMicrophone], from the app's activity.
 library;
 
 export 'src/night_capture.dart';
