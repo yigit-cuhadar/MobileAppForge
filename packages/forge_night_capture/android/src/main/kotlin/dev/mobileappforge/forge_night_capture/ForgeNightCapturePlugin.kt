@@ -13,11 +13,13 @@ import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.PluginRegistry
 
 /**
- * Channel `forge_night_capture` on Android, where only the listening runs:
- * "listen" ({id}) and "cancel" ({id}), as on iOS. Failures carry the codes
- * of Dart's `NightCaptureError`.
+ * Channel `forge_night_capture` on Android, where only the microphone's
+ * permission and the listening run: "microphoneGranted",
+ * "requestMicrophone", "listen" ({id}) and "cancel" ({id}), as on iOS.
+ * Failures carry the codes of Dart's `NightCaptureError`.
  *
  * While listening it calls Dart's "heard" ({id, level}) and, if the
  * listening stops on its own, "listenEnded" ({id, code, message}). Dart
@@ -25,10 +27,18 @@ import io.flutter.plugin.common.MethodChannel
  * answer (an engine after a hot restart, a cancelled id) stops the
  * listening.
  */
-class ForgeNightCapturePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler {
+class ForgeNightCapturePlugin :
+    FlutterPlugin,
+    ActivityAware,
+    MethodChannel.MethodCallHandler,
+    PluginRegistry.RequestPermissionsResultListener {
     private lateinit var context: Context
     private lateinit var channel: MethodChannel
     private var activity: Activity? = null
+    private var activityBinding: ActivityPluginBinding? = null
+
+    /** The "requestMicrophone" calls waiting for the system's answer. */
+    private val asking = mutableListOf<MethodChannel.Result>()
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
@@ -43,6 +53,8 @@ class ForgeNightCapturePlugin : FlutterPlugin, ActivityAware, MethodChannel.Meth
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "microphoneGranted" -> result.success(granted())
+            "requestMicrophone" -> requestMicrophone(result)
             "listen" -> {
                 val id = call.argument<String>("id")
                     ?: return result.error("badArguments", "No id", null)
@@ -58,6 +70,45 @@ class ForgeNightCapturePlugin : FlutterPlugin, ActivityAware, MethodChannel.Meth
         }
     }
 
+    private fun granted() =
+        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Whether `RECORD_AUDIO` is granted, after asking for it unless it
+     * already is. The system shows its prompt until the user refuses it
+     * for good (twice, or "Don't ask again"); after that it answers
+     * denied at once. Denied and denied for good both answer false.
+     * Without an activity it cannot ask ("noActivity"). Calls made while
+     * the prompt shows get its answer too.
+     */
+    private fun requestMicrophone(result: MethodChannel.Result) {
+        if (granted()) return result.success(true)
+        val activity = activity
+            ?: return result.error("noActivity", "No activity to ask from", null)
+        asking += result
+        if (asking.size == 1) {
+            activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), ASK_MICROPHONE)
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ): Boolean {
+        if (requestCode != ASK_MICROPHONE) return false
+        // An empty answer is an ask cut short: read what stands.
+        answerAsking(granted())
+        return true
+    }
+
+    private fun answerAsking(granted: Boolean) {
+        val waiting = asking.toList()
+        asking.clear()
+        waiting.forEach { it.success(granted) }
+    }
+
     /**
      * Refused without the microphone, while another listening is on, or
      * without a started activity ("audioUnavailable"): the listening pauses
@@ -65,9 +116,7 @@ class ForgeNightCapturePlugin : FlutterPlugin, ActivityAware, MethodChannel.Meth
      * already in the background, would record unseen.
      */
     private fun listen(id: String, result: MethodChannel.Result) {
-        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
+        if (!granted()) {
             return result.error("microphoneDenied", "The microphone is not granted", null)
         }
         if (current != null) return result.error("alreadyRunning", "Already listening", null)
@@ -138,10 +187,21 @@ class ForgeNightCapturePlugin : FlutterPlugin, ActivityAware, MethodChannel.Meth
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
         activity = binding.activity
+        activityBinding = binding
+        binding.addRequestPermissionsResultListener(this)
         binding.activity.application.registerActivityLifecycleCallbacks(lifecycle)
     }
 
     override fun onDetachedFromActivity() {
+        detach()
+        // The prompt's answer would not reach this plugin: answer with what
+        // stands now.
+        answerAsking(granted())
+    }
+
+    private fun detach() {
+        activityBinding?.removeRequestPermissionsResultListener(this)
+        activityBinding = null
         activity?.application?.unregisterActivityLifecycleCallbacks(lifecycle)
         activity = null
     }
@@ -149,7 +209,8 @@ class ForgeNightCapturePlugin : FlutterPlugin, ActivityAware, MethodChannel.Meth
     override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) =
         onAttachedToActivity(binding)
 
-    override fun onDetachedFromActivityForConfigChanges() = onDetachedFromActivity()
+    /** A prompt showing is answered to the activity that comes back. */
+    override fun onDetachedFromActivityForConfigChanges() = detach()
 
     /** The listening and the engine's plugin that started it. */
     private class Current(
@@ -159,6 +220,8 @@ class ForgeNightCapturePlugin : FlutterPlugin, ActivityAware, MethodChannel.Meth
     )
 
     private companion object {
+        const val ASK_MICROPHONE = 0x6D1C
+
         /** The process's one listening; changed only on the main thread. */
         var current: Current? = null
     }

@@ -82,7 +82,11 @@ class NightCapture {
 
   Future<bool> microphoneGranted() => _invoke<bool>('microphoneGranted');
 
-  /// Asks for the microphone if it was never asked; whether it is granted.
+  /// Asks for the microphone while the system still prompts; whether it
+  /// is granted. iOS prompts once; Android (`RECORD_AUDIO`) until the user
+  /// refuses for good (twice, or "Don't ask again"), and answers false at
+  /// once after that, as for any refusal. On Android it needs an activity
+  /// to ask from, else it throws a [PlatformException] (`noActivity`).
   Future<bool> requestMicrophone() => _invoke<bool>('requestMicrophone');
 
   /// Starts a session writing into [folder], created if missing; the log's
@@ -130,8 +134,8 @@ class NightCapture {
   /// On iOS it runs its own play-and-record audio session, in which
   /// haptics and system sounds still play, and sets back the session it
   /// found when cancelled. On Android it records without the platform's
-  /// processing where the device offers that, and needs `RECORD_AUDIO`,
-  /// which the app requests: [requestMicrophone] is iOS only.
+  /// processing where the device offers that, and needs `RECORD_AUDIO`
+  /// ([requestMicrophone]).
   ///
   /// iOS and Android only: elsewhere the stream ends with a
   /// [MissingPluginException].
