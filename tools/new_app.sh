@@ -103,6 +103,11 @@ sed -i.bak 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET =
   ios/Runner.xcodeproj/project.pbxproj
 rm -f ios/Runner.xcodeproj/project.pbxproj.bak
 
+# Google Sign-In's system sheet shows CFBundleName; flutter create leaves it
+# as the snake_case project name.
+plist=ios/Runner/Info.plist
+/usr/libexec/PlistBuddy -c "Set :CFBundleName $(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' $plist)" $plist
+
 # Analytics and Crashlytics start off natively; forge_firebase's Telemetry
 # turns them on for a user who agreed. Edited as text to keep comments.
 plists=(ios/Runner/Info.plist)
