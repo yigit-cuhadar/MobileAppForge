@@ -86,6 +86,11 @@ void main() {
       ]);
     });
 
+    test('openSettings opens the app settings page', () async {
+      await alarm.openSettings();
+      expect(calls.single.method, 'openSettings');
+    });
+
     test('status reads every field', () async {
       answer = (_) => {
         'state': 'snoozed',

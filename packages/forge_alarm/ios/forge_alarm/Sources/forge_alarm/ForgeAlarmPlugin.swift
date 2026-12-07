@@ -4,7 +4,7 @@ import UIKit
 import UserNotifications
 
 /// Channels: `forge_alarm` ("notifications", "requestNotifications",
-/// "schedule" ({at, window, snooze, snoozeLimit, snoozeUntil, title,
+/// "openSettings", "schedule" ({at, window, snooze, snoozeLimit, snoozeUntil, title,
 /// snoozeLabel, stopLabel, tone, ramp}), "ringNow", "snooze", "cancel",
 /// "status") and the event channel `forge_alarm/status`, which sends the status at once
 /// and on every change. Failures carry the codes of Dart's `AlarmError`.
@@ -48,6 +48,11 @@ public class ForgeAlarmPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
             result(Self.flutterError(error))
           }
         }
+      case "openSettings":
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+          UIApplication.shared.open(url)
+        }
+        result(nil)
       case "schedule":
         guard let args = call.arguments as? [String: Any], let at = args["at"] as? Int,
           let snooze = args["snooze"] as? Int, let title = args["title"] as? String,

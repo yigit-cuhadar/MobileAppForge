@@ -166,6 +166,10 @@ class InAppAlarm {
   Future<AlarmNotifications> requestNotifications() =>
       _notifications('requestNotifications');
 
+  /// Opens the app's page in the system settings, where refused
+  /// notifications are turned on.
+  Future<void> openSettings() => _invoke<void>('openSettings');
+
   /// Sets the alarm at [at], replacing any alarm set before, ringing or
   /// not. [window] is kept for the app's smart wake. Snooze rings it again
   /// after [snooze]; after [snoozeLimit] snoozes (none when null), or once
