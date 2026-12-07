@@ -105,8 +105,9 @@ rm -f ios/Runner.xcodeproj/project.pbxproj.bak
 
 # Google Sign-In's system sheet shows CFBundleName; flutter create leaves it
 # as the snake_case project name.
-plist=ios/Runner/Info.plist
-/usr/libexec/PlistBuddy -c "Set :CFBundleName $(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' $plist)" $plist
+# Edited as text: CI runs this on Linux, without PlistBuddy.
+perl -0pi -e 'my ($d) = m|<key>CFBundleDisplayName</key>\s*<string>([^<]*)</string>|;
+  s|(<key>CFBundleName</key>\s*<string>)[^<]*|$1$d|' ios/Runner/Info.plist
 
 # Analytics and Crashlytics start off natively; forge_firebase's Telemetry
 # turns them on for a user who agreed. Edited as text to keep comments.
