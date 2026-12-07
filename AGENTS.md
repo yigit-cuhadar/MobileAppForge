@@ -47,6 +47,10 @@ belongs to.
   model, auth methods, paid services (Blaze plan, Cloud Functions), anything
   public or irreversible (creating repos/projects, publishing, deleting data).
   Offer 2-4 options with a recommendation first.
+- Until an app's first store release, its stored data (nights, scores,
+  settings, documents) is test data. Keeping it valid weighs nothing in a
+  decision or a recommendation, and no work goes into rescoring or
+  converting it; a change that invalidates it says so in the PR.
 - Put each such decision to the user as a question with options at the
   moment it comes up, through the tool's question dialog (in a tool without
   one, a numbered question with its options in the chat), one question per
