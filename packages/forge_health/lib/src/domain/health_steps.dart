@@ -48,9 +48,10 @@ abstract interface class HealthSteps {
   /// first. iOS without access, like a store without sleep, returns none.
   Future<Result<List<SleepSample>>> sleepSamples(DateTime start, DateTime end);
 
-  /// The vitals measured in `[start, end)`, such as a night's. Vitals need no
-  /// access of their own: without it, or on a platform without one, that
-  /// value is null.
+  /// The vitals of `[start, end]`, such as a night's: the measurements that
+  /// start in it (iOS reads by start time), and the wrist temperature
+  /// samples that overlap it. Vitals need no access of their own: without
+  /// it, or on a platform without one, that value is null.
   Future<Result<SleepVitals>> vitals(DateTime start, DateTime end);
 
   /// Where the user fixes access: the Health Connect settings, the store

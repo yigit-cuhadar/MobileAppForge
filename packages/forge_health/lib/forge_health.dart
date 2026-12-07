@@ -32,12 +32,20 @@
 ///
 /// 5. Sleep, with `readsSleep`, also has its own access, asked for in step 2:
 ///    `GetSleepPermission`, then `GetSleepNights` by local wake day. A
-///    night is built by [buildNight] from the samples of [nightWindow],
-///    18:00 to 18:00; on iOS a refusal reads as no nights. `GetSleepVitals`
-///    for a night's `start` to `end`: heart rate, heart rate variability,
-///    breathing rate, blood oxygen and (iOS only) wrist temperature, each
-///    null when not measured or not allowed. iOS records variability as
-///    SDNN, Health Connect as RMSSD.
+///    night belongs to the day it ends: [buildNight] takes one source's
+///    longest run of sleep that ends in [nightWindow], after 18:00 the day
+///    before up to 18:00 that day. On iOS a refusal reads as no nights.
+///    In-bed time is never sleep: an iPhone without a watch records only
+///    in-bed time, which makes no night (an app measures those users
+///    itself). A night's in-bed time comes from every source, since the
+///    iPhone records it while the watch records the stages.
+///    `GetSleepVitals` for a night's `start` to `end`: heart rate, heart
+///    rate variability, breathing rate, blood oxygen and (iOS only) wrist
+///    temperature, each null when not measured or not allowed. iOS records
+///    variability as SDNN, Health Connect as RMSSD. iOS reads by start
+///    time, so a measurement that began before the night is not counted;
+///    wrist temperature is read from 12 hours earlier and kept when it
+///    overlaps the night.
 ///
 /// Health Connect reads only 30 days before the permission was first
 /// granted, and only while the app is in the foreground. It names a

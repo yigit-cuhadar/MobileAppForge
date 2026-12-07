@@ -17,6 +17,8 @@ class HealthModule implements FeatureModule {
   /// controls stay reachable through `sl<FakeHealthSteps>()`.
   const HealthModule.fake(FakeHealthSteps this._fake) : readsSleep = false;
 
+  /// Always false for [HealthModule.fake]: the fake's own
+  /// [FakeHealthSteps.readsSleep] decides.
   final bool readsSleep;
   final FakeHealthSteps? _fake;
 

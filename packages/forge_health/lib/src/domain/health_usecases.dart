@@ -92,8 +92,8 @@ class GetSleepPermission implements UseCase<HealthPermission, NoParams> {
 }
 
 /// The nights ending on the local wake days from [first] to [last]
-/// inclusive, oldest first, read at once; days without sleep are left out.
-/// At most [maxStepDays] days.
+/// inclusive, oldest first, read at once with a day more on each side;
+/// days without sleep are left out. At most [maxStepDays] days.
 class GetSleepNights
     implements UseCase<List<SleepNight>, ({DateTime first, DateTime last})> {
   const GetSleepNights(this._repository);
@@ -124,13 +124,36 @@ class GetSleepNights
       );
     }
     final samples = await _repository.sleepSamples(
-      nightWindow(days.first).start,
-      nightWindow(days.last).end,
+      _around(days.first).start,
+      _around(days.last).end,
     );
     return samples.map(
-      (samples) => [for (final day in days) ?buildNight(samples, day)],
+      (samples) => [
+        for (final day in days)
+          ?buildNight(_overlapping(samples, _around(day)), day),
+      ],
     );
   }
+
+  /// A day around [day]'s [nightWindow] on each side: runs that began before
+  /// it count whole, and runs going on past it are not cut short and filed a
+  /// day early.
+  static ({DateTime start, DateTime end}) _around(DateTime day) {
+    final window = nightWindow(day);
+    final (start, end) = (window.start, window.end);
+    return (
+      start: DateTime(start.year, start.month, start.day - 1, 18),
+      end: DateTime(end.year, end.month, end.day + 1, 18),
+    );
+  }
+
+  static List<SleepSample> _overlapping(
+    List<SleepSample> samples,
+    ({DateTime start, DateTime end}) range,
+  ) => [
+    for (final s in samples)
+      if (s.start.isBefore(range.end) && s.end.isAfter(range.start)) s,
+  ];
 }
 
 class GetSleepVitals

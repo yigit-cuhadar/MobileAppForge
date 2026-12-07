@@ -18,6 +18,7 @@ class FakeHealthSteps implements HealthSteps {
     this.workoutsPermissionStatus = HealthPermission.denied,
     int Function(DateTime day)? stepsFor,
     this.workoutList = const [],
+    this.readsSleep = false,
     this.sleepPermissionStatus = HealthPermission.denied,
     this.sleepList = const [],
     SleepVitals Function(DateTime start, DateTime end)? vitalsFor,
@@ -33,10 +34,15 @@ class FakeHealthSteps implements HealthSteps {
 
   HealthPermission workoutsPermissionStatus;
 
+  /// As `HealthModule.readsSleep`: whether [requestPermission] asks for
+  /// sleep.
+  bool readsSleep;
+
   HealthPermission sleepPermissionStatus;
 
   /// What [requestPermission] changes a denied [permissionStatus],
-  /// [workoutsPermissionStatus] and [sleepPermissionStatus] to.
+  /// [workoutsPermissionStatus] and, with [readsSleep],
+  /// [sleepPermissionStatus] to.
   HealthPermission grantOnRequest;
 
   /// Every workout in the store, in any order.
@@ -79,7 +85,7 @@ class FakeHealthSteps implements HealthSteps {
     if (workoutsPermissionStatus == HealthPermission.denied) {
       workoutsPermissionStatus = grantOnRequest;
     }
-    if (sleepPermissionStatus == HealthPermission.denied) {
+    if (readsSleep && sleepPermissionStatus == HealthPermission.denied) {
       sleepPermissionStatus = grantOnRequest;
     }
     return permissionStatus;

@@ -75,20 +75,20 @@ void main() {
     expect(night.samples, [sample(SleepStage.light, (12, 2, 0), (12, 6, 0))]);
   });
 
-  test('awake time is kept inside the night and cut to it', () {
+  test('awake time inside the night is kept, awake over sleep wins', () {
     final night = buildNight([
       sample(SleepStage.awake, (11, 22, 30), (11, 23, 10)),
       sample(SleepStage.light, (11, 23, 0), (12, 3, 0)),
+      sample(SleepStage.awake, (12, 3, 0), (12, 3, 30)),
       sample(SleepStage.light, (12, 3, 30), (12, 7, 0)),
-      sample(SleepStage.awake, (12, 6, 50), (12, 8, 0)),
-      sample(SleepStage.inBed, (11, 22, 30), (12, 8, 0)),
+      sample(SleepStage.awake, (12, 7, 0), (12, 8, 0)),
     ], wake)!;
+    expect(night.start, DateTime(2026, 5, 11, 23, 10));
+    expect(night.end, DateTime(2026, 5, 12, 7));
     expect(night.samples.where((s) => s.stage == SleepStage.awake), [
-      sample(SleepStage.awake, (11, 23, 0), (11, 23, 10)),
-      sample(SleepStage.awake, (12, 6, 50), (12, 7, 0)),
+      sample(SleepStage.awake, (12, 3, 0), (12, 3, 30)),
     ]);
-    expect(night.inBed, [sample(SleepStage.inBed, (11, 22, 30), (12, 8, 0))]);
-    expect(night.asleep, const Duration(hours: 7, minutes: 30));
+    expect(night.asleep, const Duration(hours: 7, minutes: 20));
   });
 
   test('unstaged sleep only makes a night without stages', () {
@@ -134,11 +134,120 @@ void main() {
     expect(next.samples, [nap]);
   });
 
-  test('sleep starting before the window is left out', () {
-    expect(
-      buildNight([sample(SleepStage.light, (11, 17, 0), (11, 19, 0))], wake),
-      isNull,
+  group('a night belongs to the day it ends', () {
+    test('a session crossing 18:00 the day before counts whole', () {
+      final night = buildNight([
+        sample(SleepStage.asleep, (11, 17, 30), (12, 7, 0), source: phone),
+      ], wake)!;
+      expect(night.start, DateTime(2026, 5, 11, 17, 30));
+      expect(night.asleep, const Duration(hours: 13, minutes: 30));
+      expect(buildNight(night.samples, DateTime(2026, 5, 11)), isNull);
+    });
+
+    test('stages split at 18:00 stay one run', () {
+      final night = buildNight([
+        sample(SleepStage.light, (11, 17, 0), (11, 18, 0)),
+        sample(SleepStage.deep, (11, 18, 0), (12, 6, 0)),
+      ], wake)!;
+      expect(night.start, DateTime(2026, 5, 11, 17));
+      expect(night.staged, const Duration(hours: 13));
+    });
+
+    test('a run ending at 18:00 is that day, just after it the next', () {
+      final atSix = sample(SleepStage.asleep, (12, 16, 0), (12, 18, 0));
+      expect(buildNight([atSix], wake)!.end, DateTime(2026, 5, 12, 18));
+      expect(buildNight([atSix], DateTime(2026, 5, 13)), isNull);
+
+      final after = sample(SleepStage.asleep, (12, 16, 0), (12, 18, 1));
+      expect(buildNight([after], wake), isNull);
+      expect(
+        buildNight([after], DateTime(2026, 5, 13))!.end,
+        DateTime(2026, 5, 12, 18, 1),
+      );
+    });
+
+    test('of the runs ending in the window the longest wins', () {
+      final night = buildNight([
+        // Ends on the 11th: the day before.
+        sample(SleepStage.light, (10, 22, 0), (11, 9, 0)),
+        sample(SleepStage.light, (11, 23, 0), (12, 6, 0)),
+        sample(SleepStage.light, (12, 14, 0), (12, 15, 0)),
+      ], wake)!;
+      expect(night.start, DateTime(2026, 5, 11, 23));
+    });
+  });
+
+  group('overlapping samples of one source', () {
+    test('exact duplicates count once', () {
+      final light = sample(SleepStage.light, (11, 23, 0), (12, 7, 0));
+      final night = buildNight([light, light, light], wake)!;
+      expect(night.samples, [light]);
+      expect(night.asleep, const Duration(hours: 8));
+    });
+
+    test('stages win over unstaged sleep', () {
+      final night = buildNight([
+        sample(SleepStage.asleep, (11, 23, 0), (12, 7, 0)),
+        sample(SleepStage.deep, (12, 1, 0), (12, 2, 0)),
+        sample(SleepStage.rem, (12, 5, 0), (12, 7, 0)),
+      ], wake)!;
+      expect(night.samples, [
+        sample(SleepStage.asleep, (11, 23, 0), (12, 1, 0)),
+        sample(SleepStage.deep, (12, 1, 0), (12, 2, 0)),
+        sample(SleepStage.asleep, (12, 2, 0), (12, 5, 0)),
+        sample(SleepStage.rem, (12, 5, 0), (12, 7, 0)),
+      ]);
+      expect(night.asleep, const Duration(hours: 8));
+      expect(night.staged, const Duration(hours: 3));
+    });
+
+    test('overlapping stages: awake over deep over REM over light', () {
+      final night = buildNight([
+        sample(SleepStage.light, (11, 23, 0), (12, 3, 0)),
+        sample(SleepStage.rem, (12, 2, 0), (12, 5, 0)),
+        sample(SleepStage.deep, (12, 1, 0), (12, 2, 30)),
+        sample(SleepStage.awake, (12, 2, 15), (12, 2, 45)),
+      ], wake)!;
+      expect(night.samples, [
+        sample(SleepStage.light, (11, 23, 0), (12, 1, 0)),
+        sample(SleepStage.deep, (12, 1, 0), (12, 2, 15)),
+        sample(SleepStage.awake, (12, 2, 15), (12, 2, 45)),
+        sample(SleepStage.rem, (12, 2, 45), (12, 5, 0)),
+      ]);
+      expect(
+        night.asleep + night.timeIn(SleepStage.awake),
+        const Duration(hours: 6),
+      );
+    });
+
+    test('overlaps do not sway the choice of source', () {
+      final staged = [
+        for (var i = 0; i < 4; i++)
+          sample(SleepStage.light, (11, 23, 0), (12, 2, 0)),
+      ];
+      final night = buildNight([
+        ...staged,
+        sample(SleepStage.light, (11, 23, 0), (12, 5, 0), source: phone),
+      ], wake)!;
+      expect(night.source, phone);
+    });
+  });
+
+  test('in-bed time comes from every source; alone it is no night', () {
+    final inBed = sample(
+      SleepStage.inBed,
+      (11, 22, 30),
+      (12, 7, 30),
+      source: phone,
     );
+    expect(buildNight([inBed], wake), isNull);
+    final night = buildNight([
+      inBed,
+      sample(SleepStage.inBed, (12, 13, 0), (12, 14, 0), source: phone),
+      sample(SleepStage.light, (11, 23, 0), (12, 7, 0)),
+    ], wake)!;
+    expect(night.source, watch);
+    expect(night.inBed, [inBed]);
   });
 
   group('across daylight saving time', () {
@@ -196,6 +305,33 @@ void main() {
       expect(
         [for (final n in nights) n.start],
         [DateTime(2026, 5, 10, 23), DateTime(2026, 5, 12, 23)],
+      );
+    });
+
+    test('reads a day more on each side', () async {
+      fake.sleepList = [
+        sample(SleepStage.asleep, (10, 17, 30), (11, 7, 0)),
+        sample(SleepStage.asleep, (11, 16, 0), (11, 17, 50)),
+        sample(SleepStage.asleep, (11, 18, 10), (11, 20, 0)),
+      ];
+      final nights = (await GetSleepNights(fake)((
+        first: DateTime(2026, 5, 11),
+        last: DateTime(2026, 5, 11),
+      ))).valueOrNull!;
+      // The run from 16:00 goes on past 18:00, so it is the next day's.
+      expect(
+        [for (final n in nights) n.start],
+        [DateTime(2026, 5, 10, 17, 30)],
+      );
+    });
+
+    test('accepts 366 days', () async {
+      expect(
+        (await GetSleepNights(fake)((
+          first: DateTime(2027, 6, 1),
+          last: DateTime(2028, 5, 31),
+        ))).valueOrNull,
+        isEmpty,
       );
     });
 

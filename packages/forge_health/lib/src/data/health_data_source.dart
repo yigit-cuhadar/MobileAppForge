@@ -6,6 +6,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// A workout as the plugin reads it.
+/// A measurement as the plugin reads it.
+typedef RawValue = ({num value, DateTime start, DateTime end});
+
 typedef RawWorkout = ({
   String id,
   HealthWorkoutActivityType activity,
@@ -132,34 +135,30 @@ class HealthDataSource {
   /// sleep and vitals, in one sheet: iOS shows no second sheet right after
   /// the first closes. Android: whether all were granted. iOS: whether the
   /// sheet was handled.
-  Future<bool> requestPermissions() => _health.requestAuthorization([
+  Future<bool> requestPermissions() =>
+      _health.requestAuthorization(requestedTypes);
+
+  /// What [requestPermissions] asks for.
+  @visibleForTesting
+  List<HealthDataType> get requestedTypes => [
     ...{
       ..._steps,
       ..._workouts,
       ..._heartRate,
       if (readsSleep) ...[..._sleep, ..._vitals],
     },
-  ]);
+  ];
 
   /// The sleep data points that start in [start, end). Android returns none,
-  /// with no error, when the read was refused. A type the device lacks
-  /// (iOS 15 has no stages) is skipped. Throws [HealthPlatformException]
-  /// when the platform could not read.
+  /// with no error, when the read was refused; iOS 15 has no stages and
+  /// returns none of them. Throws [HealthPlatformException] when the
+  /// platform could not read.
   Future<List<RawSleep>> sleep(DateTime start, DateTime end) async {
-    final points = <HealthDataPoint>[];
-    for (final type in _sleepReads) {
-      try {
-        points.addAll(
-          await _health.getHealthDataFromTypes(
-            types: [type],
-            startTime: start,
-            endTime: end,
-          ),
-        );
-      } on HealthException catch (e) {
-        if (e.errorCode != HealthErrorCode.notSupported) rethrow;
-      }
-    }
+    final points = await _health.getHealthDataFromTypes(
+      types: _sleepReads,
+      startTime: start,
+      endTime: end,
+    );
     return [
       for (final point in points)
         (
@@ -197,12 +196,13 @@ class HealthDataSource {
     ];
   }
 
-  /// The values of [type] measured in [start, end], in the type's default
-  /// unit (blood oxygen: a fraction on iOS, percent on Android). Without
-  /// access, or on a device without the type (wrist temperature before iOS
-  /// 16), returns none. Throws [HealthPlatformException] when the platform
-  /// could not read.
-  Future<List<num>> values(
+  /// The measurements of [type] that start in [start, end] (HealthKit's
+  /// strict start: one that began earlier is not read), in the type's
+  /// default unit (blood oxygen: a fraction on iOS, percent on Android).
+  /// Without access returns none, and so does wrist temperature before
+  /// iOS 16, which lacks it. Throws [HealthPlatformException] when the
+  /// platform could not read.
+  Future<List<RawValue>> values(
     HealthDataType type,
     DateTime start,
     DateTime end,
@@ -215,12 +215,16 @@ class HealthDataSource {
         endTime: end,
       );
     } on HealthException catch (e) {
-      if (e.errorCode != HealthErrorCode.notSupported) rethrow;
+      if (type != HealthDataType.SLEEP_WRIST_TEMPERATURE ||
+          e.errorCode != HealthErrorCode.notSupported) {
+        rethrow;
+      }
       return const [];
     }
     return [
       for (final point in points)
-        if (point.value case final NumericHealthValue value) value.numericValue,
+        if (point.value case final NumericHealthValue value)
+          (value: value.numericValue, start: point.dateFrom, end: point.dateTo),
     ];
   }
 

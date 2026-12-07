@@ -118,7 +118,14 @@ class PlatformHealthSteps implements HealthSteps {
   Future<int?> _averageHeartRate(DateTime start, DateTime end) async {
     final List<num> rates;
     try {
-      rates = await _source.values(HealthDataType.HEART_RATE, start, end);
+      rates = [
+        for (final v in await _source.values(
+          HealthDataType.HEART_RATE,
+          start,
+          end,
+        ))
+          v.value,
+      ];
     } on HealthException {
       // Optional, as without access: a failed read leaves the average out.
       return null;
@@ -192,8 +199,9 @@ class PlatformHealthSteps implements HealthSteps {
       _guard(() async {
         checkTimeRange(start, end);
         await _requireIosStore();
-        Future<List<num>> read(HealthDataType type) =>
-            _source.values(type, start, end);
+        Future<List<num>> read(HealthDataType type) async => [
+          for (final v in await _source.values(type, start, end)) v.value,
+        ];
         final heartRates = await read(HealthDataType.HEART_RATE);
         final hrv = _mean(await read(HealthDataSource.hrvType));
         final oxygen = _mean(await read(HealthDataType.BLOOD_OXYGEN));
@@ -208,11 +216,23 @@ class PlatformHealthSteps implements HealthSteps {
           respiratoryRate: _mean(await read(HealthDataType.RESPIRATORY_RATE)),
           // HealthKit gives a fraction.
           oxygenSaturation: oxygen == null || android ? oxygen : oxygen * 100,
-          wristTemperatureCelsius: android
-              ? null
-              : _mean(await read(HealthDataType.SLEEP_WRIST_TEMPERATURE)),
+          wristTemperatureCelsius: android ? null : await _wrist(start, end),
         );
       });
+
+  /// HealthKit reads by start time, and a wrist temperature sample starts
+  /// before the night it covers: read from [_wristLookback] earlier and keep
+  /// the samples that overlap the night.
+  Future<double?> _wrist(DateTime start, DateTime end) async => _mean([
+    for (final v in await _source.values(
+      HealthDataType.SLEEP_WRIST_TEMPERATURE,
+      start.subtract(_wristLookback),
+      end,
+    ))
+      if (v.start.isBefore(end) && !v.end.isBefore(start)) v.value,
+  ]);
+
+  static const _wristLookback = Duration(hours: 12);
 
   static double? _mean(List<num> values) =>
       values.isEmpty ? null : values.reduce((a, b) => a + b) / values.length;

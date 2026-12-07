@@ -10,6 +10,12 @@ import 'package:mocktail/mocktail.dart';
 
 class _MockSource extends Mock implements HealthDataSource {}
 
+/// [values] as measurements at [at].
+List<RawValue> measured(List<num> values, [DateTime? at]) => [
+  for (final v in values)
+    (value: v, start: at ?? DateTime(2026), end: at ?? DateTime(2026)),
+];
+
 /// Whether the test process's zone follows EU or US daylight saving time
 /// (2026: March 29 and October 25, or March 8 and November 1).
 /// `tools/check.sh` runs these tests again with `TZ=Europe/Berlin`.
@@ -577,7 +583,7 @@ void main() {
             DateTime(2026, 5, 10, 7),
             any(),
           ),
-        ).thenAnswer((_) async => const [140, 151, 150]);
+        ).thenAnswer((_) async => measured(const [140, 151, 150]));
 
         final result = await repository.workouts(
           DateTime(2026, 5, 10, 12),
@@ -881,7 +887,7 @@ void main() {
 
     void values(HealthDataType type, List<num> values) =>
         when(() => source.values(type, any(), any()))
-            .thenAnswer((_) async => values);
+            .thenAnswer((_) async => measured(values, start));
 
     setUp(() {
       for (final type in [
@@ -925,14 +931,33 @@ void main() {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       values(HealthDataType.HEART_RATE_VARIABILITY_SDNN, const [62]);
       values(HealthDataType.BLOOD_OXYGEN, const [0.95, 0.97]);
-      values(HealthDataType.SLEEP_WRIST_TEMPERATURE, const [35.1, 35.3]);
+      when(
+        () =>
+            source.values(HealthDataType.SLEEP_WRIST_TEMPERATURE, any(), any()),
+      ).thenAnswer(
+        (_) async => [
+          // Began before the night, overlaps it.
+          (value: 35.1, start: DateTime(2026, 5, 11, 22), end: end),
+          (value: 35.3, start: start, end: start),
+          // Before the night.
+          (
+            value: 30,
+            start: DateTime(2026, 5, 11, 12),
+            end: DateTime(2026, 5, 11, 13),
+          ),
+        ],
+      );
       final vitals = (await repository.vitals(start, end)).valueOrNull!;
       expect(vitals.hrvSdnn, 62);
       expect(vitals.oxygenSaturation, closeTo(96, 1e-9));
       expect(vitals.wristTemperatureCelsius, closeTo(35.2, 1e-9));
       expect(vitals.hrvRmssd, isNull);
       verify(
-        () => source.values(HealthDataType.SLEEP_WRIST_TEMPERATURE, start, end),
+        () => source.values(
+          HealthDataType.SLEEP_WRIST_TEMPERATURE,
+          DateTime(2026, 5, 11, 11),
+          end,
+        ),
       ).called(1);
     });
 

@@ -216,12 +216,18 @@ void main() {
       stage: SleepStage.light,
     );
 
-    test('is granted by the one request', () async {
+    test('is granted by the one request where sleep is read', () async {
       final range = (DateTime(2026, 5, 11, 18), DateTime(2026, 5, 12, 18));
       expect(
         (await fake.sleepSamples(range.$1, range.$2)).failureOrNull,
         isA<PermissionFailure>(),
       );
+      await fake.requestPermission();
+      expect(
+        (await fake.sleepPermission()).valueOrNull,
+        HealthPermission.denied,
+      );
+      fake.readsSleep = true;
       await fake.requestPermission();
       expect(
         (await fake.sleepPermission()).valueOrNull,
