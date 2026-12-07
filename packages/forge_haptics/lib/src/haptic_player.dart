@@ -1,6 +1,7 @@
 import 'haptic_pattern.dart';
 
-/// The system's ready-made taps.
+/// The system's ready-made taps; on Android they follow the system's
+/// touch-feedback setting.
 enum HapticTap { light, selection }
 
 /// Plays haptics, or nothing while switched off or on a device without

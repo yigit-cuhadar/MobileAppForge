@@ -36,7 +36,11 @@
 ///   iOS (back-to-back Core Haptics events) and on Android (a waveform).
 /// - Whether patterns play with the system's haptics setting turned off
 ///   (iOS: System Haptics; Android: touch feedback). The ready-made taps
-///   follow it; Core Haptics and Android waveforms may not.
+///   follow it (on Android through `View.performHapticFeedback`); Core
+///   Haptics and Android waveforms may not.
+/// - On Android the ready-made taps feel like the light tap and the
+///   selection tick they stand for (newer feedback constants from Android
+///   11 and 14, older ones before).
 /// - A pattern played often, such as one per gesture step, replaces the
 ///   last one without a gap or a click.
 /// - [HapticPlayer.stop] cuts a running wave at once on both platforms.

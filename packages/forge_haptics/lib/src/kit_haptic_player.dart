@@ -7,6 +7,11 @@ import 'haptic_player.dart';
 
 /// The [HapticPlayer] over haptic_kit.
 ///
+/// A [HapticTap] plays the platform's own feedback for a UI event, which
+/// follows the system's touch-feedback setting on Android: [HapticTap.light]
+/// as a gesture starting (iOS: a light impact), [HapticTap.selection] as a
+/// segment tick (iOS: selection changed).
+///
 /// iOS plays a pattern through Core Haptics. Android plays it as a waveform
 /// of amplitudes, without sharpness, a tap as [HapticEvent.tapLength].
 /// Events of intensity 0 are left out, so they play nothing anywhere.
@@ -36,8 +41,10 @@ class KitHapticPlayer implements HapticPlayer {
   @override
   Future<void> tap(HapticTap tap) => _whenAble(
     (_) => switch (tap) {
-      HapticTap.light => kit.Haptics.impact(kit.HapticImpactStyle.light),
-      HapticTap.selection => kit.Haptics.selection(),
+      HapticTap.light => kit.Haptics.semantic(kit.SemanticHaptic.gestureStart),
+      HapticTap.selection => kit.Haptics.semantic(
+        kit.SemanticHaptic.segmentTick,
+      ),
     },
   );
 
