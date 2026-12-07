@@ -1,5 +1,5 @@
 name: forge_sun
-description: Sunrise, sunset and civil twilight from an approximate location or the time zone, computed on the device.
+description: Sunrise, sunset, civil twilight and the moon's phase from an approximate location or the time zone, computed on the device.
 version: 0.1.0
 publish_to: none
 
