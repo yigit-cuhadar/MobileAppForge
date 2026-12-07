@@ -2,10 +2,17 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Why the session could not start (or the classifier could not load).
-enum NightCaptureError { alreadyRunning, microphoneDenied, audioUnavailable }
+/// Why the session or [NightCapture.listen] could not start (or the
+/// classifier could not load). [unsupported]: listening off iOS.
+enum NightCaptureError {
+  alreadyRunning,
+  microphoneDenied,
+  audioUnavailable,
+  unsupported,
+}
 
 final class NightCaptureException implements Exception {
   const NightCaptureException(this.code, [this.message]);
@@ -51,11 +58,28 @@ final class CaptureStatus {
   final bool paused;
 }
 
+/// A sound the classifier recognises, as night logs name them.
+enum SoundKind { snoring, cough, speech }
+
+/// A moment of [NightCapture.listen].
+final class Listening {
+  const Listening({required this.level, this.kind});
+
+  /// The mean level in dBFS since the last moment, as night logs measure
+  /// `levelMean`.
+  final double level;
+
+  /// What the classifier last recognised with a confidence of at least
+  /// 0.6; null for anything else, silence included.
+  final SoundKind? kind;
+}
+
 /// The one overnight session of the process, on iOS.
 class NightCapture {
   const NightCapture();
 
   static const _channel = MethodChannel('forge_night_capture');
+  static const _listening = EventChannel('forge_night_capture/listen');
 
   Future<bool> microphoneGranted() => _invoke<bool>('microphoneGranted');
 
@@ -97,6 +121,44 @@ class NightCapture {
       sounds: map['sounds'] as int? ?? 0,
       paused: map['paused'] == true,
     );
+  }
+
+  /// While the app is in the foreground, about four times a second, the
+  /// sound level and the kind heard, until the subscription is cancelled.
+  /// It runs its own play-and-record audio session, in which haptics and
+  /// system sounds still play, and sets back the session it found when
+  /// cancelled. In the background it pauses; it goes on when the app is
+  /// active again.
+  ///
+  /// The stream ends with a [NightCaptureException]: `unsupported` off
+  /// iOS, `alreadyRunning` while a night records or is classified (and
+  /// [start] is refused while it listens), `microphoneDenied`, or
+  /// `audioUnavailable` when it cannot listen. One listening at a time:
+  /// await the subscription's cancel before listening again.
+  Stream<Listening> listen() {
+    if (defaultTargetPlatform != TargetPlatform.iOS) {
+      return Stream.error(
+        const NightCaptureException(
+          NightCaptureError.unsupported,
+          'Listening runs on iOS only',
+        ),
+      );
+    }
+    return _listening
+        .receiveBroadcastStream()
+        .map((event) {
+          final map = event as Map<Object?, Object?>;
+          return Listening(
+            level: (map['level'] as num).toDouble(),
+            kind: SoundKind.values
+                .where((kind) => kind.name == map['kind'])
+                .firstOrNull,
+          );
+        })
+        .handleError(
+          (Object error) => throw _mapped(error as PlatformException),
+          test: (error) => error is PlatformException,
+        );
   }
 
   /// The built-in sound classifier's labels.
@@ -213,11 +275,15 @@ class NightCapture {
     try {
       return (await _channel.invokeMethod<T>(method, arguments)) as T;
     } on PlatformException catch (error) {
-      final code = NightCaptureError.values
-          .where((code) => code.name == error.code)
-          .firstOrNull;
-      if (code == null) rethrow;
-      throw NightCaptureException(code, error.message);
+      throw _mapped(error);
     }
+  }
+
+  /// A [NightCaptureException] when [error] carries one of its codes.
+  static Exception _mapped(PlatformException error) {
+    final code = NightCaptureError.values
+        .where((code) => code.name == error.code)
+        .firstOrNull;
+    return code == null ? error : NightCaptureException(code, error.message);
   }
 }

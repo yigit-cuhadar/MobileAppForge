@@ -21,6 +21,8 @@ final class NightCapture: @unchecked Sendable {
   /// The logs whose morning pass runs or waits, with what waits for it to
   /// end: a session's stop, or recovery's classify.
   @MainActor private var finishing: [String: [() -> Void]] = [:]
+  /// The foreground listening, while Dart listens.
+  @MainActor private var listener: LiveListener?
 
   static var microphoneGranted: Bool {
     AVAudioApplication.shared.recordPermission == .granted
@@ -38,10 +40,10 @@ final class NightCapture: @unchecked Sendable {
   }
 
   /// Starts a session writing into [folder]; the log's path. Refused while
-  /// a morning pass runs, recovery's included.
+  /// a morning pass runs, recovery's included, and while listening.
   @MainActor func start(folder: String) throws -> String {
     guard Self.microphoneGranted else { throw CaptureError.microphoneDenied }
-    guard finishing.isEmpty else { throw CaptureError.alreadyRunning }
+    guard finishing.isEmpty, listener == nil else { throw CaptureError.alreadyRunning }
     let battery = Self.battery()
     return try queue.sync {
       if session?.running == true { throw CaptureError.alreadyRunning }
@@ -72,6 +74,31 @@ final class NightCapture: @unchecked Sendable {
         }
       }
     }
+  }
+
+  /// Starts listening in the foreground ([LiveListener]). Refused while a
+  /// night records or finishes, and while already listening.
+  @MainActor func listen(
+    emit: @escaping (_ level: Double, _ kind: SoundKind?) -> Void,
+    failed: @escaping (CaptureError) -> Void
+  ) throws {
+    guard Self.microphoneGranted else { throw CaptureError.microphoneDenied }
+    let recording = queue.sync { session?.running == true }
+    guard finishing.isEmpty, listener == nil, !recording else {
+      throw CaptureError.alreadyRunning
+    }
+    let listener = LiveListener(emit: emit) { [weak self] error in
+      self?.listener = nil
+      failed(error)
+    }
+    try listener.start()
+    self.listener = listener
+  }
+
+  /// Stops listening, if it listens.
+  @MainActor func stopListening() {
+    listener?.stop()
+    listener = nil
   }
 
   /// Mutes or unmutes the running session's sound cutting; without one,

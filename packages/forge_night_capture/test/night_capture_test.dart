@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_night_capture/forge_night_capture.dart';
@@ -124,6 +126,115 @@ void main() {
       expect(status.lastWrite, isNull);
       expect(status.epochs, 0);
       expect(status.paused, isFalse);
+    });
+  });
+
+  group('listen', () {
+    const listenChannel = MethodChannel('forge_night_capture/listen');
+    const codec = StandardMethodCodec();
+    late List<String> listenCalls;
+    // What the native side sends once Dart listens.
+    late List<ByteData?> onListen;
+
+    Future<void> send(ByteData? message) =>
+        messenger.handlePlatformMessage(listenChannel.name, message, (_) {});
+    ByteData moment(double level, String? kind) =>
+        codec.encodeSuccessEnvelope({'level': level, 'kind': kind});
+
+    setUp(() {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      listenCalls = [];
+      onListen = [];
+      messenger.setMockMethodCallHandler(listenChannel, (call) async {
+        listenCalls.add(call.method);
+        if (call.method == 'listen') {
+          for (final message in onListen) {
+            await send(message);
+          }
+        }
+        return null;
+      });
+    });
+
+    tearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      messenger.setMockMethodCallHandler(listenChannel, null);
+    });
+
+    test('streams the level and the kind heard', () async {
+      onListen = [
+        moment(-42.5, null),
+        moment(-30, 'snoring'),
+        moment(-28, 'speech'),
+        moment(-50, 'dog'),
+      ];
+      final moments = await capture.listen().take(4).toList();
+      expect(moments.map((m) => m.level), [-42.5, -30, -28, -50]);
+      expect(moments.map((m) => m.kind), [
+        null,
+        SoundKind.snoring,
+        SoundKind.speech,
+        null,
+      ]);
+    });
+
+    test('cancelling stops the native listening', () async {
+      onListen = [moment(-40, null)];
+      final subscription = capture.listen().listen((_) {});
+      await pumpEventQueue();
+      await subscription.cancel();
+      expect(listenCalls, ['listen', 'cancel']);
+    });
+
+    test('refused while a night records', () async {
+      onListen = [
+        codec.encodeErrorEnvelope(
+          code: 'alreadyRunning',
+          message: 'A session is already running',
+        ),
+        null,
+      ];
+      final events = <Object>[];
+      final done = Completer<void>();
+      capture.listen().listen(
+        events.add,
+        onError: events.add,
+        onDone: done.complete,
+      );
+      await done.future;
+      expect(events, [
+        isA<NightCaptureException>().having(
+          (e) => e.code,
+          'code',
+          NightCaptureError.alreadyRunning,
+        ),
+      ]);
+    });
+
+    test('another failure stays a PlatformException', () async {
+      onListen = [codec.encodeErrorEnvelope(code: 'other'), null];
+      await expectLater(
+        capture.listen(),
+        emitsInOrder([emitsError(isA<PlatformException>()), emitsDone]),
+      );
+    });
+
+    test('unsupported off iOS, without asking the platform', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      await expectLater(
+        capture.listen(),
+        emitsInOrder([
+          emitsError(
+            isA<NightCaptureException>().having(
+              (e) => e.code,
+              'code',
+              NightCaptureError.unsupported,
+            ),
+          ),
+          emitsDone,
+        ]),
+      );
+      expect(listenCalls, isEmpty);
     });
   });
 

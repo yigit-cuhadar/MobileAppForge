@@ -158,3 +158,18 @@ final class AudioRingTests: XCTestCase {
     XCTAssertEqual(ring.samples, [8, 9, 10, 11])
   }
 }
+
+final class SoundKindTests: XCTestCase {
+  func testTheMostConfidentKeptLabel() {
+    let heard = SoundKind.recognised(["snoring": 0.7, "speech": 0.9, "dog": 0.99])
+    XCTAssertEqual(heard?.kind, .speech)
+    XCTAssertEqual(heard?.label, "speech")
+    XCTAssertEqual(heard?.confidence, 0.9)
+    XCTAssertEqual(SoundKind.recognised(["whispering": 0.6])?.kind, .speech)
+  }
+
+  func testNothingBelowTheThreshold() {
+    XCTAssertNil(SoundKind.recognised(["snoring": 0.59, "dog": 0.99]))
+    XCTAssertNil(SoundKind.recognised([:]))
+  }
+}

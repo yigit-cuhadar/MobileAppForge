@@ -1,15 +1,23 @@
 import Flutter
+import NightCaptureCore
 import UIKit
 
 /// Channel `forge_night_capture`: "microphoneGranted", "requestMicrophone",
 /// "start" ({folder}), "stop", "setSoundsMuted" ({muted}), "status",
 /// "soundLabels" and "classify" ({logPath}). Failures carry
 /// the codes of Dart's `NightCaptureError`.
+///
+/// Event channel `forge_night_capture/listen`: while listened to, events
+/// {level, kind} (kind a `SoundKind` raw value or null). A start that is
+/// refused or fails, or listening that stops, is an error event followed
+/// by the end of the stream.
 public class ForgeNightCapturePlugin: NSObject, FlutterPlugin {
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
       name: "forge_night_capture", binaryMessenger: registrar.messenger())
     registrar.addMethodCallDelegate(ForgeNightCapturePlugin(), channel: channel)
+    FlutterEventChannel(name: "forge_night_capture/listen", binaryMessenger: registrar.messenger())
+      .setStreamHandler(ListenStream())
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -54,5 +62,38 @@ public class ForgeNightCapturePlugin: NSObject, FlutterPlugin {
             details: nil))
       }
     }
+  }
+}
+
+private final class ListenStream: NSObject, FlutterStreamHandler {
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink)
+    -> FlutterError?
+  {
+    // Dart reports an error returned here outside the stream: it goes in
+    // the stream instead.
+    func end(_ error: CaptureError) {
+      events(FlutterError(code: error.code, message: error.message, details: nil))
+      events(FlutterEndOfEventStream)
+    }
+    MainActor.assumeIsolated {
+      do {
+        try NightCapture.shared.listen(
+          emit: { level, kind in
+            let name: Any = kind?.rawValue ?? NSNull()
+            events(["level": level, "kind": name])
+          },
+          failed: end)
+      } catch let error as CaptureError {
+        end(error)
+      } catch {
+        end(.audioUnavailable(error.localizedDescription))
+      }
+    }
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    MainActor.assumeIsolated { NightCapture.shared.stopListening() }
+    return nil
   }
 }
