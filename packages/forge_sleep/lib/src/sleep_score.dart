@@ -70,8 +70,9 @@ SleepScore scoreManualNight(
   targets: targets,
 );
 
-/// Scores a tracked night. A null [minutesAwakeAfterOnset] or [latency]
-/// (no onset) scores zero on that part.
+/// Scores a measured night: tracked, or a watch's. A null
+/// [minutesAwakeAfterOnset] or [latency] (no onset) scores zero on that
+/// part.
 SleepScore fullScore({
   required double minutesAsleep,
   required double efficiency,
