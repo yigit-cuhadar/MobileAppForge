@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -36,6 +37,7 @@ final class CaptureStatus {
     this.lastWrite,
     this.sounds = 0,
     this.paused = false,
+    this.listening = false,
   });
 
   final bool running;
@@ -56,10 +58,14 @@ final class CaptureStatus {
 
   /// In an interruption (a call, another app's audio).
   final bool paused;
+
+  /// [NightCapture.listen] is on, so no night starts and nothing is
+  /// recovered.
+  final bool listening;
 }
 
 /// A sound the classifier recognises, as night logs name them.
-enum SoundKind { snoring, cough, speech }
+enum HeardKind { snoring, cough, speech }
 
 /// A moment of [NightCapture.listen].
 final class Listening {
@@ -71,7 +77,7 @@ final class Listening {
 
   /// What the classifier last recognised with a confidence of at least
   /// 0.6; null for anything else, silence included.
-  final SoundKind? kind;
+  final HeardKind? kind;
 }
 
 /// The one overnight session of the process, on iOS.
@@ -79,7 +85,11 @@ class NightCapture {
   const NightCapture();
 
   static const _channel = MethodChannel('forge_night_capture');
-  static const _listening = EventChannel('forge_night_capture/listen');
+
+  /// The listenings this isolate has, by id. Ids are unique across hot
+  /// restarts, so the native side never takes an old one for a new one.
+  static final _listenings = <String, StreamController<Listening>>{};
+  static var _lastId = 0;
 
   Future<bool> microphoneGranted() => _invoke<bool>('microphoneGranted');
 
@@ -120,10 +130,11 @@ class NightCapture {
       lastWrite: time(map['lastWrite']),
       sounds: map['sounds'] as int? ?? 0,
       paused: map['paused'] == true,
+      listening: map['listening'] == true,
     );
   }
 
-  /// While the app is in the foreground, about four times a second, the
+  /// While the app is in the foreground, about three times a second, the
   /// sound level and the kind heard, until the subscription is cancelled.
   /// It runs its own play-and-record audio session, in which haptics and
   /// system sounds still play, and sets back the session it found when
@@ -131,10 +142,12 @@ class NightCapture {
   /// active again.
   ///
   /// The stream ends with a [NightCaptureException]: `unsupported` off
-  /// iOS, `alreadyRunning` while a night records or is classified (and
-  /// [start] is refused while it listens), `microphoneDenied`, or
-  /// `audioUnavailable` when it cannot listen. One listening at a time:
-  /// await the subscription's cancel before listening again.
+  /// iOS, `alreadyRunning` while a night records or any night's sounds are
+  /// classified, `microphoneDenied`, or `audioUnavailable` when it cannot
+  /// listen. While it listens, [start] and [recover] throw
+  /// `alreadyRunning`. One listening at a time: once the subscription's
+  /// cancel completes, the next may start. Each call is its own listening,
+  /// and a late cancel of an earlier one never stops a later one.
   Stream<Listening> listen() {
     if (defaultTargetPlatform != TargetPlatform.iOS) {
       return Stream.error(
@@ -144,21 +157,61 @@ class NightCapture {
         ),
       );
     }
-    return _listening
-        .receiveBroadcastStream()
-        .map((event) {
-          final map = event as Map<Object?, Object?>;
-          return Listening(
+    final id = '${DateTime.now().microsecondsSinceEpoch}-${++_lastId}';
+    late final StreamController<Listening> controller;
+    controller = StreamController<Listening>(
+      onListen: () async {
+        _channel.setMethodCallHandler(_fromPlatform);
+        _listenings[id] = controller;
+        try {
+          await _invoke<void>('listen', {'id': id});
+        } on Exception catch (error) {
+          if (_listenings.remove(id) == null) return;
+          controller.addError(error);
+          await controller.close();
+        }
+      },
+      onCancel: () async {
+        if (_listenings.remove(id) == null) return;
+        await _invoke<void>('cancel', {'id': id});
+      },
+    );
+    return controller.stream;
+  }
+
+  /// The native side's calls while listening; "heard" answers whether the
+  /// listening is still wanted.
+  static Future<Object?> _fromPlatform(MethodCall call) async {
+    final map = call.arguments as Map<Object?, Object?>;
+    final id = map['id'];
+    switch (call.method) {
+      case 'heard':
+        final controller = _listenings[id];
+        if (controller == null) return false;
+        controller.add(
+          Listening(
             level: (map['level'] as num).toDouble(),
-            kind: SoundKind.values
+            kind: HeardKind.values
                 .where((kind) => kind.name == map['kind'])
                 .firstOrNull,
-          );
-        })
-        .handleError(
-          (Object error) => throw _mapped(error as PlatformException),
-          test: (error) => error is PlatformException,
+          ),
         );
+        return true;
+      case 'listenEnded':
+        final controller = _listenings.remove(id);
+        if (controller == null) return null;
+        controller.addError(
+          _mapped(
+            PlatformException(
+              code: map['code'] as String,
+              message: map['message'] as String?,
+            ),
+          ),
+        );
+        await controller.close();
+        return null;
+    }
+    throw MissingPluginException(call.method);
   }
 
   /// The built-in sound classifier's labels.
@@ -166,7 +219,8 @@ class NightCapture {
       (await _invoke<List<Object?>>('soundLabels')).cast<String>();
 
   /// Ends every log in [folder] that has no `end` line, except the
-  /// session's that runs or finishes; one without a whole `start` line is
+  /// session's that runs or finishes; throws `alreadyRunning` while
+  /// [listen] listens. One without a whole `start` line is
   /// deleted. A log is cut back to just after its last newline (dropping a
   /// line a kill cut short), its sounds are classified (a failure leaves
   /// them unclassified), then it gets its end line: from its `stop` line
@@ -177,6 +231,12 @@ class NightCapture {
     final directory = Directory(folder);
     if (!await directory.exists()) return [];
     final current = await status();
+    if (current.listening) {
+      throw const NightCaptureException(
+        NightCaptureError.alreadyRunning,
+        'Not recovered while listening',
+      );
+    }
     final running = current.running || current.finishing
         ? current.logPath
         : null;
@@ -228,6 +288,9 @@ class NightCapture {
       }
       try {
         await _invoke<void>('classify', {'logPath': log.path});
+      } on NightCaptureException catch (error) {
+        // Listening began meanwhile: the log stays unended, recovered later.
+        if (error.code == NightCaptureError.alreadyRunning) rethrow;
       } on Exception {
         // Unclassified sounds stay without events; the night still ends.
       }

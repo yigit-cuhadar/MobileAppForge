@@ -130,94 +130,153 @@ void main() {
   });
 
   group('listen', () {
-    const listenChannel = MethodChannel('forge_night_capture/listen');
     const codec = StandardMethodCodec();
-    late List<String> listenCalls;
-    // What the native side sends once Dart listens.
-    late List<ByteData?> onListen;
 
-    Future<void> send(ByteData? message) =>
-        messenger.handlePlatformMessage(listenChannel.name, message, (_) {});
-    ByteData moment(double level, String? kind) =>
-        codec.encodeSuccessEnvelope({'level': level, 'kind': kind});
+    /// The native side calling Dart; Dart's answer.
+    Future<Object?> fromPlatform(String method, Map<String, Object?> args) {
+      final reply = Completer<Object?>();
+      messenger.handlePlatformMessage(
+        channel.name,
+        codec.encodeMethodCall(MethodCall(method, args)),
+        (data) =>
+            reply.complete(data == null ? null : codec.decodeEnvelope(data)),
+      );
+      return reply.future;
+    }
 
-    setUp(() {
-      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      listenCalls = [];
-      onListen = [];
-      messenger.setMockMethodCallHandler(listenChannel, (call) async {
-        listenCalls.add(call.method);
-        if (call.method == 'listen') {
-          for (final message in onListen) {
-            await send(message);
-          }
-        }
-        return null;
-      });
-    });
+    Future<Object?> heard(String id, double level, String? kind) =>
+        fromPlatform('heard', {'id': id, 'level': level, 'kind': kind});
 
-    tearDown(() {
-      debugDefaultTargetPlatformOverride = null;
-      messenger.setMockMethodCallHandler(listenChannel, null);
-    });
+    List<String> ids(String method) => [
+      for (final call in calls)
+        if (call.method == method) (call.arguments as Map)['id'] as String,
+    ];
+
+    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.iOS);
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
 
     test('streams the level and the kind heard', () async {
-      onListen = [
-        moment(-42.5, null),
-        moment(-30, 'snoring'),
-        moment(-28, 'speech'),
-        moment(-50, 'dog'),
-      ];
-      final moments = await capture.listen().take(4).toList();
+      final moments = <Listening>[];
+      final subscription = capture.listen().listen(moments.add);
+      await pumpEventQueue();
+      final id = ids('listen').single;
+      expect(await heard(id, -42.5, null), isTrue);
+      await heard(id, -30, 'snoring');
+      await heard(id, -28, 'speech');
+      await heard(id, -50, 'dog');
       expect(moments.map((m) => m.level), [-42.5, -30, -28, -50]);
       expect(moments.map((m) => m.kind), [
         null,
-        SoundKind.snoring,
-        SoundKind.speech,
+        HeardKind.snoring,
+        HeardKind.speech,
         null,
       ]);
+      await subscription.cancel();
     });
 
-    test('cancelling stops the native listening', () async {
-      onListen = [moment(-40, null)];
-      final subscription = capture.listen().listen((_) {});
+    test(
+      'cancelling stops that listening, and its moments are refused',
+      () async {
+        final subscription = capture.listen().listen((_) {});
+        await pumpEventQueue();
+        final id = ids('listen').single;
+        await subscription.cancel();
+        expect(ids('cancel'), [id]);
+        expect(await heard(id, -40, null), isFalse);
+      },
+    );
+
+    test('a listening started when the last one ended is not cancelled by '
+        'it', () async {
+      final second = <Listening>[];
+      StreamSubscription<Listening>? next;
+      capture.listen().listen(
+        (_) {},
+        onError: (Object _) {
+          next = capture.listen().listen(second.add);
+        },
+      );
       await pumpEventQueue();
-      await subscription.cancel();
-      expect(listenCalls, ['listen', 'cancel']);
+      final first = ids('listen').single;
+      await fromPlatform('listenEnded', {
+        'id': first,
+        'code': 'audioUnavailable',
+        'message': 'm',
+      });
+      await pumpEventQueue();
+      final later = ids('listen').last;
+      expect(later, isNot(first));
+      expect(ids('cancel'), isEmpty);
+      expect(await heard(later, -20, 'cough'), isTrue);
+      expect(await heard(first, -20, null), isFalse);
+      expect(second.single.kind, HeardKind.cough);
+      await next!.cancel();
+      expect(ids('cancel'), [later]);
+    });
+
+    test('a late cancel of an earlier listening leaves the next one', () async {
+      final first = capture.listen().listen((_) {});
+      await pumpEventQueue();
+      final cancelled = first.cancel();
+      final second = capture.listen().listen((_) {});
+      await cancelled;
+      await pumpEventQueue();
+      final [a, b] = ids('listen');
+      expect(ids('cancel'), [a]);
+      expect(await heard(b, -30, null), isTrue);
+      await second.cancel();
     });
 
     test('refused while a night records', () async {
-      onListen = [
-        codec.encodeErrorEnvelope(
-          code: 'alreadyRunning',
-          message: 'A session is already running',
-        ),
-        null,
-      ];
-      final events = <Object>[];
-      final done = Completer<void>();
-      capture.listen().listen(
-        events.add,
-        onError: events.add,
-        onDone: done.complete,
-      );
-      await done.future;
-      expect(events, [
-        isA<NightCaptureException>().having(
-          (e) => e.code,
-          'code',
-          NightCaptureError.alreadyRunning,
-        ),
-      ]);
-    });
-
-    test('another failure stays a PlatformException', () async {
-      onListen = [codec.encodeErrorEnvelope(code: 'other'), null];
+      answer = (call) => call.method == 'listen'
+          ? throw PlatformException(code: 'alreadyRunning', message: 'm')
+          : null;
       await expectLater(
         capture.listen(),
-        emitsInOrder([emitsError(isA<PlatformException>()), emitsDone]),
+        emitsInOrder([
+          emitsError(
+            isA<NightCaptureException>().having(
+              (e) => e.code,
+              'code',
+              NightCaptureError.alreadyRunning,
+            ),
+          ),
+          emitsDone,
+        ]),
       );
+      expect(ids('cancel'), isEmpty);
     });
+
+    test('listening that stops on its own ends the stream', () async {
+      final stream = capture.listen();
+      final ended = expectLater(
+        stream,
+        emitsInOrder([
+          emitsError(
+            isA<NightCaptureException>().having(
+              (e) => e.code,
+              'code',
+              NightCaptureError.audioUnavailable,
+            ),
+          ),
+          emitsDone,
+        ]),
+      );
+      await pumpEventQueue();
+      await fromPlatform('listenEnded', {
+        'id': ids('listen').single,
+        'code': 'audioUnavailable',
+        'message': 'm',
+      });
+      await ended;
+    });
+
+    test(
+      'moments of a listening this isolate does not have are refused',
+      () async {
+        expect(await heard('from-before-a-hot-restart', -30, null), isFalse);
+      },
+    );
 
     test('unsupported off iOS, without asking the platform', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -234,7 +293,7 @@ void main() {
           emitsDone,
         ]),
       );
-      expect(listenCalls, isEmpty);
+      expect(calls, isEmpty);
     });
   });
 
@@ -433,6 +492,37 @@ void main() {
       finishing = true;
       expect(await capture.recover(folder.path), isEmpty);
       expect(classified, isEmpty);
+    });
+
+    test('refused while listening, touching nothing', () async {
+      final log = await write('a.jsonl', '$start{"type":"ep');
+      answer = (call) => call.method == 'status'
+          ? {'running': false, 'listening': true}
+          : null;
+      await expectLater(
+        capture.recover(folder.path),
+        throwsA(
+          isA<NightCaptureException>().having(
+            (e) => e.code,
+            'code',
+            NightCaptureError.alreadyRunning,
+          ),
+        ),
+      );
+      expect(await log.readAsString(), '$start{"type":"ep');
+    });
+
+    test('stops without an end line when listening began meanwhile', () async {
+      final log = await write('a.jsonl', start + epoch(0));
+      answer = (call) => switch (call.method) {
+        'classify' => throw PlatformException(code: 'alreadyRunning'),
+        _ => {'running': false},
+      };
+      await expectLater(
+        capture.recover(folder.path),
+        throwsA(isA<NightCaptureException>()),
+      );
+      expect(await log.readAsString(), start + epoch(0));
     });
 
     test('a missing folder has nothing to recover', () async {

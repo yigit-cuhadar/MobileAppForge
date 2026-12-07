@@ -6,7 +6,7 @@
 ///   labels, and [NightCapture.recover] for logs a killed app left
 ///   unfinished.
 /// - [NightCapture.listen]: in the foreground and outside a night, the
-///   live sound level and the kind the classifier hears, for a moment of
+///   live sound level and the kind the classifier hears ([HeardKind]), for a moment of
 ///   listening in the app (onboarding). iOS only; elsewhere the stream
 ///   ends with `unsupported`.
 /// - The session is native: it keeps running and writing while no Dart

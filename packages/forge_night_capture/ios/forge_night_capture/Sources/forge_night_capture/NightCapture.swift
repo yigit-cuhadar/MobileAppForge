@@ -18,9 +18,12 @@ final class NightCapture: @unchecked Sendable {
   private let queue = DispatchQueue(label: "forge_night_capture.session")
   /// The running session, or the last one, for its status.
   private var session: NightSession?
+  /// The night, the morning passes and the listening, which exclude one
+  /// another.
+  @MainActor private var use = MicrophoneUse()
   /// The logs whose morning pass runs or waits, with what waits for it to
   /// end: a session's stop, or recovery's classify.
-  @MainActor private var finishing: [String: [() -> Void]] = [:]
+  @MainActor private var waiting: [String: [() -> Void]] = [:]
   /// The foreground listening, while Dart listens.
   @MainActor private var listener: LiveListener?
 
@@ -43,10 +46,9 @@ final class NightCapture: @unchecked Sendable {
   /// a morning pass runs, recovery's included, and while listening.
   @MainActor func start(folder: String) throws -> String {
     guard Self.microphoneGranted else { throw CaptureError.microphoneDenied }
-    guard finishing.isEmpty, listener == nil else { throw CaptureError.alreadyRunning }
+    guard use.mayStartNight else { throw CaptureError.alreadyRunning }
     let battery = Self.battery()
-    return try queue.sync {
-      if session?.running == true { throw CaptureError.alreadyRunning }
+    let path = try queue.sync {
       let session = NightSession(
         folder: URL(fileURLWithPath: folder, isDirectory: true), queue: queue
       ) { [weak self] in self?.endForLimit() }
@@ -54,51 +56,53 @@ final class NightCapture: @unchecked Sendable {
       self.session = session
       return session.logURL.path
     }
+    use.nightStarted()
+    return path
   }
 
   /// Ends the night; [done] runs on the main thread once it is complete,
   /// after its morning pass. A second stop meanwhile waits for the same.
   @MainActor func stop(_ done: @escaping () -> Void) {
     let battery = Self.battery()
-    queue.async { [self] in
-      let path = session?.logURL.path
+    let (path, ended) = queue.sync {
       let ended = session?.running == true
       if ended { session?.endCapture(reason: .stopped, battery: battery) }
-      DispatchQueue.main.async {
-        MainActor.assumeIsolated {
-          if let path, ended || self.finishing[path] != nil {
-            self.finish(path, writeEnd: true, done)
-          } else {
-            done()
-          }
-        }
-      }
+      return (session?.logURL.path, ended)
     }
+    guard let path, ended || waiting[path] != nil else { return done() }
+    if ended { use.nightEnded(log: path) }
+    finish(path, writeEnd: true, done)
   }
 
-  /// Starts listening in the foreground ([LiveListener]). Refused while a
-  /// night records or finishes, and while already listening.
+  /// Starts the foreground listening [id] ([LiveListener]). Refused while
+  /// a night records, any morning pass runs, or another listening is on.
   @MainActor func listen(
+    id: String,
     emit: @escaping (_ level: Double, _ kind: SoundKind?) -> Void,
     failed: @escaping (CaptureError) -> Void
   ) throws {
     guard Self.microphoneGranted else { throw CaptureError.microphoneDenied }
-    let recording = queue.sync { session?.running == true }
-    guard finishing.isEmpty, listener == nil, !recording else {
-      throw CaptureError.alreadyRunning
-    }
+    guard use.mayListen else { throw CaptureError.alreadyRunning }
     let listener = LiveListener(emit: emit) { [weak self] error in
-      self?.listener = nil
+      guard let self, self.use.stopListening(id: id) else { return }
+      self.listener = nil
       failed(error)
     }
     try listener.start()
+    use.listened(id: id)
     self.listener = listener
   }
 
-  /// Stops listening, if it listens.
-  @MainActor func stopListening() {
+  /// Stops the listening [id]; another id, or none, changes nothing.
+  @MainActor func stopListening(id: String) {
+    guard use.stopListening(id: id) else { return }
     listener?.stop()
     listener = nil
+  }
+
+  /// Stops whatever listening is on, for an engine Dart no longer runs.
+  @MainActor func stopAnyListening() {
+    if let id = use.listening { stopListening(id: id) }
   }
 
   /// Mutes or unmutes the running session's sound cutting; without one,
@@ -108,20 +112,26 @@ final class NightCapture: @unchecked Sendable {
   }
 
   /// The morning pass over a log no session writes (one a killed app
-  /// left), without its `end` line, which recovery writes.
-  @MainActor func classify(logPath: String, done: @escaping () -> Void) {
+  /// left), without its `end` line, which recovery writes. Refused while
+  /// listening.
+  @MainActor func classify(logPath: String, done: @escaping () -> Void) throws {
+    guard use.classify(log: logPath) else { throw CaptureError.alreadyRunning }
     finish(logPath, writeEnd: false, done)
   }
 
   /// For the method channel: nulls as NSNull, times in milliseconds since
   /// the epoch.
   @MainActor func status() -> [String: Any] {
-    let finishing = !finishing.isEmpty
+    let finishing = !use.finishing.isEmpty
+    let listening = use.listening != nil
     return queue.sync {
-      guard let session else { return ["running": false, "finishing": finishing] }
+      guard let session else {
+        return ["running": false, "finishing": finishing, "listening": listening]
+      }
       return [
         "running": session.running,
         "finishing": finishing,
+        "listening": listening,
         "logPath": session.logURL.path,
         "startedAt": Self.milliseconds(session.startedAt),
         "epochs": session.epochsWritten,
@@ -135,25 +145,25 @@ final class NightCapture: @unchecked Sendable {
   private func endForLimit() {
     Task { @MainActor in
       let battery = Self.battery()
-      queue.async { [self] in
-        guard let session, session.running else { return }
+      let path: String? = queue.sync {
+        guard let session, session.running else { return nil }
         session.endCapture(reason: .limit, battery: battery)
-        let path = session.logURL.path
-        DispatchQueue.main.async {
-          MainActor.assumeIsolated { self.finish(path, writeEnd: true) {} }
-        }
+        return session.logURL.path
       }
+      guard let path else { return }
+      use.nightEnded(log: path)
+      finish(path, writeEnd: true) {}
     }
   }
 
   // MARK: Morning pass
 
   @MainActor private func finish(_ path: String, writeEnd: Bool, _ done: @escaping () -> Void) {
-    if finishing[path] != nil {
-      finishing[path]!.append(done)
+    if waiting[path] != nil {
+      waiting[path]!.append(done)
       return
     }
-    finishing[path] = [done]
+    waiting[path] = [done]
     runPass(path, writeEnd: writeEnd)
   }
 
@@ -195,7 +205,8 @@ final class NightCapture: @unchecked Sendable {
         MainActor.assumeIsolated {
           task.end()
           guard complete else { return self.runPass(path, writeEnd: writeEnd) }
-          for done in self.finishing.removeValue(forKey: path) ?? [] { done() }
+          self.use.finished(log: path)
+          for done in self.waiting.removeValue(forKey: path) ?? [] { done() }
         }
       }
     }

@@ -3,25 +3,35 @@ import NightCaptureCore
 import SoundAnalysis
 import UIKit
 
-/// The foreground listening of Dart's `NightCapture.listen`: about four
+/// The foreground listening of Dart's `NightCapture.listen`: about three
 /// times a second, the level heard since the last time and the kind the
 /// classifier last recognised. Its own play-and-record session lets
 /// haptics and system sounds play while it records; [stop] gives back the
 /// session [start] found.
 ///
 /// The classifier needs the app in the foreground, so the engine stops
-/// when the app leaves it and starts again when it is active; an
-/// interruption, a route change or a media services reset starts it again
-/// the same way. A start that fails then ends the listening ([failed]).
+/// when the app leaves it and starts again when it is active and no
+/// interruption is on; the end of an interruption, a route change or a
+/// media services reset starts it again too. A start that still fails
+/// after a few retries ends the listening ([failed]).
 @MainActor final class LiveListener {
+  /// The least time between two moments; tap buffers of about 0.1 s make
+  /// it about 0.3 s.
   nonisolated static let interval = 0.25
+  static let restartRetries = 3
+  static let restartWait = 0.5
 
   private let emit: (_ level: Double, _ kind: SoundKind?) -> Void
   private let failed: (CaptureError) -> Void
+  private var loan = SessionLoan(ListeningSession())
   private var engine: AVAudioEngine?
   private var analysis: Analysis?
-  private var found: SavedAudioSession?
   private var observers: [NSObjectProtocol] = []
+  private var interrupted = false
+  private var stopped = false
+  /// Each restart's number: a retry scheduled before a newer restart or a
+  /// stop does nothing.
+  private var attempt = 0
 
   init(
     emit: @escaping (_ level: Double, _ kind: SoundKind?) -> Void,
@@ -33,7 +43,6 @@ import UIKit
 
   /// On failure nothing is left listening and the session is given back.
   func start() throws {
-    found = SavedAudioSession.current()
     do {
       try resume()
     } catch {
@@ -44,32 +53,40 @@ import UIKit
   }
 
   func stop() {
+    stopped = true
+    attempt += 1
     for observer in observers { NotificationCenter.default.removeObserver(observer) }
     observers = []
     stopEngine()
-    found?.restore()
-    found = nil
+    loan.giveBack()
   }
 
   private func resume() throws {
-    let session = AVAudioSession.sharedInstance()
-    try session.setCategory(
-      .playAndRecord, mode: .measurement, options: [.mixWithOthers, .defaultToSpeaker])
-    try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
-    try session.setActive(true)
+    try loan.borrow()
     try startEngine()
   }
 
-  /// After the engine stopped: listens again if the app is active, else
-  /// waits for it to be.
-  private func restart() {
+  /// After the engine stopped: listens again if the app is active and no
+  /// interruption is on, else waits for that.
+  private func restart(retry: Int = 0) {
+    if retry == 0 { attempt += 1 }
+    let current = attempt
     stopEngine()
-    guard UIApplication.shared.applicationState == .active else { return }
+    guard !stopped, !interrupted, UIApplication.shared.applicationState == .active else { return }
     do {
       try resume()
     } catch {
-      stop()
-      failed(.audioUnavailable("Listening stopped: \(error.localizedDescription)"))
+      log.error("Listening not restarted (retry \(retry)): \(error.localizedDescription)")
+      guard retry < Self.restartRetries else {
+        stop()
+        return failed(.audioUnavailable("Listening stopped: \(error.localizedDescription)"))
+      }
+      DispatchQueue.main.asyncAfter(deadline: .now() + Self.restartWait) { [weak self] in
+        MainActor.assumeIsolated {
+          guard let self, self.attempt == current else { return }
+          self.restart(retry: retry + 1)
+        }
+      }
     }
   }
 
@@ -118,17 +135,26 @@ import UIKit
           MainActor.assumeIsolated { act(notification) }
         })
     }
-    on(UIApplication.didEnterBackgroundNotification) { [weak self] _ in self?.stopEngine() }
+    on(UIApplication.didEnterBackgroundNotification) { [weak self] _ in
+      self?.attempt += 1
+      self?.stopEngine()
+    }
     on(UIApplication.didBecomeActiveNotification) { [weak self] _ in
       if self?.engine == nil { self?.restart() }
     }
     on(AVAudioSession.interruptionNotification) { [weak self] notification in
-      guard let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+      guard let self,
+        let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
         let type = AVAudioSession.InterruptionType(rawValue: raw)
       else { return }
       switch type {
-      case .began: self?.stopEngine()
-      case .ended: self?.restart()
+      case .began:
+        self.interrupted = true
+        self.attempt += 1
+        self.stopEngine()
+      case .ended:
+        self.interrupted = false
+        self.restart()
       @unknown default: break
       }
     }
@@ -138,6 +164,23 @@ import UIKit
     }
     on(AVAudioSession.mediaServicesWereResetNotification) { [weak self] _ in self?.restart() }
   }
+}
+
+/// The listening's play-and-record session: measurement mode as the night
+/// uses, so levels compare, and haptics and system sounds allowed while it
+/// records.
+private struct ListeningSession: AudioSessionControl {
+  func current() -> SavedAudioSession { .current() }
+
+  func configure() throws {
+    let session = AVAudioSession.sharedInstance()
+    try session.setCategory(
+      .playAndRecord, mode: .measurement, options: [.mixWithOthers, .defaultToSpeaker])
+    try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+    try session.setActive(true)
+  }
+
+  func restore(_ saved: SavedAudioSession) { saved.restore() }
 }
 
 /// One engine's audio, on [queue]: its level and the classifier's
