@@ -5,6 +5,8 @@
 /// Register `HealthModule()` (`HealthModule(readsSleep: true)` to read
 /// sleep and vitals) for the platform store or
 /// `HealthModule.fake(FakeHealthSteps(...))` for tests and simulators.
+/// An app's domain layer imports `package:forge_health/domain.dart`, the
+/// same models and use cases without Flutter.
 ///
 /// ## Flow
 ///
