@@ -1,5 +1,5 @@
 name: forge_device
-description: The app version, platform, OS, device model and locale the app runs on.
+description: The app version, platform, OS, device model and locale the app runs on, and files kept out of the device's backup.
 version: 0.1.0
 publish_to: none
 
@@ -21,3 +21,9 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   mocktail: ^1.0.5
+
+flutter:
+  plugin:
+    platforms:
+      ios:
+        pluginClass: ForgeDevicePlugin
