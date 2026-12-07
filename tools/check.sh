@@ -41,5 +41,9 @@ for p in "$@"; do
       python3 tool/golden.py --check test/fixtures/rig.json test/fixtures/kits.json \
         test/fixtures/golden.json test/fixtures/recipes/*.json
     fi
+    # The alarm's Swift core; macOS only.
+    if [ "$p" = forge_alarm ] && [ "$(uname)" = Darwin ]; then
+      FORGE_ALARM_CORE=1 swift test --package-path ios/forge_alarm
+    fi
   )
 done

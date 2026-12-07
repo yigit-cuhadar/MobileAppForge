@@ -42,6 +42,29 @@ abstract final class SleepConstants {
   /// signal.
   static const lowSignalSpread = 1.5;
 
+  /// Smart wake needs this many known minutes so far to normalise the
+  /// night's activity.
+  static const smartWakeMinKnownMinutes = 30;
+
+  /// Smart wake looks at this many latest whole minutes.
+  static const smartWakeRecentMinutes = 5;
+
+  /// Of [smartWakeRecentMinutes], at least this many must be known (not in
+  /// a gap) for smart wake to judge them.
+  static const smartWakeMinRecentKnown = 3;
+
+  /// A minute with a move, or with at least this normalised activity, is
+  /// restless: not deep sleep.
+  static const smartWakeRestlessActivity = 0.5;
+
+  /// Activity makes a minute restless only while the night's 95th
+  /// percentile is above this many times its median; below, the spread is
+  /// noise and only moves count.
+  static const smartWakeMinSpread = 1.5;
+
+  /// Smart wake rings once this many of the latest minutes are restless.
+  static const smartWakeRestlessMinutes = 2;
+
   /// The score formula's version, stored with every score.
   static const scoreVersion = 1;
 

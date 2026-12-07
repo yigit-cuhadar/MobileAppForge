@@ -59,6 +59,23 @@ jobs:
           flutter analyze
           flutter test
           flutter build web
+  # Native cores of the plugins, Flutter-free: each package with
+  # ios/<package>/Tests is tested with FORGE_<NAME>_CORE set, as check.sh
+  # does on a Mac.
+  swift:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Swift cores
+        run: |
+          for tests in packages/*/ios/*/Tests; do
+            dir="${tests%/Tests}"
+            p="$(basename "$dir")"
+            name="$(echo "${p#forge_}" | tr '[:lower:]' '[:upper:]')"
+            echo "== $p"
+            env "FORGE_${name}_CORE=1" swift test --package-path "$dir"
+          done
   functions:
     runs-on: ubuntu-latest
     timeout-minutes: 10
