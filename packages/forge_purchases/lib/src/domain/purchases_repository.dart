@@ -41,6 +41,12 @@ abstract interface class PurchasesRepository {
   /// [reset], as the attribution is set on that user.
   Future<Result<bool>> recordAdAttribution({required bool lookUp});
 
+  /// Records that the app's own paywall showed the last loaded offering
+  /// ([offering]), for the store setup's experiments (RevenueCat counts a
+  /// custom paywall's views only through this). Once per showing; nothing
+  /// where there is no store setup.
+  Future<Result<void>> trackPaywallImpression();
+
   /// Resolves to the entitlement after the purchase, with the plan's
   /// win-back offer applied when it carries one.
   Future<Result<Entitlement>> purchase(Plan plan);

@@ -53,6 +53,7 @@ void main() {
       (await repository.recordAdAttribution(lookUp: true)).valueOrNull,
       isFalse,
     );
+    expect((await repository.trackPaywallImpression()).isOk, isTrue);
   });
 
   test('the paywall fails to load with the store unavailable', () async {

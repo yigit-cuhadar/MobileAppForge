@@ -39,6 +39,10 @@ class UnavailablePurchasesRepository implements PurchasesRepository {
   Future<Result<bool>> recordAdAttribution({required bool lookUp}) async =>
       const Ok(false);
 
+  /// No store setup to tell.
+  @override
+  Future<Result<void>> trackPaywallImpression() async => const Ok(null);
+
   @override
   Future<Result<Entitlement>> purchase(Plan plan) async => _unavailable;
 

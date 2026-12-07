@@ -6,6 +6,8 @@
 /// or `backend: RevenueCatBackend(appleApiKey: ..., googleApiKey: ...)`,
 /// or `backend: UnavailableBackend()` (nobody entitled, the paywall's
 /// offering fails with `PurchaseFailureReason.storeUnavailable`).
+/// The fake keeps its store account on the device across launches, so a
+/// subscription bought in a debug build survives a relaunch.
 /// Plan ids follow RevenueCat (`productId` on the App Store,
 /// `subscriptionId:basePlanId` on Play) and `Entitlement.productId` uses the
 /// same form, so compare them with each other and pick plans by
@@ -58,7 +60,10 @@
 /// it. [HardPaywallGate] shows such a paywall on every app open until the
 /// user is entitled. [paywallMomentDue] and [paywallDueEvery] decide the
 /// moments the app offers the paywall by itself; [TrackedPaywallCubit]
-/// reports views, purchases and restores for the app to log, and
+/// reports views, purchases and restores for the app to log,
+/// [TrackPaywallImpression] tells the store setup that an app-built paywall
+/// showed its offering (once per showing, after the offering loaded; a
+/// RevenueCat Experiment counts such a paywall's views only so), and
 /// [TrialCubit] names the trial before the paywall opens. [GetPaywallLayout]
 /// reads this session's [PaywallLayout] through the app's reader of its
 /// Remote Config key (default [paywallLayoutDefault]); an A/B test of the

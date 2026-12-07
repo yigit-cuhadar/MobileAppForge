@@ -65,6 +65,15 @@ class RecordAdAttribution {
       _repository.recordAdAttribution(lookUp: lookUp);
 }
 
+class TrackPaywallImpression implements UseCase<void, NoParams> {
+  const TrackPaywallImpression(this._repository);
+  final PurchasesRepository _repository;
+
+  @override
+  Future<Result<void>> call([NoParams params = const NoParams()]) =>
+      _repository.trackPaywallImpression();
+}
+
 class PurchasePlan implements UseCase<Entitlement, Plan> {
   const PurchasePlan(this._repository);
   final PurchasesRepository _repository;

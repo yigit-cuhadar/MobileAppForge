@@ -29,7 +29,8 @@ final class RevenueCatBackend extends PurchasesBackend {
   final String googleApiKey;
 }
 
-/// The fake, offering [plans]. Its controls are on the registered
+/// The fake, offering [plans] and keeping its store account on the device
+/// across launches. Its controls are on the registered
 /// [FakePurchasesRepository].
 final class FakeBackend extends PurchasesBackend {
   const FakeBackend(this.plans);
@@ -67,7 +68,12 @@ class PurchasesModule implements FeatureModule {
         );
       case FakeBackend(:final plans):
         sl
-          ..registerLazySingleton(() => FakePurchasesRepository(plans: plans))
+          ..registerLazySingleton(
+            () => FakePurchasesRepository(
+              plans: plans,
+              preferences: SharedPreferencesAsync(),
+            ),
+          )
           ..registerLazySingleton<PurchasesRepository>(
             () => sl<FakePurchasesRepository>(),
           );
@@ -88,6 +94,7 @@ class PurchasesModule implements FeatureModule {
       ..registerFactory(() => RefreshEntitlement(sl()))
       ..registerFactory(() => GetManagementUrl(sl()))
       ..registerFactory(() => PresentCustomerCenter(sl()))
+      ..registerFactory(() => TrackPaywallImpression(sl()))
       ..registerLazySingleton(
         () => EntitlementCubit(
           configure: sl(),

@@ -40,6 +40,9 @@ class RevenueCatPurchasesRepository implements PurchasesRepository {
   final _channel = EntitlementChannel();
   Future<void>? _attribution;
 
+  /// The last loaded offering, for its paywall's impressions.
+  rc.Offering? _current;
+
   /// Packages of the last loaded offering by product id; purchases need them.
   final _packages = <String, rc.Package>{};
 
@@ -107,6 +110,13 @@ class RevenueCatPurchasesRepository implements PurchasesRepository {
   }
 
   @override
+  Future<Result<void>> trackPaywallImpression() => _guard(
+    () => rc.Purchases.trackCustomPaywallImpression(
+      params: rc.CustomPaywallImpressionParams(offering: _current),
+    ),
+  );
+
+  @override
   Future<Result<Entitlement>> purchase(Plan plan) => _guard(() async {
     if (!_packages.containsKey(plan.id)) await _loadOffering();
     final package = _packages[plan.id];
@@ -151,6 +161,7 @@ class RevenueCatPurchasesRepository implements PurchasesRepository {
   Future<Offering> _loadOffering() async {
     await _attribution?.timeout(attributionWait, onTimeout: () {});
     final current = (await rc.Purchases.getOfferings()).current;
+    _current = current;
     final packages = current?.availablePackages ?? const <rc.Package>[];
     final eligible = await _introEligibleProducts(packages);
     final winBacks = await _eligibleWinBacks(packages);
