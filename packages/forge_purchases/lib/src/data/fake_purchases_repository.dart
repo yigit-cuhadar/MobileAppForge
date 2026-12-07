@@ -1,6 +1,9 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:forge_core/forge_core.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../domain/purchases_models.dart';
 import '../domain/purchases_repository.dart';
@@ -12,19 +15,27 @@ import 'entitlement_channel.dart';
 /// another user transfers it, like RevenueCat's default), a user is offered
 /// trials until their first subscription, as on the App Store, plans' win-back
 /// offers once their subscription has ended (instead of any trial), and
-/// renewals and expiry follow the clock. State lives for the process.
+/// renewals and expiry follow the clock. With [preferences] the store
+/// account and the last user are kept on the device, so they survive a
+/// relaunch as a real store's do (an uninstall clears them); without, they
+/// live for the process.
 class FakePurchasesRepository implements PurchasesRepository {
-  /// [cachedUserId] is the user the SDK would resume on a cold start.
+  /// [cachedUserId] is the user the SDK would resume on a cold start when
+  /// none is kept.
   FakePurchasesRepository({
     required this._plans,
     this.purchaseDelay = const Duration(seconds: 1),
     this._cachedUserId,
+    this._preferences,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
   final List<Plan> _plans;
   final String? _cachedUserId;
+  final SharedPreferencesAsync? _preferences;
   final DateTime Function() _clock;
+
+  static const _keptKey = 'forge_purchases.fakeStore';
 
   /// How long the simulated store sheet takes.
   final Duration purchaseDelay;
@@ -50,6 +61,7 @@ class FakePurchasesRepository implements PurchasesRepository {
   @override
   Future<Result<void>> configure() => guard(() async {
     _throw(sessionFailure);
+    if (_user == null) await _load();
     _user ??= _cachedUserId ?? _newAnonymousUser();
   });
 
@@ -90,6 +102,16 @@ class FakePurchasesRepository implements PurchasesRepository {
   @override
   Future<Result<bool>> recordAdAttribution({required bool lookUp}) async =>
       const Ok(false);
+
+  /// Counts them in [paywallImpressions], as no store setup does.
+  @override
+  Future<Result<void>> trackPaywallImpression() async {
+    paywallImpressions++;
+    return const Ok(null);
+  }
+
+  /// How many paywall showings were recorded.
+  var paywallImpressions = 0;
 
   @override
   Future<Result<Entitlement>> purchase(Plan plan) => guard(() async {
@@ -165,6 +187,7 @@ class FakePurchasesRepository implements PurchasesRepository {
     return guard(() async {
       _throw(sessionFailure);
       _user = nextUser();
+      _keep();
       return _channel.open(_entitlement());
     });
   }
@@ -193,7 +216,57 @@ class FakePurchasesRepository implements PurchasesRepository {
     );
   }
 
-  Entitlement _publish() => _channel.add(_entitlement());
+  Entitlement _publish() {
+    _keep();
+    return _channel.add(_entitlement());
+  }
+
+  /// Writes the state as it is when the write's turn comes, one at a time.
+  Future<void> _kept = Future.value();
+
+  void _keep() {
+    final preferences = _preferences;
+    if (preferences == null) return;
+    _kept = _kept.then((_) async {
+      try {
+        await preferences.setString(_keptKey, jsonEncode(_toJson()));
+      } catch (error, stack) {
+        Log.e('purchases', 'Fake store not kept', error, stack);
+      }
+    });
+  }
+
+  Map<String, Object?> _toJson() => {
+    'user': _user,
+    'anonymousCount': _anonymousCount,
+    'trialUsers': _trialUsers.toList(),
+    'subscription': _subscription?.toJson(),
+  };
+
+  /// The kept state; a subscription to a plan no longer offered is
+  /// dropped. An unreadable one starts the store afresh.
+  Future<void> _load() async {
+    final preferences = _preferences;
+    if (preferences == null) return;
+    try {
+      final kept = await preferences.getString(_keptKey);
+      if (kept == null) return;
+      final json = jsonDecode(kept) as Map<String, Object?>;
+      _user = json['user'] as String?;
+      _anonymousCount = json['anonymousCount'] as int;
+      _trialUsers.addAll((json['trialUsers'] as List).cast<String>());
+      if (json['subscription'] case final Map<String, Object?> subscription) {
+        final plan = _plans
+            .where((p) => p.id == subscription['plan'])
+            .firstOrNull;
+        if (plan != null) {
+          _subscription = _Subscription.fromJson(subscription, plan, _clock);
+        }
+      }
+    } catch (error, stack) {
+      Log.e('purchases', 'Kept fake store unreadable', error, stack);
+    }
+  }
 
   Entitlement _entitlement() {
     final subscription = _subscription;
@@ -231,13 +304,54 @@ class _Subscription {
     required DateTime start,
     required OfferPeriod? trial,
     required this._clock,
-  }) : _trialEnd = trial == null ? null : _add(start, trial),
+  }) : _start = start,
+       _trial = trial,
+       _trialEnd = trial == null ? null : _add(start, trial),
        _paidStart = trial == null ? start : _add(start, trial),
        _paidPeriods = trial == null ? 1 : 0;
+
+  factory _Subscription.fromJson(
+    Map<String, Object?> json,
+    Plan plan,
+    DateTime Function() clock,
+  ) {
+    final trial = json['trial'] as Map<String, Object?>?;
+    final lapsedAt = json['lapsedAt'] as String?;
+    return _Subscription(
+        plan: plan,
+        owner: json['owner']! as String,
+        start: DateTime.parse(json['start']! as String),
+        trial: trial == null
+            ? null
+            : OfferPeriod(
+                trial['count']! as int,
+                PeriodUnit.values.byName(trial['unit']! as String),
+              ),
+        clock: clock,
+      )
+      ..willRenew = json['willRenew']! as bool
+      .._paidPeriods = json['paidPeriods']! as int
+      .._lapsedAt = lapsedAt == null ? null : DateTime.parse(lapsedAt);
+  }
 
   final Plan plan;
   String owner;
   bool willRenew = true;
+  final DateTime _start;
+  final OfferPeriod? _trial;
+
+  Map<String, Object?> toJson() => {
+    'plan': plan.id,
+    'owner': owner,
+    'start': _start.toIso8601String(),
+    'trial': switch (_trial) {
+      null => null,
+      final trial => {'count': trial.count, 'unit': trial.unit.name},
+    },
+    'paidPeriods': _paidPeriods,
+    'willRenew': willRenew,
+    'lapsedAt': _lapsedAt?.toIso8601String(),
+  };
 
   /// When [lapse] ended it early.
   DateTime? _lapsedAt;

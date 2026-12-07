@@ -116,6 +116,14 @@ void main() {
     });
   });
 
+  test("a paywall impression names the last loaded offering", () async {
+    answers['trackCustomPaywallImpression'] = (_) => null;
+    await repository.offering();
+    expect((await repository.trackPaywallImpression()).isOk, isTrue);
+    final call = callsTo('trackCustomPaywallImpression').single;
+    expect((call.arguments as Map)['offeringId'], 'default');
+  });
+
   test('a cold start with a cached user logs out on reset', () async {
     expect((await repository.reset()).isOk, isTrue);
     expect(callsTo('logOut'), hasLength(1));

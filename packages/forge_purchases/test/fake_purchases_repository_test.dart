@@ -1,6 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_core/forge_core.dart';
 import 'package:forge_purchases/forge_purchases.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 const monthly = Plan(
   id: 'pro_monthly',
@@ -406,5 +409,126 @@ void main() {
         metadata: {'dismissible': false},
       ),
     );
+  });
+
+  group('kept on the device', () {
+    late SharedPreferencesAsync preferences;
+
+    FakePurchasesRepository launch() => FakePurchasesRepository(
+      plans: const [monthly, yearly],
+      purchaseDelay: Duration.zero,
+      preferences: preferences,
+      clock: () => now,
+    );
+
+    setUp(() {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      preferences = SharedPreferencesAsync();
+    });
+
+    /// Lets the queued writes finish, as a relaunch comes later.
+    Future<FakePurchasesRepository> relaunch() async {
+      await pumpEventQueue();
+      final next = launch();
+      await next.configure();
+      return next;
+    }
+
+    test('a trial survives a relaunch and runs to its renewal', () async {
+      repository = launch();
+      await repository.configure();
+      await repository.identify('a');
+      await buy(yearly);
+
+      repository = await relaunch();
+      final kept = (await repository.identify('a')).valueOrNull!;
+      expect(kept.isActive, isTrue);
+      expect(kept.isInTrial, isTrue);
+      expect(kept.expiresAt, DateTime.utc(2026, 1, 8));
+
+      now = DateTime.utc(2026, 1, 9);
+      final renewed = (await repository.refresh()).valueOrNull!;
+      expect(renewed.isInTrial, isFalse);
+      expect(renewed.expiresAt, DateTime.utc(2027, 1, 8));
+    });
+
+    test('the cold start resumes the last user', () async {
+      repository = launch();
+      await repository.configure();
+      await repository.identify('a');
+      await buy(monthly);
+
+      repository = await relaunch();
+      // Reset keeps an anonymous user only; the kept one is identified.
+      expect((await repository.reset()).valueOrNull, const Entitlement.none());
+      expect((await repository.identify('a')).valueOrNull!.isActive, isTrue);
+    });
+
+    test('a used trial, cancelled renewal and lapse are kept', () async {
+      repository = launch();
+      await repository.configure();
+      await repository.identify('a');
+      await buy(yearly);
+      repository.cancelRenewal();
+
+      repository = await relaunch();
+      final cancelled = (await repository.identify('a')).valueOrNull!;
+      expect(cancelled.willRenew, isFalse);
+      now = DateTime.utc(2026, 1, 9);
+      expect((await repository.refresh()).valueOrNull!.isActive, isFalse);
+      final plans = (await repository.offering()).valueOrNull!.plans;
+      expect(plans.map((p) => p.trial), everyElement(isNull));
+
+      repository.lapse();
+      repository = await relaunch();
+      expect((await repository.identify('a')).valueOrNull!.isActive, isFalse);
+    });
+
+    test('restore moves the kept subscription to another user', () async {
+      repository = launch();
+      await repository.configure();
+      await repository.identify('a');
+      await buy(monthly);
+
+      repository = await relaunch();
+      await repository.identify('b');
+      expect((await repository.restore()).valueOrNull!.isActive, isTrue);
+      repository = await relaunch();
+      expect((await repository.identify('a')).valueOrNull!.isActive, isFalse);
+      expect((await repository.identify('b')).valueOrNull!.isActive, isTrue);
+    });
+
+    test('a plan no longer offered drops its subscription', () async {
+      repository = launch();
+      await repository.configure();
+      await repository.identify('a');
+      await buy(monthly);
+      await pumpEventQueue();
+
+      repository = FakePurchasesRepository(
+        plans: const [yearly],
+        purchaseDelay: Duration.zero,
+        preferences: preferences,
+        clock: () => now,
+      );
+      await repository.configure();
+      expect((await repository.identify('a')).valueOrNull!.isActive, isFalse);
+    });
+
+    test('an unreadable kept store starts afresh', () async {
+      await preferences.setString('forge_purchases.fakeStore', '{');
+      repository = launch();
+      expect((await repository.configure()).isOk, isTrue);
+      expect(
+        (await repository.identify('a')).valueOrNull,
+        const Entitlement.none(),
+      );
+    });
+  });
+
+  test('paywall impressions are counted', () async {
+    expect((await repository.trackPaywallImpression()).isOk, isTrue);
+    expect(repository.paywallImpressions, 1);
   });
 }
