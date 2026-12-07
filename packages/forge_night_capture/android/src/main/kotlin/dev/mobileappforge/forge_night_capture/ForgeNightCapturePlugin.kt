@@ -6,6 +6,8 @@ import android.app.Application
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Bundle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -56,7 +58,12 @@ class ForgeNightCapturePlugin : FlutterPlugin, ActivityAware, MethodChannel.Meth
         }
     }
 
-    /** Refused without the microphone or while another listening is on. */
+    /**
+     * Refused without the microphone, while another listening is on, or
+     * without a started activity ("audioUnavailable"): the listening pauses
+     * and resumes with that activity, so an engine without one, or an app
+     * already in the background, would record unseen.
+     */
     private fun listen(id: String, result: MethodChannel.Result) {
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
@@ -64,6 +71,11 @@ class ForgeNightCapturePlugin : FlutterPlugin, ActivityAware, MethodChannel.Meth
             return result.error("microphoneDenied", "The microphone is not granted", null)
         }
         if (current != null) return result.error("alreadyRunning", "Already listening", null)
+        val started = (activity as? LifecycleOwner)?.lifecycle?.currentState
+            ?.isAtLeast(Lifecycle.State.STARTED) == true
+        if (!started) {
+            return result.error("audioUnavailable", "Not listening: no activity in the foreground", null)
+        }
         val listener = LiveListener(context, emit = { level -> heard(id, level) }) { message ->
             if (current?.id == id) {
                 current = null

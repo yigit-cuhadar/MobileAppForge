@@ -133,10 +133,14 @@ class NightCapture {
   /// processing where the device offers that, and needs `RECORD_AUDIO`,
   /// which the app requests: [requestMicrophone] is iOS only.
   ///
-  /// The stream ends with a [NightCaptureException]: `alreadyRunning` while
-  /// a night records or any night's sounds are classified, or another
-  /// listening is on, `microphoneDenied`, or `audioUnavailable` when it
-  /// cannot listen. While it listens, [start] and [recover] throw
+  /// iOS and Android only: elsewhere the stream ends with a
+  /// [MissingPluginException].
+  ///
+  /// On iOS and Android the stream ends with a [NightCaptureException]:
+  /// `alreadyRunning` while a night records or any night's sounds are
+  /// classified, or another listening is on, `microphoneDenied`, or
+  /// `audioUnavailable` when it cannot listen, on Android also when the
+  /// app has no activity in the foreground. While it listens, [start] and [recover] throw
   /// `alreadyRunning`. One listening at a time: once the subscription's
   /// cancel completes, the next may start. Each call is its own listening,
   /// and a late cancel of an earlier one never stops a later one.

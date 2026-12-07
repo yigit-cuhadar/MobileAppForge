@@ -260,6 +260,14 @@ void main() {
       await ended;
     });
 
+    test('without the platform side the stream ends with its error', () async {
+      messenger.setMockMethodCallHandler(channel, null);
+      await expectLater(
+        capture.listen(),
+        emitsInOrder([emitsError(isA<MissingPluginException>()), emitsDone]),
+      );
+    });
+
     test(
       'moments of a listening this isolate does not have are refused',
       () async {

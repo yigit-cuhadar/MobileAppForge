@@ -16,8 +16,9 @@ import kotlin.math.max
  * times a second, the level heard since the last time, measured as iOS
  * and the night log measure `levelMean` (the mean square of samples of
  * full scale 1, in dBFS, at least -120). It records without the
- * platform's processing where the device offers that, else from the
- * source tuned for speech recognition, which has no automatic gain.
+ * platform's processing where the device offers that and it starts, else
+ * from the source tuned for speech recognition, which has no automatic
+ * gain.
  *
  * It listens only in the foreground: [background] stops the recording and
  * [foreground] starts it again. A start that still fails after a few
@@ -81,16 +82,19 @@ internal class LiveListener(
         run.finish()
     }
 
-    /** The caller has checked `RECORD_AUDIO`. */
-    @SuppressLint("MissingPermission")
+    /** A started recording; the unprocessed source that fails falls back to the other. */
     private fun record(): AudioRecord {
         val unprocessed = (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
             .getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
-        val source = if (unprocessed) {
-            MediaRecorder.AudioSource.UNPROCESSED
-        } else {
-            MediaRecorder.AudioSource.VOICE_RECOGNITION
+        if (unprocessed) {
+            runCatching { record(MediaRecorder.AudioSource.UNPROCESSED) }.onSuccess { return it }
         }
+        return record(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+    }
+
+    /** The caller has checked `RECORD_AUDIO`. */
+    @SuppressLint("MissingPermission")
+    private fun record(source: Int): AudioRecord {
         val least = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL, ENCODING)
         if (least <= 0) throw IllegalStateException("No microphone input")
         val record = AudioRecord(source, SAMPLE_RATE, CHANNEL, ENCODING, max(least, CHUNK * 2 * 2))
