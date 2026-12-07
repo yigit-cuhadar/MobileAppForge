@@ -5,6 +5,7 @@ import 'package:health/health.dart';
 
 import '../domain/health_models.dart';
 import '../domain/health_steps.dart';
+import '../domain/sleep_models.dart';
 import 'health_data_source.dart';
 import 'local_days.dart';
 
@@ -55,6 +56,10 @@ class PlatformHealthSteps implements HealthSteps {
       _source.hasStepsPermission,
       _source.hasWorkoutsPermission,
       _source.hasHeartRatePermission,
+      if (_source.readsSleep) ...[
+        _source.hasSleepPermission,
+        _source.hasVitalsPermission,
+      ],
     ]) {
       if (await has() != true) return false;
     }
@@ -113,7 +118,14 @@ class PlatformHealthSteps implements HealthSteps {
   Future<int?> _averageHeartRate(DateTime start, DateTime end) async {
     final List<num> rates;
     try {
-      rates = await _source.heartRates(start, end);
+      rates = [
+        for (final v in await _source.values(
+          HealthDataType.HEART_RATE,
+          start,
+          end,
+        ))
+          v.value,
+      ];
     } on HealthException {
       // Optional, as without access: a failed read leaves the average out.
       return null;
@@ -121,6 +133,109 @@ class PlatformHealthSteps implements HealthSteps {
     if (rates.isEmpty) return null;
     return (rates.reduce((a, b) => a + b) / rates.length).round();
   }
+
+  @override
+  Future<Result<HealthPermission>> sleepPermission() => _guard(() async {
+    await _requireIosStore();
+    return _permission(await _source.hasSleepPermission());
+  });
+
+  @override
+  Future<Result<List<SleepSample>>> sleepSamples(
+    DateTime start,
+    DateTime end,
+  ) => _guard(() async {
+    checkTimeRange(start, end);
+    switch (_platform) {
+      case _Platform.android:
+        // A refused read comes back as no sleep; ask first.
+        if (await _source.hasSleepPermission() == false) {
+          throw const PermissionFailure('Sleep read access not granted');
+        }
+      case _Platform.ios:
+        await _requireIosStore();
+      case _Platform.other:
+        throw const HealthFailure();
+    }
+    final raw = await _source.sleep(start, end);
+    final staged = {
+      for (final p in raw)
+        if (p.type != HealthDataType.SLEEP_SESSION) p.id,
+    };
+    return [
+      for (final p in raw)
+        if (_stage(p.type, staged.contains(p.id)) case final stage?)
+          SleepSample(
+            source: SleepSource(
+              p.sourceId.isEmpty ? p.sourceName : p.sourceId,
+              p.sourceName,
+            ),
+            start: p.start,
+            end: p.end,
+            stage: stage,
+          ),
+    ]..sort((a, b) => a.start.compareTo(b.start));
+  });
+
+  /// An Android session counts as unstaged sleep only when none of its
+  /// stages were read ([hasStages]).
+  static SleepStage? _stage(HealthDataType type, bool hasStages) =>
+      switch (type) {
+        HealthDataType.SLEEP_SESSION => hasStages ? null : SleepStage.asleep,
+        HealthDataType.SLEEP_ASLEEP ||
+        HealthDataType.SLEEP_UNKNOWN => SleepStage.asleep,
+        HealthDataType.SLEEP_AWAKE ||
+        HealthDataType.SLEEP_AWAKE_IN_BED ||
+        HealthDataType.SLEEP_OUT_OF_BED => SleepStage.awake,
+        HealthDataType.SLEEP_LIGHT => SleepStage.light,
+        HealthDataType.SLEEP_DEEP => SleepStage.deep,
+        HealthDataType.SLEEP_REM => SleepStage.rem,
+        HealthDataType.SLEEP_IN_BED => SleepStage.inBed,
+        _ => null,
+      };
+
+  @override
+  Future<Result<SleepVitals>> vitals(DateTime start, DateTime end) =>
+      _guard(() async {
+        checkTimeRange(start, end);
+        await _requireIosStore();
+        Future<List<num>> read(HealthDataType type) async => [
+          for (final v in await _source.values(type, start, end)) v.value,
+        ];
+        final heartRates = await read(HealthDataType.HEART_RATE);
+        final hrv = _mean(await read(HealthDataSource.hrvType));
+        final oxygen = _mean(await read(HealthDataType.BLOOD_OXYGEN));
+        final android = _platform == _Platform.android;
+        return SleepVitals(
+          lowestHeartRate: heartRates.isEmpty
+              ? null
+              : heartRates.reduce((a, b) => a < b ? a : b).round(),
+          averageHeartRate: _mean(heartRates)?.round(),
+          hrvSdnn: android ? null : hrv,
+          hrvRmssd: android ? hrv : null,
+          respiratoryRate: _mean(await read(HealthDataType.RESPIRATORY_RATE)),
+          // HealthKit gives a fraction.
+          oxygenSaturation: oxygen == null || android ? oxygen : oxygen * 100,
+          wristTemperatureCelsius: android ? null : await _wrist(start, end),
+        );
+      });
+
+  /// HealthKit reads by start time, and a wrist temperature sample starts
+  /// before the night it covers: read from [_wristLookback] earlier and keep
+  /// the samples that overlap the night.
+  Future<double?> _wrist(DateTime start, DateTime end) async => _mean([
+    for (final v in await _source.values(
+      HealthDataType.SLEEP_WRIST_TEMPERATURE,
+      start.subtract(_wristLookback),
+      end,
+    ))
+      if (v.start.isBefore(end) && !v.end.isBefore(start)) v.value,
+  ]);
+
+  static const _wristLookback = Duration(hours: 12);
+
+  static double? _mean(List<num> values) =>
+      values.isEmpty ? null : values.reduce((a, b) => a + b) / values.length;
 
   static HealthWorkoutType _type(
     HealthWorkoutActivityType activity,
