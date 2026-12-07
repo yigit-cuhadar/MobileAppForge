@@ -46,8 +46,8 @@ void main() {
       await player.tap(tap);
     }
     expect(calls.map((c) => '${c.method} ${c.arguments}'), [
-      'haptic.impact {style: light}',
-      'haptic.selection null',
+      'haptic.semantic {type: gestureStart}',
+      'haptic.semantic {type: segmentTick}',
     ]);
   });
 
@@ -91,7 +91,7 @@ void main() {
 
     player.enabled = true;
     await player.tap(HapticTap.light);
-    expect(methods(), ['vibration.cancel', 'haptic.impact']);
+    expect(methods(), ['vibration.cancel', 'haptic.semantic']);
   });
 
   test('plays nothing on a device without a vibrator', () async {
@@ -155,7 +155,7 @@ void main() {
     await player.tap(HapticTap.light);
     await player.play(HapticPattern.buzz(const Duration(milliseconds: 10)));
     await player.stop();
-    expect(methods(), ['haptic.impact', 'pattern.play', 'vibration.cancel']);
+    expect(methods(), ['haptic.semantic', 'pattern.play', 'vibration.cancel']);
 
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_channel, null);
