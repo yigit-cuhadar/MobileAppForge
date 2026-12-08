@@ -15,6 +15,9 @@
 ///   that can fail returns a `Result`.
 /// - [SoundscapeSession]: the OS audio session, which the app implements.
 /// - [SoundscapeTiming]: the timer's and a stop's fades.
+/// - [PlaybackService]: on Android, the foreground service that keeps the
+///   sounds playing in the background; the app's session starts and stops
+///   it.
 ///
 /// Each layer plays through its own flutter_soloud bus, and fades scale
 /// those buses: flutter_soloud's global volume is never touched, so the
@@ -29,6 +32,14 @@
 /// ```
 /// While playing, the output device is kept running between sounds, which
 /// keeps the app awake in the background.
+///
+/// Android: the plugin's manifest declares [PlaybackService] (type
+/// `mediaPlayback`) and its permissions, `FOREGROUND_SERVICE` and
+/// `FOREGROUND_SERVICE_MEDIA_PLAYBACK`. The app's [SoundscapeSession]
+/// starts it in `activate`, while the app is visible, unless another of
+/// its foreground services runs, and stops it in `deactivate`. Without a
+/// foreground service, Android 17 silences an app's audio in the
+/// background.
 ///
 /// The [SoundscapeSession] the app passes sets the `AVAudioSession`: to play
 /// with the silent switch on and the screen locked, the `playback` category;
@@ -50,14 +61,16 @@
 /// - A phone call or another app's audio interrupting playback, and
 ///   playback coming back after it.
 /// - Crossfades between takes, and changes to the mix, without a click.
-/// - Android with the screen off: whether playback lasts the night without
-///   a foreground service.
+/// - Android with the screen off: playback lasting the night under
+///   [PlaybackService], its notification, and a start refused from the
+///   background.
 /// - Memory: files load whole into memory, decoded. The memory of a theme
 ///   of four to six layers playing in the background is measured with the
 ///   app's own files; if it is too much, loop takes stream from disk
 ///   (`LoadMode.disk`) instead.
 library;
 
+export 'src/playback_service.dart';
 export 'src/schedule.dart' show SoundscapeTiming;
 export 'src/sound_layer.dart';
 export 'src/soundscape_engine.dart';
