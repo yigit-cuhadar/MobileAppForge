@@ -15,7 +15,7 @@ const _gap = '{"type":"gap","fromI":120,"toI":131,"reason":"interruption"}';
 const _snore =
     '{"type":"event","at":1234.5,"seconds":11.0,"kind":"snoring",'
     '"label":"snoring","confidence":0.83,"peak":-31.2,'
-    '"clip":"night-20261205-231204-e003.m4a"}';
+    '"clip":"night-20261205-231204-e003.m4a","model":"apple-sound-v1"}';
 const _noise =
     '{"type":"event","at":20,"seconds":2,"kind":"noise","label":null,'
     '"confidence":null,"peak":-20,"clip":null}';
@@ -56,7 +56,9 @@ void main() {
         confidence: 0.83,
         peak: -31.2,
         clip: 'night-20261205-231204-e003.m4a',
+        model: 'apple-sound-v1',
       ),
+      // Written before events recorded their model.
       SoundEvent(
         at: 20,
         seconds: 2,

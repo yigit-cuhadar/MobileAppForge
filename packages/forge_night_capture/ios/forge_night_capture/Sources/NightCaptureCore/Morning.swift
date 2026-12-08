@@ -4,6 +4,8 @@ import Foundation
 /// across its windows. The morning pass sees only this, so the model can
 /// be swapped.
 public protocol SoundClassifier {
+  /// The model's id, which every event it classifies records.
+  var model: String { get }
   func confidences(of url: URL) throws -> [String: Double]
 }
 
@@ -40,7 +42,8 @@ public enum Morning {
           onFailure(sound.file, error)
         }
         return (
-          sound: sound, event: MorningPass.event(sound.segment, confidences: confidences),
+          sound: sound, event: MorningPass.event(
+            sound.segment, confidences: confidences, model: classifier.model),
           fileExists: FileManager.default.fileExists(atPath: url.path)
         )
       }
@@ -56,7 +59,7 @@ public enum Morning {
     if failure != nil {
       let noise = pending.map { sound in
         (
-          sound: sound, event: MorningPass.event(sound.segment, confidences: nil),
+          sound: sound, event: MorningPass.event(sound.segment, confidences: nil, model: classifier.model),
           fileExists: false
         )
       }

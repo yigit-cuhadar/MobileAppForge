@@ -69,7 +69,7 @@ import 'package:forge_core/forge_core.dart';
 ///      Readers need not read it.
 /// 6. `event`, one per `sound` line, written by the morning pass after
 ///    `stop`, before `end`, in chunks of 25:
-///    `{"type":"event","at":1229.5,"seconds":6.2,"kind":"snoring","label":"snoring","confidence":0.83,"peak":-31.2,"clip":"night-20261205-231204-s0001.m4a"}`
+///    `{"type":"event","at":1229.5,"seconds":6.2,"kind":"snoring","label":"snoring","confidence":0.83,"peak":-31.2,"clip":"night-20261205-231204-s0001.m4a","model":"apple-sound-v1"}`
 ///    - `at`, `seconds`, `peak`: its `sound` line's, which it matches by
 ///      `at`.
 ///    - `kind`: `snoring`, `cough`, `speech` or `noise`. The classifier's
@@ -81,6 +81,9 @@ import 'package:forge_core/forge_core.dart';
 ///      `confidence`: 0-1, or null for `noise`.
 ///    - `clip`: the segment's file name, or null when the file is missing
 ///      (or the log could not be written as the pass went).
+///    - `model`: the id of the model that classified it (`apple-sound-v1`,
+///      iOS's built-in one, or the one the app gave), noise included.
+///      Logs written before it have none.
 /// 7. `end`, once, last:
 ///    `{"type":"end","i":960,"reason":"stopped","offset":"+03:00","battery":0.61,"charging":true}`
 ///    - `i`: the number of epoch indexes the session covered (the next index
@@ -239,6 +242,7 @@ class SoundEvent extends Equatable {
     required this.confidence,
     required this.peak,
     required this.clip,
+    this.model,
   });
 
   /// Seconds from the session's start.
@@ -252,8 +256,20 @@ class SoundEvent extends Equatable {
   final double peak;
   final String? clip;
 
+  /// The classifier's id; null in logs written before it was recorded.
+  final String? model;
+
   @override
-  List<Object?> get props => [at, seconds, kind, label, confidence, peak, clip];
+  List<Object?> get props => [
+    at,
+    seconds,
+    kind,
+    label,
+    confidence,
+    peak,
+    clip,
+    model,
+  ];
 }
 
 enum NightEndReason { stopped, limit, interrupted }
@@ -348,6 +364,7 @@ class _Builder {
             confidence: (json['confidence'] as num?)?.toDouble(),
             peak: (json['peak'] as num).toDouble(),
             clip: json['clip'] as String?,
+            model: json['model'] as String?,
           ),
         );
       case 'end':

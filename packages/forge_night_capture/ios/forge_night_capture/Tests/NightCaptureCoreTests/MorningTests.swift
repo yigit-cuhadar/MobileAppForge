@@ -10,6 +10,7 @@ import XCTest
 private final class FakeClassifier: SoundClassifier {
   var answers: [String: [String: Double]] = [:]
   var asked: [String] = []
+  let model = "fake-1"
 
   func confidences(of url: URL) throws -> [String: Double] {
     asked.append(url.lastPathComponent)
@@ -72,6 +73,8 @@ final class MorningTests: XCTestCase {
     XCTAssertEqual(failed, [name(2)])
     // Every sound keeps its clip, the failed one too.
     XCTAssertEqual(events.compactMap { $0["clip"] as? String }, [name(1), name(2), name(3)])
+    // Every event records the model, the failed one too.
+    XCTAssertEqual(events.map { $0["model"] as? String }, ["fake-1", "fake-1", "fake-1"])
   }
 
   func testRunningTwiceChangesNothing() throws {
@@ -100,7 +103,7 @@ final class MorningTests: XCTestCase {
     var done = ""
     for n in 1...29 {
       done += NightLog.event(
-        MorningPass.event(SoundSegment(at: Double(n), seconds: 3, peak: -Double(n)), confidences: nil),
+        MorningPass.event(SoundSegment(at: Double(n), seconds: 3, peak: -Double(n)), confidences: nil, model: "m"),
         clip: name(n))
     }
     try (String(contentsOf: logURL, encoding: .utf8) + done)

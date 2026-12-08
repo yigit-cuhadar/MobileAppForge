@@ -88,6 +88,7 @@ public enum NightLog {
       ("confidence", event.confidence.map { number($0, 2) } ?? "null"),
       ("peak", number(event.peak, 1)),
       ("clip", clip.map(string) ?? "null"),
+      ("model", string(event.model)),
     ])
   }
 
