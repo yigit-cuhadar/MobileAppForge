@@ -5,7 +5,8 @@ from its best window for that kind (the app keeps a label's highest
 confidence across windows), a clip of the other label from every window.
 The user's labels weigh 1; labels the phone's model gave, those of the
 other label and kinds at or above [WEAK_CONFIDENCE], weigh [WEAK_WEIGHT],
-so the many unasked clips count without outvoting the answers. Classes are
+so the many unasked clips count without outvoting the answers. A clip the
+phone failed to classify has no label of the model's to learn. Classes are
 balanced by their summed weight. Gold-set nights are never trained on."""
 
 import hashlib
@@ -55,20 +56,25 @@ def base_weights(cache):
 
 
 def examples(night, config):
-    """(clip, label index, weight) of every clip of [night] to learn from."""
+    """(clip, label index, weight) of every clip of [night] to learn from,
+    and how many clips without the user's label were left out as the phone
+    failed to classify them."""
     index = {label: i for i, label in enumerate(config.labels)}
-    found = []
+    found, unclassified = [], 0
     for clip in night.clips:
         label = config.aliases.get(clip.label, clip.label)
         if label in index:
             found.append((clip, index[label], 1.0))
+            continue
+        if clip.unclassified:
+            unclassified += 1
             continue
         kind = config.aliases.get(clip.kind, clip.kind)
         if kind == config.other:
             found.append((clip, index[kind], WEAK_WEIGHT))
         elif kind in index and (clip.confidence or 0) >= WEAK_CONFIDENCE:
             found.append((clip, index[kind], WEAK_WEIGHT))
-    return found
+    return found, unclassified
 
 
 @torch.no_grad()
@@ -119,21 +125,24 @@ def train_head(embeddings, targets, weights, config, seed=0):
 
 def train(folders, load, gold, config, weights_path, decode=audio.decode):
     """The candidate [Classifier], the counts of what it learnt from, per
-    label (user labels and the model's), and how many clips it left out
-    as their audio could not be read, decoded or embedded. [load] reads a
+    label (user labels and the model's), and how many clips it left out:
+    `clips` as their audio could not be read, decoded or embedded,
+    `unclassified` as the phone failed to classify them. [load] reads a
     night of [folders] (one at a time: a night's segments are some 25 MB),
     None for one it cannot read."""
     backbone = YAMNet().load_keras(weights_path).eval()
     embeddings, targets, weights = [], [], []
     counts = {label: {"user": 0, "model": 0} for label in config.labels}
-    skipped = 0
+    skipped = {"clips": 0, "unclassified": 0}
     for folder in folders:
         if folder in gold.nights:
             continue
         night = load(folder)
         if night is None:
             continue
-        for clip, target, weight in examples(night, config):
+        found, unclassified = examples(night, config)
+        skipped["unclassified"] += unclassified
+        for clip, target, weight in found:
             try:
                 data = night.audio(clip)
                 if data is None:
@@ -143,7 +152,7 @@ def train(folders, load, gold, config, weights_path, decode=audio.decode):
                 raise
             except Exception:
                 # One bad clip never stops a run; the report counts it.
-                skipped += 1
+                skipped["clips"] += 1
                 continue
             embeddings.append(found)
             targets.append(target)

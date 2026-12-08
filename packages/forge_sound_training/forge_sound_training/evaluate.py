@@ -164,5 +164,6 @@ def render(report):
         "",
         f"Left out, unreadable: {skipped['nights']} nights, {skipped['labels']} labels,"
         f" {skipped['clips']} clips",
+        f"Left out, unclassified on the phone: {skipped['unclassified']} clips",
     ]
     return "\n".join(lines) + "\n"

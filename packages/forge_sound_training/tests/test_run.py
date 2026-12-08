@@ -74,7 +74,9 @@ class RunTest(unittest.TestCase):
         self.assertNotIn("2026-12-0", text)
         self.assertEqual(report["live"]["id"], "builtin-v1")
         self.assertEqual(report["gold"], {"nights": 1, "clips": 1, "dropped": 0})
-        self.assertEqual(report["skipped"], {"nights": 1, "labels": 0, "clips": 0})
+        self.assertEqual(
+            report["skipped"], {"nights": 1, "labels": 0, "clips": 0, "unclassified": 0}
+        )
         self.assertTrue(report["beats"])
         self.assertEqual(report["trained"]["cough"], {"user": 1, "model": 0})
         self.assertEqual(report["trained"]["noise"], {"user": 0, "model": 1})

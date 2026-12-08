@@ -35,8 +35,19 @@ class NightsTest(unittest.TestCase):
                 ("night-s0003.wav", "speech", 0.7, "speech"),
             ],
         )
+        self.assertEqual([c.unclassified for c in night.clips], [False, False, False])
         self.assertEqual(night.clips[0].key, "training/u1/2026-12-06/night-s0001.wav")
         self.assertTrue(night.audio(night.clips[1]).startswith(b"RIFF"))
+
+    def test_reads_a_failed_classification(self):
+        make_night(
+            self.root,
+            "training/u1/2026-12-06",
+            [("noise", None, None), ("noise", None, None)],
+            unclassified={1},
+        )
+        night = read_night(self.store, self.config, "training/u1/2026-12-06")
+        self.assertEqual([c.unclassified for c in night.clips], [False, True])
 
     def test_lists_nights_by_their_manifest(self):
         make_night(self.root, "training/u1/2026-12-06", [])

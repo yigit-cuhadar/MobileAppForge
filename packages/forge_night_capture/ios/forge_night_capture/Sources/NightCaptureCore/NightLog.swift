@@ -78,18 +78,21 @@ public enum NightLog {
     ])
   }
 
+  /// `"unclassified":true` only on an event whose classifying failed;
+  /// other events, and logs from before it, have no such field.
   public static func event(_ event: SoundEvent, clip: String?) -> String {
-    line([
-      ("type", string("event")),
-      ("at", number(event.at, 1)),
-      ("seconds", number(event.seconds, 1)),
-      ("kind", string(event.kind.rawValue)),
-      ("label", event.label.map(string) ?? "null"),
-      ("confidence", event.confidence.map { number($0, 2) } ?? "null"),
-      ("peak", number(event.peak, 1)),
-      ("clip", clip.map(string) ?? "null"),
-      ("model", string(event.model)),
-    ])
+    line(
+      [
+        ("type", string("event")),
+        ("at", number(event.at, 1)),
+        ("seconds", number(event.seconds, 1)),
+        ("kind", string(event.kind.rawValue)),
+        ("label", event.label.map(string) ?? "null"),
+        ("confidence", event.confidence.map { number($0, 2) } ?? "null"),
+        ("peak", number(event.peak, 1)),
+        ("clip", clip.map(string) ?? "null"),
+        ("model", string(event.model)),
+      ] + (event.unclassified ? [("unclassified", "true")] : []))
   }
 
   /// Written as capture stops, before the morning pass: everything the

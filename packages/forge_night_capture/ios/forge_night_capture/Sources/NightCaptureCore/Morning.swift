@@ -19,8 +19,9 @@ public enum Morning {
 
   /// Whether it finished; false when [keepGoing] (asked before and after
   /// each chunk is classified) said to stop, with that chunk unwritten. A
-  /// file that fails to classify is a noise event. When the log cannot be
-  /// written, the rest are written as noise if it can be, the files are
+  /// file that fails to classify is an unclassified noise event. When the
+  /// log cannot be written, the rest are written as unclassified noise if
+  /// it can be, the files are
   /// cleaned up and the error is thrown.
   @discardableResult
   public static func run(

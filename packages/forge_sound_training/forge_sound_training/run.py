@@ -36,7 +36,8 @@ def run(config, store, out, weights, analysis=None, now=None):
         return night
 
     classifier, trained, unusable = train.train(folders, load, gold, config, weights)
-    skipped["clips"] += unusable
+    skipped["clips"] += unusable["clips"]
+    skipped["unclassified"] = unusable["unclassified"]
     stamp = (now or datetime.now(UTC)).strftime("%Y%m%d%H%M")
     model_id = f"{config.model_prefix}-{stamp}"
     core_ml = os.path.join(out, model_id + ".mlmodel")

@@ -25,10 +25,16 @@ class ExamplesTest(unittest.TestCase):
                 Clip("n", "d", "speech", 0.8, None),
                 Clip("n", "e", None, None, None),
                 Clip("n", "f", "cough", 0.7, "whispering"),
+                Clip("n", "g", "noise", None, None, unclassified=True),
+                Clip("n", "h", "noise", None, "cough", unclassified=True),
             ],
             b"",
         )
-        found = [(c.file, t, w) for c, t, w in train.examples(night, config())]
+        found, unclassified = train.examples(night, config())
+        found = [(c.file, t, w) for c, t, w in found]
+        # g failed to classify on the phone: no noise example; h still has
+        # the user's label.
+        self.assertEqual(unclassified, 1)
         self.assertEqual(
             found,
             [
@@ -36,6 +42,7 @@ class ExamplesTest(unittest.TestCase):
                 ("b", 3, train.WEAK_WEIGHT),
                 ("c", 2, train.WEAK_WEIGHT),
                 ("f", 2, 1.0),
+                ("h", 1, 1.0),
             ],
         )
 
@@ -68,7 +75,12 @@ class TrainTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             weights = os.path.join(root, "yamnet.h5")
             random_weights(weights)
-            make_night(root, "s/training/u/d1", [("snoring", 0.95, None), ("noise", None, "cough")])
+            make_night(
+                root,
+                "s/training/u/d1",
+                [("snoring", 0.95, None), ("noise", None, "cough"), ("noise", None, None)],
+                unclassified={2},
+            )
             make_night(root, "s/training/u/d2", [("speech", 0.7, "speech")])
             make_night(root, "s/training/u/gold", [("cough", 0.9, "cough")])
             store = LocalStore(os.path.join(root, "s"))
@@ -78,7 +90,7 @@ class TrainTest(unittest.TestCase):
             classifier, counts, skipped = train.train(
                 folders, lambda f: read_night(store, cfg, f), gold, cfg, weights
             )
-        self.assertEqual(skipped, 0)
+        self.assertEqual(skipped, {"clips": 0, "unclassified": 1})
         self.assertEqual(
             counts,
             {
@@ -120,7 +132,7 @@ class TrainTest(unittest.TestCase):
                 _, counts, skipped = train.train(folders, load, GoldSet(), cfg, weights, decode)
         # d1's speech fails to decode, d2's zip is unreadable, d3's clip
         # fails to embed: only d1's cough is learnt.
-        self.assertEqual(skipped, 3)
+        self.assertEqual(skipped, {"clips": 3, "unclassified": 0})
         self.assertEqual(counts["cough"], {"user": 1, "model": 0})
         self.assertEqual(sum(c["user"] + c["model"] for c in counts.values()), 1)
 
