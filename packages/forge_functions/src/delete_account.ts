@@ -39,6 +39,8 @@ export interface AccountData extends PremiumData {
   userDocument(uid: string): string;
   /** The prefix of the user's files in the default Storage bucket. */
   userFiles(uid: string): string;
+  /** The user's files in the project's other buckets, by bucket name. */
+  otherFiles?(uid: string): { bucket: string; prefix: string }[];
 }
 
 /** What is deleted for a user; each step does nothing when already done. */
@@ -52,7 +54,10 @@ export interface AccountStore {
    * keeps for its revenue sums.
    */
   unlinkRevenueEvents(uid: string): Promise<void>;
-  /** Everything in Storage under [AccountData.userFiles]. */
+  /**
+   * Everything in Storage under [AccountData.userFiles] and
+   * [AccountData.otherFiles].
+   */
   deleteFiles(uid: string): Promise<void>;
   deleteAuthUser(uid: string): Promise<void>;
 }
@@ -164,9 +169,9 @@ export interface Bucket {
 }
 
 /**
- * Deletes everything under [prefix] in the default bucket. A project
- * without one (no file was ever stored) has nothing to delete: logged, not
- * failed.
+ * Deletes everything under [prefix] in [bucket]. A missing bucket (the
+ * default one exists only once a file was stored) has nothing to delete:
+ * logged, not failed.
  */
 export async function deleteUserFiles(
   bucket: () => Bucket,
@@ -177,8 +182,25 @@ export async function deleteUserFiles(
     await bucket().deleteFiles({ prefix });
   } catch (error) {
     if (!isMissingBucket(error)) throw error;
-    logger.warn("no default bucket; no files to delete", { uid });
+    logger.warn("no bucket; no files to delete", { uid, prefix });
   }
+}
+
+/**
+ * Deletes [uid]'s files in every bucket [data] names; [bucket] gives the
+ * default bucket without a name.
+ */
+export async function deleteAllUserFiles(
+  bucket: (name?: string) => Bucket,
+  data: AccountData,
+  uid: string,
+): Promise<void> {
+  await Promise.all([
+    deleteUserFiles(() => bucket(), uid, data.userFiles(uid)),
+    ...(data.otherFiles?.(uid) ?? []).map((files) =>
+      deleteUserFiles(() => bucket(files.bucket), uid, files.prefix),
+    ),
+  ]);
 }
 
 const isMissingBucket = (error: unknown): boolean => {
@@ -210,7 +232,7 @@ export const firebaseAccountStore = (data: AccountData): AccountStore => ({
     );
   },
   deleteFiles: (uid) =>
-    deleteUserFiles(() => getStorage().bucket(), uid, data.userFiles(uid)),
+    deleteAllUserFiles((name) => getStorage().bucket(name), data, uid),
   async deleteAuthUser(uid) {
     try {
       await getAuth().deleteUser(uid);
