@@ -5,9 +5,14 @@
 /// Register `AuthModule()` after `initFirebase`; the modules that read the
 /// user (forge_account's `AccountModule`, the app's own) need it.
 /// `AuthModule(guestStart: true)` makes the app always have a user: a
-/// signed-out session becomes an anonymous guest. It registers the
-/// [AuthRepository], every use case, [AuthCubit] as a singleton, and
-/// [AuthFormCubit] and [EmailVerificationCubit] as factories.
+/// signed-out session becomes an anonymous guest. With
+/// `signOutAfterReinstall: true` a reinstall starts fresh: the first launch
+/// of an install signs out the session Firebase kept in the iOS or macOS
+/// Keychain ([SignOutAfterReinstall]); turn it on before the first
+/// release, as turning it on in an update signs every user out once. It
+/// registers the [AuthRepository], every use case, [AuthCubit] as a
+/// singleton, and [AuthFormCubit] and [EmailVerificationCubit] as
+/// factories.
 ///
 /// ## Flow
 ///
@@ -54,6 +59,7 @@ export 'src/auth_module.dart';
 export 'src/domain/auth_repository.dart';
 export 'src/domain/auth_usecases.dart';
 export 'src/domain/auth_user.dart';
+export 'src/domain/install_marker.dart';
 export 'src/presentation/auth_cubit.dart';
 export 'src/presentation/auth_form_cubit.dart';
 export 'src/presentation/auth_page.dart';

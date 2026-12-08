@@ -2,15 +2,45 @@ import 'package:forge_core/forge_core.dart';
 
 import 'auth_repository.dart';
 import 'auth_user.dart';
+import 'install_marker.dart';
 
 typedef EmailCredentials = ({String email, String password});
 typedef ProviderSignIn = ({SocialProvider provider, bool replaceGuest});
 
+/// With [signOutAfterReinstall], the stream starts once that has run, so
+/// no session left from a previous install is ever emitted.
 class WatchAuthUser {
-  const WatchAuthUser(this._repository);
+  const WatchAuthUser(this._repository, {this.signOutAfterReinstall});
   final AuthRepository _repository;
+  final SignOutAfterReinstall? signOutAfterReinstall;
 
-  Stream<AuthUser?> call() => _repository.watchUser();
+  Stream<AuthUser?> call() async* {
+    await signOutAfterReinstall?.call();
+    yield* _repository.watchUser();
+  }
+}
+
+/// Signs out a session the first launch of an install finds: on iOS and
+/// macOS Firebase keeps its user in the Keychain, which deleting the app
+/// leaves behind. Runs once per launch; every call returns that run. When
+/// the mark cannot be read or the sign-out fails it changes nothing, and
+/// the next launch tries again.
+class SignOutAfterReinstall {
+  SignOutAfterReinstall(this._repository, this._marker);
+  final AuthRepository _repository;
+  final InstallMarker _marker;
+  Future<void>? _run;
+
+  Future<void> call() => _run ??= _signOutOnce();
+
+  Future<void> _signOutOnce() async {
+    if ((await _marker.isMarked()).valueOrNull ?? true) return;
+    if (_repository.currentUser != null &&
+        !(await _repository.signOut()).isOk) {
+      return;
+    }
+    await _marker.mark();
+  }
 }
 
 class GetCurrentUser {
