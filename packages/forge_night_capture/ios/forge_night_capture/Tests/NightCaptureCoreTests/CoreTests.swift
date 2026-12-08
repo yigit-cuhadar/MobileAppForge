@@ -80,15 +80,17 @@ final class NightLogTests: XCTestCase {
       NightLog.event(
         SoundEvent(
           kind: .snoring, at: 1234.52, seconds: 11, label: "snoring", confidence: 0.834,
-          peak: -31.21),
+          peak: -31.21, model: "apple-sound-v1"),
         clip: "night-20261205-231204-s0003.m4a"),
-      #"{"type":"event","at":1234.5,"seconds":11.0,"kind":"snoring","label":"snoring","confidence":0.83,"peak":-31.2,"clip":"night-20261205-231204-s0003.m4a"}"#
+      #"{"type":"event","at":1234.5,"seconds":11.0,"kind":"snoring","label":"snoring","confidence":0.83,"peak":-31.2,"clip":"night-20261205-231204-s0003.m4a","model":"apple-sound-v1"}"#
         + "\n")
     XCTAssertEqual(
       NightLog.event(
-        SoundEvent(kind: .noise, at: 3, seconds: 1, label: nil, confidence: nil, peak: -20),
+        SoundEvent(
+          kind: .noise, at: 3, seconds: 1, label: nil, confidence: nil, peak: -20,
+          model: "m2"),
         clip: nil),
-      #"{"type":"event","at":3.0,"seconds":1.0,"kind":"noise","label":null,"confidence":null,"peak":-20.0,"clip":null}"#
+      #"{"type":"event","at":3.0,"seconds":1.0,"kind":"noise","label":null,"confidence":null,"peak":-20.0,"clip":null,"model":"m2"}"#
         + "\n")
   }
 

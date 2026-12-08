@@ -4,8 +4,8 @@ import UIKit
 
 /// Channel `forge_night_capture`: "microphoneGranted", "requestMicrophone",
 /// "start" ({folder}), "stop", "setSoundsMuted" ({muted}), "status",
-/// "soundLabels", "classify" ({logPath}), "listen" ({id}) and "cancel"
-/// ({id}). Failures carry the codes of Dart's `NightCaptureError`.
+/// "soundLabels", "setSoundModel" ({id, path}, or none for Apple's),
+/// "classify" ({logPath}), "listen" ({id}) and "cancel" ({id}). Failures carry the codes of Dart's `NightCaptureError`.
 ///
 /// While listening it calls Dart's "heard" ({id, level}) and, if the
 /// listening stops on its own, "listenEnded" ({id, code, message}). Dart
@@ -59,6 +59,14 @@ public class ForgeNightCapturePlugin: NSObject, FlutterPlugin {
           result(NightCapture.shared.status())
         case "soundLabels":
           result(try NightCapture.soundLabels())
+        case "setSoundModel":
+          let arguments = call.arguments as? [String: Any]
+          if let id = arguments?["id"] as? String, let path = arguments?["path"] as? String {
+            NightCapture.shared.setSoundModel(id: id, path: path)
+          } else {
+            NightCapture.shared.useBuiltInSoundModel()
+          }
+          result(nil)
         case "listen":
           guard let id = (call.arguments as? [String: Any])?["id"] as? String else {
             return result(FlutterError(code: "badArguments", message: "No id", details: nil))

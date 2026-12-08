@@ -26,6 +26,8 @@ final class NightCapture: @unchecked Sendable {
   @MainActor private var waiting: [String: [() -> Void]] = [:]
   /// The foreground listening, while Dart listens.
   @MainActor private var listener: LiveListener?
+  /// The model the app gave for morning passes; nil for Apple's.
+  @MainActor private var soundModel: (id: String, path: String)?
 
   static var microphoneGranted: Bool {
     AVAudioApplication.shared.recordPermission == .granted
@@ -111,6 +113,17 @@ final class NightCapture: @unchecked Sendable {
     queue.sync { session?.setSoundsMuted(muted) }
   }
 
+  /// The model the next morning passes classify with: a Core ML sound
+  /// classifier at [path], recorded on each event as [id]; nil for Apple's
+  /// built-in one. A pass already running keeps its model.
+  @MainActor func setSoundModel(id: String, path: String) {
+    soundModel = (id, path)
+  }
+
+  @MainActor func useBuiltInSoundModel() {
+    soundModel = nil
+  }
+
   /// The morning pass over a log no session writes (one a killed app
   /// left), without its `end` line, which recovery writes. Refused while
   /// listening.
@@ -182,12 +195,13 @@ final class NightCapture: @unchecked Sendable {
       return
     }
     let task = BackgroundTask(app)
+    let model = soundModel
     DispatchQueue.global(qos: .userInitiated).async {
       let url = URL(fileURLWithPath: path)
       var complete = true
       do {
         complete = try Morning.run(
-          logURL: url, classifier: AppleSoundClassifier(), keepGoing: Self.isActive
+          logURL: url, classifier: Self.classifier(model), keepGoing: Self.isActive
         ) { file, error in
           log.error("Not classified \(file): \(error.localizedDescription)")
         }
@@ -209,6 +223,17 @@ final class NightCapture: @unchecked Sendable {
           for done in self.waiting.removeValue(forKey: path) ?? [] { done() }
         }
       }
+    }
+  }
+
+  /// The app's model, or Apple's when there is none or it fails to load.
+  private static func classifier(_ model: (id: String, path: String)?) -> SoundClassifier {
+    guard let model else { return AppleSoundClassifier() }
+    do {
+      return try CoreMLSoundClassifier(model: model.id, path: model.path)
+    } catch {
+      log.error("Model \(model.id) not loaded: \(error.localizedDescription)")
+      return AppleSoundClassifier()
     }
   }
 

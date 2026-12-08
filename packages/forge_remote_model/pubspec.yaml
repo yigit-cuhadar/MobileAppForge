@@ -1,0 +1,24 @@
+name: forge_remote_model
+description: A model file released through Cloud Storage and Remote Config, downloaded, verified and kept on the device in place of the app's built-in model.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+dependencies:
+  crypto: ^3.0.8
+  firebase_storage: ^14.1.0
+  flutter:
+    sdk: flutter
+  forge_core:
+    path: ../forge_core
+  forge_firebase:
+    path: ../forge_firebase
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  mocktail: ^1.0.5

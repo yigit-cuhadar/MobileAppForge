@@ -38,6 +38,8 @@ public struct SoundEvent: Equatable {
   public let label: String?
   public let confidence: Double?
   public let peak: Double
+  /// The classifier's [SoundClassifier.model], also for noise.
+  public let model: String
 }
 
 /// The morning pass's decisions, after the microphone is off: which
@@ -96,18 +98,18 @@ public enum MorningPass {
   /// What a segment is from the classifier's highest confidence per label
   /// across its windows: the kept label with the highest confidence if it
   /// reaches 0.6, else noise. Nil confidences (classifying failed) are
-  /// noise.
-  public static func event(_ segment: SoundSegment, confidences: [String: Double]?)
-    -> SoundEvent
-  {
+  /// noise. [model] is the classifier's.
+  public static func event(
+    _ segment: SoundSegment, confidences: [String: Double]?, model: String
+  ) -> SoundEvent {
     guard let best = SoundKind.recognised(confidences ?? [:]) else {
       return SoundEvent(
         kind: .noise, at: segment.at, seconds: segment.seconds, label: nil, confidence: nil,
-        peak: segment.peak)
+        peak: segment.peak, model: model)
     }
     return SoundEvent(
       kind: best.kind, at: segment.at, seconds: segment.seconds, label: best.label,
-      confidence: best.confidence, peak: segment.peak)
+      confidence: best.confidence, peak: segment.peak, model: model)
   }
 
   /// The `event` lines, in the order given, each with its clip when the

@@ -199,6 +199,18 @@ class NightCapture {
     throw MissingPluginException(call.method);
   }
 
+  /// The model the morning passes classify with from now on, on iOS: the
+  /// Core ML sound classifier at [path] (a `.mlmodel` file, labelled as
+  /// the built-in one: `snoring`, `cough`, `speech`), each event recording
+  /// [id] as its `model`. A pass already running keeps its model; one that
+  /// cannot load the file uses the built-in model, and records that.
+  Future<void> setSoundModel({required String id, required String path}) =>
+      _invoke<void>('setSoundModel', {'id': id, 'path': path});
+
+  /// Back to the built-in model (`apple-sound-v1` on iOS) for the next
+  /// morning passes.
+  Future<void> useBuiltInSoundModel() => _invoke<void>('setSoundModel');
+
   /// The built-in sound classifier's labels.
   Future<List<String>> soundLabels() async =>
       (await _invoke<List<Object?>>('soundLabels')).cast<String>();

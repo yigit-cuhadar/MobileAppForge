@@ -93,6 +93,18 @@ void main() {
       ]);
     });
 
+    test('setSoundModel passes the model, or none for the built-in', () async {
+      await capture.setSoundModel(id: 'gn-2', path: '/m/gn-2.mlmodel');
+      await capture.useBuiltInSoundModel();
+      expect(calls.map((c) => [c.method, c.arguments]), [
+        [
+          'setSoundModel',
+          {'id': 'gn-2', 'path': '/m/gn-2.mlmodel'},
+        ],
+        ['setSoundModel', null],
+      ]);
+    });
+
     test('status maps every field', () async {
       answer = (_) => {
         'running': true,

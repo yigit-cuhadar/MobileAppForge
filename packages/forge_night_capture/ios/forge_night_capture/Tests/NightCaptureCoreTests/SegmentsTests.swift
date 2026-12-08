@@ -136,7 +136,7 @@ final class MorningPassTests: XCTestCase {
 
   func testTheBestKeptLabelOverSixtyPercent() {
     let event = MorningPass.event(
-      segment(1), confidences: ["speech": 0.7, "whispering": 0.8, "dog": 0.99, "cough": 0.2])
+      segment(1), confidences: ["speech": 0.7, "whispering": 0.8, "dog": 0.99, "cough": 0.2], model: "m")
     XCTAssertEqual(event.kind, .speech)
     XCTAssertEqual(event.label, "whispering")
     XCTAssertEqual(event.confidence, 0.8)
@@ -144,21 +144,21 @@ final class MorningPassTests: XCTestCase {
   }
 
   func testUnderSixtyPercentIsNoise() {
-    let event = MorningPass.event(segment(1), confidences: ["snoring": 0.59, "dog": 0.9])
+    let event = MorningPass.event(segment(1), confidences: ["snoring": 0.59, "dog": 0.9], model: "m")
     XCTAssertEqual(event.kind, .noise)
     XCTAssertNil(event.label)
     XCTAssertNil(event.confidence)
   }
 
   func testAFailedFileIsNoise() {
-    XCTAssertEqual(MorningPass.event(segment(1), confidences: nil).kind, .noise)
+    XCTAssertEqual(MorningPass.event(segment(1), confidences: nil, model: "m").kind, .noise)
   }
 
   func testPendingSoundsHaveNoEventYet() {
     let log =
       NightLog.sound(segment(10.04), file: "s1.m4a")
       + NightLog.sound(segment(20), file: "s2.m4a")
-      + NightLog.event(MorningPass.event(segment(10.04), confidences: nil), clip: nil)
+      + NightLog.event(MorningPass.event(segment(10.04), confidences: nil, model: "m"), clip: nil)
     XCTAssertEqual(
       MorningPass.pending(log: log).map(\.file), ["s2.m4a"])
   }
@@ -169,7 +169,7 @@ final class MorningPassTests: XCTestCase {
       let seg = segment(Double(i), peak: -Double(i))
       return (
         MorningPass.Sound(segment: seg, file: "s\(i).m4a"),
-        MorningPass.event(seg, confidences: i == 0 ? ["snoring": 0.9] : nil), i != 1
+        MorningPass.event(seg, confidences: i == 0 ? ["snoring": 0.9] : nil, model: "m"), i != 1
       )
     }
     let clips = MorningPass.lines(classified).split(separator: "\n").map { line -> String? in
@@ -182,9 +182,9 @@ final class MorningPassTests: XCTestCase {
   func testUnkeptFilesOnlyOnceEverySoundHasItsEvent() {
     let sounds =
       NightLog.sound(segment(1), file: "s1.m4a") + NightLog.sound(segment(2), file: "s2.m4a")
-    let first = NightLog.event(MorningPass.event(segment(1), confidences: nil), clip: "s1.m4a")
+    let first = NightLog.event(MorningPass.event(segment(1), confidences: nil, model: "m"), clip: "s1.m4a")
     XCTAssertEqual(MorningPass.unkept(log: sounds + first), [])
-    let second = NightLog.event(MorningPass.event(segment(2), confidences: nil), clip: nil)
+    let second = NightLog.event(MorningPass.event(segment(2), confidences: nil, model: "m"), clip: nil)
     XCTAssertEqual(MorningPass.unkept(log: sounds + first + second), ["s2.m4a"])
   }
 
