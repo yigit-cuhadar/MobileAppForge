@@ -97,12 +97,19 @@ def gold_clips(nights, gold):
 
 
 def compare(nights, gold, config, models, analysis):
-    """{name: metrics} of each of [models] ({name: `.mlmodel` path or None
-    for the built-in}) on the gold set's labelled clips with audio."""
+    """Each of [models] ({name: `.mlmodel` path or None for the built-in})
+    scored on the same clips: the gold set's labelled clips with audio
+    that every model classified. `{"models": {name: metrics}, "clips": n,
+    "dropped": n}`, dropped counting the clips left out as a model could
+    not classify them or their audio could not be read."""
     with tempfile.TemporaryDirectory() as folder:
-        paths, truth = [], []
+        paths, truth, dropped = [], [], 0
         for i, (night, clip, label) in enumerate(gold_clips(nights, gold)):
-            data = night.audio(clip)
+            try:
+                data = night.audio(clip)
+            except Exception:
+                dropped += 1
+                continue
             if data is None:
                 continue
             path = os.path.join(folder, f"{i}{os.path.splitext(clip.file)[1]}")
@@ -110,22 +117,28 @@ def compare(nights, gold, config, models, analysis):
                 f.write(data)
             paths.append(path)
             truth.append(label)
-        results = {}
-        for name, model in models.items():
-            found = analysis.confidences(model, paths) if paths else []
-            predicted = [decide(c, config) if c is not None else None for c in found]
-            kept = [(t, p) for t, p in zip(truth, predicted, strict=True) if p is not None]
-            results[name] = metrics([t for t, _ in kept], [p for _, p in kept], config.labels)
-            results[name]["clips"] = len(kept)
-            results[name]["unclassified"] = len(truth) - len(kept)
-        return results
+        found = {
+            name: analysis.confidences(model, paths) if paths else []
+            for name, model in models.items()
+        }
+    scored = [i for i in range(len(paths)) if all(found[name][i] is not None for name in models)]
+    labels = [truth[i] for i in scored]
+    return {
+        "models": {
+            name: metrics(labels, [decide(found[name][i], config) for i in scored], config.labels)
+            for name in models
+        },
+        "clips": len(scored),
+        "dropped": dropped + len(paths) - len(scored),
+    }
 
 
 def render(report):
     """The report as plain text: counts and scores only."""
     lines = [
         f"Candidate {report['candidate']['id']} against live {report['live']['id']}",
-        f"Gold set: {report['gold']['nights']} nights, {report['gold']['clips']} labelled clips",
+        f"Gold set: {report['gold']['nights']} nights, {report['gold']['clips']} clips scored,"
+        f" {report['gold']['dropped']} dropped (not classified by both models or unreadable)",
         "",
         f"{'label':<12}{'support':>8}{'P live':>9}{'P cand':>9}{'R live':>9}{'R cand':>9}"
         f"{'F1 live':>9}{'F1 cand':>9}",
@@ -146,4 +159,10 @@ def render(report):
     ]
     for label, count in report["trained"].items():
         lines.append(f"  {label:<10}{count['user']:>6} / {count['model']}")
+    skipped = report["skipped"]
+    lines += [
+        "",
+        f"Left out, unreadable: {skipped['nights']} nights, {skipped['labels']} labels,"
+        f" {skipped['clips']} clips",
+    ]
     return "\n".join(lines) + "\n"

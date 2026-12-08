@@ -2,9 +2,8 @@ import json
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
-from http.server import HTTPServer
-from unittest import mock
 
 from forge_sound_training import label_page
 from forge_sound_training.gold import GoldSet
@@ -42,30 +41,71 @@ class LabellingTest(unittest.TestCase):
             GoldSet.load(self.store, self.config).labels, {"training/u/d1/night-s0002.wav": "noise"}
         )
 
-    def test_serves_the_page_over_http(self):
-        labelling = label_page.Labelling(self.store, self.config)
-        servers = []
+    def _serve(self):
+        httpd, url = label_page.server(label_page.Labelling(self.store, self.config), 0)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        base, token = url.split("/?token=")
+        return base, token
 
-        class Server(HTTPServer):
-            def __init__(self, address, handler):
-                super().__init__(("127.0.0.1", 0), handler)
-                servers.append(self)
-
-        with mock.patch.object(label_page, "HTTPServer", Server), mock.patch("builtins.print"):
-            thread = threading.Thread(target=label_page.serve, args=(labelling, 0), daemon=True)
-            thread.start()
-            while not servers:
-                pass
-        base = f"http://127.0.0.1:{servers[0].server_address[1]}"
+    def _call(self, url, body=None, headers=None):
+        request = urllib.request.Request(url, data=body, headers=headers or {})
         try:
-            self.assertIn(b"Gold set", urllib.request.urlopen(base + "/").read())
-            clips = json.loads(urllib.request.urlopen(base + "/api/clips").read())
-            self.assertEqual(len(clips["clips"]), 3)
-            request = urllib.request.Request(
-                base + "/api/label/0", data=json.dumps({"label": "snoring"}).encode(), method="POST"
+            with urllib.request.urlopen(request) as response:
+                return response.status, response.read()
+        except urllib.error.HTTPError as error:
+            return error.code, b""
+
+    def test_serves_the_page_over_http(self):
+        base, token = self._serve()
+        self.assertIn(b"Gold set", self._call(base + "/")[1])
+        status, body = self._call(f"{base}/api/clips?token={token}")
+        self.assertEqual(len(json.loads(body)["clips"]), 3)
+        status, body = self._call(
+            f"{base}/api/label/0?token={token}",
+            json.dumps({"label": "snoring"}).encode(),
+            {"Content-Type": "application/json"},
+        )
+        self.assertEqual(json.loads(body), {"saved": True})
+        self.assertEqual(self._call(f"{base}/api/audio/0?token={token}")[0], 200)
+        self.assertEqual(self._call(f"{base}/api/audio/2?token={token}")[0], 404)
+        self.assertEqual(self._call(f"{base}/api/audio/9?token={token}")[0], 404)
+
+    def test_refuses_calls_without_the_token(self):
+        base, token = self._serve()
+        self.assertEqual(self._call(f"{base}/api/clips")[0], 403)
+        self.assertEqual(self._call(f"{base}/api/audio/0?token=guess")[0], 403)
+        status, _ = self._call(
+            f"{base}/api/label/0",
+            json.dumps({"label": "snoring"}).encode(),
+            {"Content-Type": "application/json"},
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(GoldSet.load(self.store, self.config).labels, {})
+
+    def test_refuses_another_host(self):
+        base, token = self._serve()
+        port = base.rsplit(":", 1)[1]
+        status, _ = self._call(f"{base}/api/clips?token={token}", headers={"Host": "evil.test"})
+        self.assertEqual(status, 403)
+        status, _ = self._call(
+            f"{base}/api/clips?token={token}", headers={"Host": f"localhost:{port}"}
+        )
+        self.assertEqual(status, 200)
+
+    def test_a_label_must_be_json(self):
+        base, token = self._serve()
+        label = json.dumps({"label": "snoring"}).encode()
+        for kind in ("text/plain", "application/x-www-form-urlencoded"):
+            status, _ = self._call(
+                f"{base}/api/label/0?token={token}", label, {"Content-Type": kind}
             )
-            self.assertEqual(json.loads(urllib.request.urlopen(request).read()), {"saved": True})
-            with self.assertRaises(urllib.error.HTTPError):
-                urllib.request.urlopen(base + "/api/audio/2")
-        finally:
-            servers[0].shutdown()
+            self.assertEqual(status, 415)
+        status, _ = self._call(
+            f"{base}/api/label/0?token={token}",
+            json.dumps({"label": "not one"}).encode(),
+            {"Content-Type": "application/json; charset=utf-8"},
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(GoldSet.load(self.store, self.config).labels, {})

@@ -16,10 +16,15 @@ from .yamnet import SAMPLE_RATE, WINDOW_SAMPLES
 HOP_SAMPLES = WINDOW_SAMPLES // 2
 
 
+class ClipError(Exception):
+    """One clip could not be decoded; a run leaves it out and goes on."""
+
+
 def decode(data, suffix):
     """The clip's samples, float32 in [-1, 1] at 16 kHz mono. A 16 kHz mono
     16-bit WAV is read as is; anything else (the segments' AAC) goes
-    through afconvert (macOS) or ffmpeg."""
+    through afconvert (macOS) or ffmpeg. Raises [ClipError] for a clip
+    neither can read."""
     with tempfile.TemporaryDirectory() as folder:
         source = os.path.join(folder, "clip" + suffix)
         with open(source, "wb") as f:
@@ -39,8 +44,11 @@ def decode(data, suffix):
             raise TrainingError("Decoding needs afconvert or ffmpeg")
         # Its output names the files; nothing of it is shown.
         if subprocess.run(command, capture_output=True).returncode != 0:
-            raise TrainingError("A clip could not be decoded")
-        return _read_wav(target)
+            raise ClipError("A clip could not be decoded")
+        samples = _read_wav(target)
+        if samples is None:
+            raise ClipError("A clip could not be decoded")
+        return samples
 
 
 def _read_wav(path):
@@ -54,6 +62,8 @@ def _read_wav(path):
     while at + 8 <= len(data):
         name, size = data[at : at + 4], struct.unpack("<I", data[at + 4 : at + 8])[0]
         if name == b"fmt ":
+            if size < 16 or at + 24 > len(data):
+                return None
             fmt = struct.unpack("<HHIIHH", data[at + 8 : at + 24])
         elif name == b"data":
             pcm = data[at + 8 : at + 8 + size]

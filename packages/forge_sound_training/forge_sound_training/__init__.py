@@ -22,6 +22,7 @@ embeddings, trained on each clip's best window), `export`, `evaluate`
 `label_page`.
 
 Setup outside the code: Python 3.11+, torch, numpy and h5py; coremltools
-and litert-torch to export; macOS (Xcode's swiftc, afconvert) to compare
-and to decode AAC; network to fetch the base weights once.
+and litert-torch to export (a CI job installs `requirements.lock`, exact
+versions with hashes, then this package without its dependencies); macOS
+(Xcode's swiftc, afconvert) to compare and to decode AAC; network to fetch the base weights once.
 """
