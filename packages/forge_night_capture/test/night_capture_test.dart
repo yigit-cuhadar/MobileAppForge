@@ -10,6 +10,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('forge_night_capture');
   const capture = NightCapture();
+  const notice = CaptureNotification(channelName: 'c', title: 't');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late List<MethodCall> calls;
@@ -27,21 +28,35 @@ void main() {
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
   group('channel', () {
-    test('start passes the folder and returns the log path', () async {
+    test('start passes the folder and the notification, and returns the '
+        'log path', () async {
       answer = (_) => '/n/night-20261205-231204.jsonl';
       expect(
-        await capture.start(folder: '/n'),
+        await capture.start(
+          folder: '/n',
+          notification: const CaptureNotification(
+            channelName: 'Night',
+            title: 'Recording',
+          ),
+        ),
         '/n/night-20261205-231204.jsonl',
       );
       expect(calls.single.method, 'start');
-      expect(calls.single.arguments, {'folder': '/n'});
+      expect(calls.single.arguments, {
+        'folder': '/n',
+        'notification': {
+          'channel': 'Night',
+          'title': 'Recording',
+          'text': null,
+        },
+      });
     });
 
     for (final code in NightCaptureError.values) {
       test('a ${code.name} failure is a NightCaptureException', () async {
         answer = (_) => throw PlatformException(code: code.name, message: 'm');
         await expectLater(
-          capture.start(folder: '/n'),
+          capture.start(folder: '/n', notification: notice),
           throwsA(
             isA<NightCaptureException>()
                 .having((e) => e.code, 'code', code)
@@ -54,7 +69,7 @@ void main() {
     test('another failure stays a PlatformException', () async {
       answer = (_) => throw PlatformException(code: 'badArguments');
       await expectLater(
-        capture.start(folder: '/n'),
+        capture.start(folder: '/n', notification: notice),
         throwsA(isA<PlatformException>()),
       );
     });

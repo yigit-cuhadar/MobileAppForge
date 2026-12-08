@@ -1,11 +1,7 @@
 package dev.mobileappforge.forge_night_capture
 
-import android.annotation.SuppressLint
 import android.content.Context
-import android.media.AudioFormat
-import android.media.AudioManager
 import android.media.AudioRecord
-import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
 import kotlin.math.log10
@@ -15,10 +11,7 @@ import kotlin.math.max
  * The foreground listening of Dart's `NightCapture.listen`: about three
  * times a second, the level heard since the last time, measured as iOS
  * and the night log measure `levelMean` (the mean square of samples of
- * full scale 1, in dBFS, at least -120). It records without the
- * platform's processing where the device offers that and it starts, else
- * from the source tuned for speech recognition, which has no automatic
- * gain.
+ * full scale 1, in dBFS, at least -120), from the [Microphone].
  *
  * It listens only in the foreground: [background] stops the recording and
  * [foreground] starts it again. A start that still fails after a few
@@ -39,7 +32,7 @@ internal class LiveListener(
 
     /** Throws when it cannot record; nothing is left recording then. */
     fun start() {
-        run = Run(record()).also { it.start() }
+        run = Run(Microphone.record(context, SAMPLE_RATE, CHUNK)).also { it.start() }
     }
 
     fun stop() {
@@ -80,35 +73,6 @@ internal class LiveListener(
         val run = run ?: return
         this.run = null
         run.finish()
-    }
-
-    /** A started recording; the unprocessed source that fails falls back to the other. */
-    private fun record(): AudioRecord {
-        val unprocessed = (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
-            .getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
-        if (unprocessed) {
-            runCatching { record(MediaRecorder.AudioSource.UNPROCESSED) }.onSuccess { return it }
-        }
-        return record(MediaRecorder.AudioSource.VOICE_RECOGNITION)
-    }
-
-    /** The caller has checked `RECORD_AUDIO`. */
-    @SuppressLint("MissingPermission")
-    private fun record(source: Int): AudioRecord {
-        val least = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL, ENCODING)
-        if (least <= 0) throw IllegalStateException("No microphone input")
-        val record = AudioRecord(source, SAMPLE_RATE, CHANNEL, ENCODING, max(least, CHUNK * 2 * 2))
-        try {
-            check(record.state == AudioRecord.STATE_INITIALIZED) { "No microphone input" }
-            record.startRecording()
-            check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
-                "The microphone is in use"
-            }
-        } catch (error: Exception) {
-            record.release()
-            throw error
-        }
-        return record
     }
 
     /** One recording, read on its own thread. */
@@ -153,9 +117,7 @@ internal class LiveListener(
 
     private companion object {
         const val SAMPLE_RATE = 44100
-        const val CHANNEL = AudioFormat.CHANNEL_IN_MONO
-        const val ENCODING = AudioFormat.ENCODING_PCM_16BIT
-        const val FULL_SCALE = 32768.0
+        val FULL_SCALE = Microphone.FULL_SCALE.toDouble()
 
         /** Reads of about 0.1 s, as iOS's tap buffers. */
         const val CHUNK = SAMPLE_RATE / 10

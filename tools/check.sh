@@ -4,6 +4,7 @@
 # (forge_sound_training) format-checked, linted and tested with $PYTHON
 # (default python3), which must have the package installed with its `dev`
 # extra; on a Mac its export tests run too, which need the `export` extra.
+# forge_night_capture's Kotlin core needs a JDK 17 or later.
 # Usage: tools/check.sh [package ...]   (default: every Dart package; CI's
 # functions job checks forge_functions)
 set -euo pipefail
@@ -40,6 +41,10 @@ for p in "$@"; do
     # The Swift core's tests, the epoch fixture among them; macOS only.
     if [ "$p" = forge_night_capture ] && [ "$(uname)" = Darwin ]; then
       FORGE_NIGHT_CAPTURE_CORE=1 swift test --package-path ios/forge_night_capture
+    fi
+    # The Kotlin core's tests, the epoch fixture among them, on the JVM.
+    if [ "$p" = forge_night_capture ]; then
+      android/core_test/gradlew -p android/core_test test -q --console=plain
     fi
     # Local-day logic: run again in a zone with daylight saving time, as
     # CI runs in UTC.

@@ -16,10 +16,14 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.PluginRegistry
 
 /**
- * Channel `forge_night_capture` on Android, where only the microphone's
- * permission and the listening run: "microphoneGranted",
- * "requestMicrophone", "listen" ({id}) and "cancel" ({id}), as on iOS.
- * Failures carry the codes of Dart's `NightCaptureError`.
+ * Channel `forge_night_capture` on Android, as on iOS: "microphoneGranted",
+ * "requestMicrophone", "start" ({folder, notification: {channel, title,
+ * text}}), "stop", "setSoundsMuted" ({muted}), "status", "soundLabels",
+ * "setSoundModel" ({id, path}, or none), "classify" ({logPath}), "listen"
+ * ({id}) and "cancel" ({id}). Failures carry the codes of Dart's
+ * `NightCaptureError`. Android has no sound model yet: "soundLabels" is
+ * empty, "setSoundModel" is kept for none, and every sound is written as
+ * unclassified noise.
  *
  * While listening it calls Dart's "heard" ({id, level}) and, if the
  * listening stops on its own, "listenEnded" ({id, code, message}). Dart
@@ -42,6 +46,7 @@ class ForgeNightCapturePlugin :
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
+        NightCapture.attach(context)
         channel = MethodChannel(binding.binaryMessenger, "forge_night_capture")
         channel.setMethodCallHandler(this)
     }
@@ -55,6 +60,39 @@ class ForgeNightCapturePlugin :
         when (call.method) {
             "microphoneGranted" -> result.success(granted())
             "requestMicrophone" -> requestMicrophone(result)
+            "start" -> {
+                val folder = call.argument<String>("folder")
+                    ?: return result.error("badArguments", "No folder", null)
+                val notice = call.argument<Map<String, Any?>>("notification")
+                    ?: return result.error("badArguments", "No notification", null)
+                val notification = CaptureService.Notice(
+                    notice["channel"] as? String ?: "",
+                    notice["title"] as? String ?: "",
+                    notice["text"] as? String,
+                )
+                NightCapture.start(folder, notification) { outcome ->
+                    outcome.fold(result::success) { result.fail(it) }
+                }
+            }
+            "stop" -> NightCapture.stop { result.success(null) }
+            "setSoundsMuted" -> {
+                val muted = call.argument<Boolean>("muted")
+                    ?: return result.error("badArguments", "No muted", null)
+                NightCapture.setSoundsMuted(muted)
+                result.success(null)
+            }
+            "classify" -> {
+                val logPath = call.argument<String>("logPath")
+                    ?: return result.error("badArguments", "No logPath", null)
+                try {
+                    NightCapture.classify(logPath) { result.success(null) }
+                } catch (error: CaptureException) {
+                    result.fail(error)
+                }
+            }
+            "status" -> result.success(NightCapture.status())
+            "soundLabels" -> result.success(emptyList<String>())
+            "setSoundModel" -> result.success(null)
             "listen" -> {
                 val id = call.argument<String>("id")
                     ?: return result.error("badArguments", "No id", null)
@@ -119,7 +157,9 @@ class ForgeNightCapturePlugin :
         if (!granted()) {
             return result.error("microphoneDenied", "The microphone is not granted", null)
         }
-        if (current != null) return result.error("alreadyRunning", "Already listening", null)
+        if (!NightCapture.use.mayListen) {
+            return result.error("alreadyRunning", "A night records, its sounds are written, or another listening is on", null)
+        }
         val started = (activity as? LifecycleOwner)?.lifecycle?.currentState
             ?.isAtLeast(Lifecycle.State.STARTED) == true
         if (!started) {
@@ -128,6 +168,7 @@ class ForgeNightCapturePlugin :
         val listener = LiveListener(context, emit = { level -> heard(id, level) }) { message ->
             if (current?.id == id) {
                 current = null
+                NightCapture.use.stopListening(id)
                 channel.invokeMethod(
                     "listenEnded",
                     mapOf("id" to id, "code" to "audioUnavailable", "message" to message),
@@ -140,6 +181,7 @@ class ForgeNightCapturePlugin :
             return result.error("audioUnavailable", "Not listening: ${error.message}", null)
         }
         current = Current(id, listener, this)
+        NightCapture.use.listened(id)
         result.success(null)
     }
 
@@ -164,6 +206,7 @@ class ForgeNightCapturePlugin :
     private fun stopListening(id: String) {
         val listening = current?.takeIf { it.id == id } ?: return
         current = null
+        NightCapture.use.stopListening(id)
         listening.listener.stop()
     }
 
@@ -218,6 +261,11 @@ class ForgeNightCapturePlugin :
         val listener: LiveListener,
         val owner: ForgeNightCapturePlugin,
     )
+
+    private fun MethodChannel.Result.fail(error: Throwable) {
+        val capture = error as? CaptureException ?: CaptureException.audioUnavailable(error.message ?: "$error")
+        error(capture.code, capture.message, null)
+    }
 
     private companion object {
         const val ASK_MICROPHONE = 0x6D1C
