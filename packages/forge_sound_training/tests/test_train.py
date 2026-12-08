@@ -157,12 +157,14 @@ class TrainTest(unittest.TestCase):
                     decode,
                 )
 
-    def test_nothing_to_train_on_fails(self):
+    def test_nothing_to_train_on_makes_no_classifier(self):
         with tempfile.TemporaryDirectory() as root:
             weights = os.path.join(root, "yamnet.h5")
             random_weights(weights)
-            with self.assertRaises(TrainingError):
-                train.train([], None, GoldSet(), config(), weights)
+            classifier, counts, skipped = train.train([], None, GoldSet(), config(), weights)
+        self.assertIsNone(classifier)
+        self.assertEqual(sum(c["user"] + c["model"] for c in counts.values()), 0)
+        self.assertEqual(skipped, {"clips": 0, "unclassified": 0})
 
     def test_refuses_weights_that_are_not_yamnets(self):
         with tempfile.TemporaryDirectory() as cache:

@@ -77,6 +77,19 @@ def examples(night, config):
     return found, unclassified
 
 
+def count(nights, config):
+    """What [nights] would teach, per label (user labels and the model's),
+    and how many clips the phone failed to classify, without their audio."""
+    counts = {label: {"user": 0, "model": 0} for label in config.labels}
+    unclassified = 0
+    for night in nights:
+        found, left_out = examples(night, config)
+        unclassified += left_out
+        for _, target, weight in found:
+            counts[config.labels[target]]["user" if weight == 1.0 else "model"] += 1
+    return counts, unclassified
+
+
 @torch.no_grad()
 def embed(backbone, samples):
     """The embeddings [windows, 1024] of one clip's samples."""
@@ -124,7 +137,8 @@ def train_head(embeddings, targets, weights, config, seed=0):
 
 
 def train(folders, load, gold, config, weights_path, decode=audio.decode):
-    """The candidate [Classifier], the counts of what it learnt from, per
+    """The candidate [Classifier] (None when there was nothing to train
+    on), the counts of what it learnt from, per
     label (user labels and the model's), and how many clips it left out:
     `clips` as their audio could not be read, decoded or embedded,
     `unclassified` as the phone failed to classify them. [load] reads a
@@ -159,7 +173,7 @@ def train(folders, load, gold, config, weights_path, decode=audio.decode):
             weights.append(weight)
             counts[config.labels[target]]["user" if weight == 1.0 else "model"] += 1
     if not embeddings:
-        raise TrainingError("Nothing to train on")
+        return None, counts, skipped
     head = train_head(embeddings, targets, weights, config)
     for parameter in backbone.parameters():
         parameter.requires_grad_(False)

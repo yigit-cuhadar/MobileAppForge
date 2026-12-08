@@ -20,11 +20,14 @@ from .nights import night_folders, read_night
 def run(config, store, out, weights, analysis=None, now=None):
     """The report, as written to [out]; [weights] is YAMNet's file
     (`train.base_weights`). [analysis] runs SoundAnalysis
-    (`evaluate.SoundAnalysis`), made here when not given."""
+    (`evaluate.SoundAnalysis`), made here when not given. Without a gold
+    set to compare on, or anything to train on, no model is made: the
+    report says why (`candidate` null, `reason`) with what was read."""
     os.makedirs(out, exist_ok=True)
     folders = night_folders(store, config)
     gold = GoldSet.load(store, config)
-    skipped = {"nights": 0, "labels": 0, "clips": 0}
+    skipped = {"nights": 0, "labels": 0, "clips": 0, "unclassified": 0}
+    read = []
 
     def load(folder):
         night = read_night(store, config, folder)
@@ -33,11 +36,19 @@ def run(config, store, out, weights, analysis=None, now=None):
         else:
             skipped["labels"] += night.bad_labels
             skipped["clips"] += night.bad_clips
+            if folder not in gold.nights:
+                read.append(folder)
         return night
 
+    if not gold.nights:
+        nights = [n for n in (load(f) for f in folders) if n is not None]
+        examples, skipped["unclassified"] = train.count(nights, config)
+        return _write(out, _no_model("No gold set to compare on", len(read), examples, skipped))
     classifier, trained, unusable = train.train(folders, load, gold, config, weights)
     skipped["clips"] += unusable["clips"]
     skipped["unclassified"] = unusable["unclassified"]
+    if classifier is None:
+        return _write(out, _no_model("Nothing to train on", len(read), trained, skipped))
     stamp = (now or datetime.now(UTC)).strftime("%Y%m%d%H%M")
     model_id = f"{config.model_prefix}-{stamp}"
     core_ml = os.path.join(out, model_id + ".mlmodel")
@@ -52,23 +63,41 @@ def run(config, store, out, weights, analysis=None, now=None):
             gold_nights, gold, config, {"live": live_model, "candidate": core_ml}, analysis
         )
     candidate, live = scores["models"]["candidate"], scores["models"]["live"]
-    report = {
-        "candidate": {
-            "id": model_id,
-            "file": os.path.basename(core_ml),
-            "sha256": _sha256(core_ml),
-            "metrics": candidate,
+    return _write(
+        out,
+        {
+            "candidate": {
+                "id": model_id,
+                "file": os.path.basename(core_ml),
+                "sha256": _sha256(core_ml),
+                "metrics": candidate,
+            },
+            "live": {"id": live_id, "metrics": live},
+            "gold": {
+                "nights": len(gold_nights),
+                "clips": scores["clips"],
+                "dropped": scores["dropped"],
+            },
+            "nights": len(read),
+            "trained": trained,
+            "skipped": skipped,
+            "beats": scores["clips"] > 0 and candidate["macroF1"] > live["macroF1"],
         },
-        "live": {"id": live_id, "metrics": live},
-        "gold": {
-            "nights": len(gold_nights),
-            "clips": scores["clips"],
-            "dropped": scores["dropped"],
-        },
-        "trained": trained,
+    )
+
+
+def _no_model(reason, nights, examples, skipped):
+    return {
+        "candidate": None,
+        "reason": reason,
+        "nights": nights,
+        "examples": examples,
         "skipped": skipped,
-        "beats": scores["clips"] > 0 and candidate["macroF1"] > live["macroF1"],
+        "beats": False,
     }
+
+
+def _write(out, report):
     with open(os.path.join(out, "report.json"), "w", encoding="utf-8") as f:
         json.dump(report, f, indent=1)
     with open(os.path.join(out, "report.txt"), "w", encoding="utf-8") as f:
