@@ -9,6 +9,7 @@ import {
   AccountStore,
   Reason,
   deleteAccountOf,
+  deleteAllUserFiles,
   deleteUserFiles,
 } from "./delete_account";
 
@@ -262,5 +263,43 @@ describe("deleteUserFiles", () => {
         "users/u1/",
       ),
     );
+  });
+});
+
+describe("deleteAllUserFiles", () => {
+  const account = {
+    userDocument: (uid: string) => `users/${uid}`,
+    userFiles: (uid: string) => `users/${uid}/`,
+    entitlements: "entitlements",
+    revenueEvents: "revenueEvents",
+  };
+
+  /** Records "bucket prefix" per deletion; the default bucket is "-". */
+  function fakeBuckets() {
+    const deleted: string[] = [];
+    const bucket = (name?: string) => ({
+      deleteFiles: async ({ prefix }: { prefix: string }) =>
+        deleted.push(`${name ?? "-"} ${prefix}`),
+    });
+    return { bucket, deleted };
+  }
+
+  test("without other buckets, deletes the default bucket's prefix", async () => {
+    const { bucket, deleted } = fakeBuckets();
+    await deleteAllUserFiles(bucket, account, "u1");
+    assert.deepEqual(deleted, ["- users/u1/"]);
+  });
+
+  test("deletes the user's prefix in every other bucket too", async () => {
+    const { bucket, deleted } = fakeBuckets();
+    await deleteAllUserFiles(
+      bucket,
+      {
+        ...account,
+        otherFiles: (uid) => [{ bucket: "p-training", prefix: `training/${uid}/` }],
+      },
+      "u1",
+    );
+    assert.deepEqual(deleted.sort(), ["- users/u1/", "p-training training/u1/"]);
   });
 });
