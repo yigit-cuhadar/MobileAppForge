@@ -40,6 +40,7 @@ class AlarmLook extends Equatable {
     required this.title,
     required this.snooze,
     required this.stop,
+    required this.channel,
   });
 
   final String title;
@@ -50,8 +51,12 @@ class AlarmLook extends Equatable {
   /// The Stop action's title.
   final String stop;
 
+  /// The name of the notification's channel in Android's settings, such as
+  /// "Alarm"; iOS has none.
+  final String channel;
+
   @override
-  List<Object?> get props => [title, snooze, stop];
+  List<Object?> get props => [title, snooze, stop, channel];
 }
 
 /// The tone the alarm loops: an asset of the app, such as a WAV whose
@@ -146,7 +151,9 @@ class AlarmStatus extends Equatable {
 
 /// The app's one alarm, rung by the app's own process: the tone through
 /// the app's audio session and a time-sensitive notification with Snooze
-/// and Stop. It rings only while the process lives. Stop and snooze happen
+/// and Stop (iOS), or the tone from a foreground service and a full-screen
+/// notification with Snooze and Stop (Android). On iOS it rings only while
+/// the process lives. Stop and snooze happen
 /// in the notification, or in the app's own screen through [snooze] and
 /// [cancel]; the app learns of them through [changes] or [status].
 class InAppAlarm {
@@ -156,7 +163,9 @@ class InAppAlarm {
   static const _events = EventChannel('forge_alarm/status');
 
   static bool get _supported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.android);
 
   /// Whether the ringing notification may show.
   Future<AlarmNotifications> notifications() => _notifications('notifications');
@@ -166,8 +175,8 @@ class InAppAlarm {
   Future<AlarmNotifications> requestNotifications() =>
       _notifications('requestNotifications');
 
-  /// Opens the app's page in the system settings, where refused
-  /// notifications are turned on.
+  /// Opens the app's page in the system settings (on Android its
+  /// notifications page), where refused notifications are turned on.
   Future<void> openSettings() => _invoke<void>('openSettings');
 
   /// Sets the alarm at [at], replacing any alarm set before, ringing or
@@ -196,6 +205,7 @@ class InAppAlarm {
     'title': look.title,
     'snoozeLabel': look.snooze,
     'stopLabel': look.stop,
+    'channel': look.channel,
     'tone': tone.asset,
     'ramp': tone.ramp.inMilliseconds,
   });
