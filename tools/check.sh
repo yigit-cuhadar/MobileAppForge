@@ -4,7 +4,7 @@
 # (forge_sound_training) format-checked, linted and tested with $PYTHON
 # (default python3), which must have the package installed with its `dev`
 # extra; on a Mac its export tests run too, which need the `export` extra.
-# forge_night_capture's Kotlin core needs a JDK 17 or later.
+# The Kotlin cores (forge_night_capture, forge_alarm) need a JDK 17 or later.
 # Usage: tools/check.sh [package ...]   (default: every Dart package; CI's
 # functions job checks forge_functions)
 set -euo pipefail
@@ -60,6 +60,10 @@ for p in "$@"; do
     # The alarm's Swift core; macOS only.
     if [ "$p" = forge_alarm ] && [ "$(uname)" = Darwin ]; then
       FORGE_ALARM_CORE=1 swift test --package-path ios/forge_alarm
+    fi
+    # The alarm's Kotlin core, on the JVM.
+    if [ "$p" = forge_alarm ]; then
+      android/core_test/gradlew -p android/core_test test -q --console=plain
     fi
   )
 done

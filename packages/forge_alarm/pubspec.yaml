@@ -21,5 +21,8 @@ dev_dependencies:
 flutter:
   plugin:
     platforms:
+      android:
+        package: dev.mobileappforge.forge_alarm
+        pluginClass: ForgeAlarmPlugin
       ios:
         pluginClass: ForgeAlarmPlugin

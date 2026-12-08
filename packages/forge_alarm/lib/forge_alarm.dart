@@ -1,8 +1,8 @@
 /// One alarm, at a time or a time with a wake window, that the app's own
 /// process rings: the app's tone, looped, rising from near silence to full
-/// volume, and a time-sensitive notification with Snooze and Stop. iOS
-/// only for now; elsewhere [InAppAlarm] answers
-/// [AlarmNotifications.unsupported] and throws [AlarmError.unsupported].
+/// volume, and a notification with Snooze and Stop. iOS and Android;
+/// elsewhere [InAppAlarm] answers [AlarmNotifications.unsupported] and
+/// throws [AlarmError.unsupported].
 ///
 /// - [InAppAlarm]: the notifications permission; [InAppAlarm.schedule] at
 ///   the set time; [InAppAlarm.ringNow] for smart wake;
@@ -12,6 +12,11 @@
 ///   snooze deadline) by
 ///   [InAppAlarm.status] and [InAppAlarm.changes].
 /// - The texts ([AlarmLook]) and the tone ([AlarmTone]) come from the app.
+/// - Smart wake is the app's: it keeps [AlarmStatus.window] and calls
+///   [InAppAlarm.ringNow] at the moment it picks.
+///
+/// ## iOS
+///
 /// - It rings only while the app's process lives: in the background
 ///   something must keep it running, such as a recording audio session
 ///   during a measured night. A native wall-clock timer rings it, so the
@@ -59,6 +64,54 @@
 ///   ```
 ///
 ///   in `application(_:didFinishLaunchingWithOptions:)`, before `super`.
+///
+/// ## Android (14 and later)
+///
+/// - Each ring (the set time, the end of a snooze, [InAppAlarm.ringNow]) is
+///   an alarm clock of the system (`AlarmManager.setAlarmClock`): exact,
+///   shown in the status bar, and it wakes the device and starts the app's
+///   process when that is not running, so the alarm rings without anything
+///   keeping the app alive. It does not survive a reboot or a force stop,
+///   as on iOS nothing rings once the process is gone; the next start
+///   finds it as iOS does: one ringing when its process ended is stopped
+///   and keeps [AlarmStatus.rangAt], and a ring more than two minutes late
+///   does not sound and ends [AlarmState.stopped].
+/// - It rings from a foreground service of type `systemExempted`: the tone,
+///   copied from the app's asset when scheduled, loops on the alarm stream
+///   with the same rise. The alarm volume is its ceiling; it sounds in
+///   silent mode and, as alarms do, through Do Not Disturb. A tone that
+///   stops is started again within seconds, from the ramp's start; one
+///   that cannot play gives way to the system's alarm sound. Any format
+///   `MediaPlayer` reads.
+/// - The service's notification, in a silent high-importance channel named
+///   by [AlarmLook.channel], has the look's title, Snooze while the alarm
+///   may snooze (on a locked phone too) and Stop, which stops it and opens
+///   the app's launcher activity, unlocking first. Its full-screen intent
+///   opens that activity over the lock screen with the screen on; while
+///   the phone is in use it shows as a heads-up notification instead, also
+///   over the app's own ringing screen. While the alarm rings the plugin
+///   shows the activity over the lock screen; when the ring ends except by
+///   a snooze it asks the phone to unlock, so the app follows a Stop.
+/// - Notifications map to `POST_NOTIFICATIONS`: [AlarmNotifications.notDetermined]
+///   until [InAppAlarm.requestNotifications] asked (from the app's
+///   activity). Refused, the alarm still rings, without the notification
+///   and its full-screen screen.
+///
+/// ## App setup (Android)
+///
+/// - `minSdk` 34.
+/// - `USE_EXACT_ALARM` in the app's manifest: the alarm clocks need it, and
+///   so does the `systemExempted` service. Play grants it only to alarm
+///   clock apps, declared in the Play Console, as it does
+///   `USE_FULL_SCREEN_INTENT`, which the package declares with
+///   `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`,
+///   `FOREGROUND_SERVICE_SYSTEM_EXEMPTED`, `WAKE_LOCK`, its service and its
+///   receiver. Without the full-screen permission the notification still
+///   shows and the tone rings.
+/// - The launcher activity is the ringing screen's: `launchMode`
+///   `singleTop`, as Flutter's template sets it, so Stop reaches the
+///   running activity. The app routes to its ringing screen on
+///   [AlarmState.alerting], as on iOS.
 library;
 
 export 'src/in_app_alarm.dart';
