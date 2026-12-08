@@ -104,7 +104,8 @@ class RenderTest(unittest.TestCase):
                 "live": {"id": "l-1", "metrics": m},
                 "gold": {"nights": 1, "clips": 1, "dropped": 2},
                 "trained": {"cough": {"user": 2, "model": 3}, "noise": {"user": 0, "model": 9}},
-                "skipped": {"nights": 1, "labels": 0, "clips": 4},
+                "nights": 5,
+                "skipped": {"nights": 1, "labels": 0, "clips": 4, "unclassified": 2},
                 "beats": False,
             }
         )
@@ -113,3 +114,20 @@ class RenderTest(unittest.TestCase):
         self.assertIn("cough          2 / 3", text)
         self.assertIn("1 clips scored, 2 dropped", text)
         self.assertIn("Left out, unreadable: 1 nights, 0 labels, 4 clips", text)
+        self.assertIn("Left out, unclassified on the phone: 2 clips", text)
+
+    def test_says_why_there_is_no_candidate(self):
+        text = evaluate.render(
+            {
+                "candidate": None,
+                "reason": "Nothing to train on",
+                "nights": 3,
+                "examples": {"cough": {"user": 0, "model": 0}},
+                "skipped": {"nights": 0, "labels": 0, "clips": 1, "unclassified": 2},
+                "beats": False,
+            }
+        )
+        self.assertIn("No candidate: Nothing to train on", text)
+        self.assertIn("Nights read: 3", text)
+        self.assertIn("cough          0 / 0", text)
+        self.assertIn("Left out, unclassified on the phone: 2 clips", text)

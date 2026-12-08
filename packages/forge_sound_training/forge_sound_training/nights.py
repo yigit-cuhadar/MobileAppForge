@@ -31,6 +31,9 @@ class Clip:
     confidence: float | None
     # The user's answer; None when not given.
     label: str | None
+    # Noise because the phone failed to classify it (the event line's
+    # `unclassified`), not because no kind reached its threshold.
+    unclassified: bool = False
 
     @property
     def key(self):
@@ -120,7 +123,8 @@ def parse_night(folder, manifest, segments):
             confidence = None
         at = started + timedelta(seconds=seconds)
         label = next((lab for when, lab in labelled if abs(when - at) <= _SAME_SOUND), None)
-        found.append(Clip(folder, file, kind, confidence, label))
+        unclassified = event.get("unclassified") is True
+        found.append(Clip(folder, file, kind, confidence, label, unclassified))
     return Night(folder, found, segments, bad_labels, bad_clips)
 
 

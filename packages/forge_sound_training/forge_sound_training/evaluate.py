@@ -135,6 +135,14 @@ def compare(nights, gold, config, models, analysis):
 
 def render(report):
     """The report as plain text: counts and scores only."""
+    if report["candidate"] is None:
+        lines = [
+            f"No candidate: {report['reason']}",
+            f"Nights read: {report['nights']}",
+            "",
+            "Would train on (user labels / model labels):",
+        ]
+        return "\n".join(lines + _counts(report["examples"], report["skipped"])) + "\n"
     lines = [
         f"Candidate {report['candidate']['id']} against live {report['live']['id']}",
         f"Gold set: {report['gold']['nights']} nights, {report['gold']['clips']} clips scored,"
@@ -155,14 +163,19 @@ def render(report):
         f"Macro F1: {live['macroF1']:.3f} live, {candidate['macroF1']:.3f} candidate",
         f"Beats the live model: {'yes' if report['beats'] else 'no'}",
         "",
+        f"Nights read: {report['nights']}",
         "Trained on (user labels / model labels):",
     ]
-    for label, count in report["trained"].items():
-        lines.append(f"  {label:<10}{count['user']:>6} / {count['model']}")
-    skipped = report["skipped"]
-    lines += [
+    return "\n".join(lines + _counts(report["trained"], report["skipped"])) + "\n"
+
+
+def _counts(counts, skipped):
+    lines = [
+        f"  {label:<10}{count['user']:>6} / {count['model']}" for label, count in counts.items()
+    ]
+    return lines + [
         "",
         f"Left out, unreadable: {skipped['nights']} nights, {skipped['labels']} labels,"
         f" {skipped['clips']} clips",
+        f"Left out, unclassified on the phone: {skipped['unclassified']} clips",
     ]
-    return "\n".join(lines) + "\n"

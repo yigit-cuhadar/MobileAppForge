@@ -58,9 +58,10 @@ def sound(kind, seconds=2.0, seed=0):
     return x.astype(np.float32)
 
 
-def make_night(root, folder, sounds, started=None, segments=True):
+def make_night(root, folder, sounds, started=None, segments=True, unclassified=()):
     """Writes a night: [sounds] are (kind the model gave, its confidence,
-    the user's label or None), one segment each, two minutes apart."""
+    the user's label or None), one segment each, two minutes apart; those
+    at the indices in [unclassified] failed to classify on the phone."""
     started = started or datetime(2026, 12, 6, 23, 0, tzinfo=UTC)
     lines = [{"type": "start", "startedAt": started.isoformat(timespec="milliseconds")}]
     manifest_sounds = []
@@ -80,6 +81,7 @@ def make_night(root, folder, sounds, started=None, segments=True):
                     "clip": file,
                     "model": "builtin-v1",
                 }
+                | ({"unclassified": True} if i in unclassified else {})
             )
             when = started + timedelta(seconds=at, milliseconds=23)
             manifest_sounds.append(

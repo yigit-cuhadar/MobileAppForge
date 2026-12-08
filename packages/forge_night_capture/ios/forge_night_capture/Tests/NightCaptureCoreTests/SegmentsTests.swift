@@ -148,10 +148,14 @@ final class MorningPassTests: XCTestCase {
     XCTAssertEqual(event.kind, .noise)
     XCTAssertNil(event.label)
     XCTAssertNil(event.confidence)
+    XCTAssertFalse(event.unclassified)
   }
 
-  func testAFailedFileIsNoise() {
-    XCTAssertEqual(MorningPass.event(segment(1), confidences: nil, model: "m").kind, .noise)
+  func testAFailedFileIsUnclassifiedNoise() {
+    let event = MorningPass.event(segment(1), confidences: nil, model: "m")
+    XCTAssertEqual(event.kind, .noise)
+    XCTAssertTrue(event.unclassified)
+    XCTAssertFalse(MorningPass.event(segment(1), confidences: [:], model: "m").unclassified)
   }
 
   func testPendingSoundsHaveNoEventYet() {

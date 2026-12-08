@@ -69,8 +69,9 @@ final class MorningTests: XCTestCase {
       try Morning.run(logURL: logURL, classifier: classifier) { file, _ in failed.append(file) })
     let events = try events()
     XCTAssertEqual(events.map { $0["kind"] as? String }, ["snoring", "noise", "noise"])
-    // The failed file is noise, and the pass went on.
+    // The failed file is unclassified noise, and the pass went on.
     XCTAssertEqual(failed, [name(2)])
+    XCTAssertEqual(events.map { $0["unclassified"] as? Bool }, [nil, true, nil])
     // Every sound keeps its clip, the failed one too.
     XCTAssertEqual(events.compactMap { $0["clip"] as? String }, [name(1), name(2), name(3)])
     // Every event records the model, the failed one too.
