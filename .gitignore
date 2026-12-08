@@ -11,3 +11,4 @@ pubspec.lock
 __pycache__/
 .build/
 .swiftpm/
+*.egg-info/

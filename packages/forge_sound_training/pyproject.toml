@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "forge-sound-training"
+version = "0.1.0"
+description = "Trains, exports and compares sound classifiers for forge_night_capture."
+requires-python = ">=3.11"
+# torch is bounded by litert-torch (below 2.15) and its torchao (2.11 up).
+dependencies = ["numpy>=1.26", "torch>=2.11,<2.15", "h5py>=3.10"]
+
+[project.optional-dependencies]
+export = ["coremltools==9.0", "litert-torch==0.10.0"]
+dev = ["ruff==0.17.6"]
+
+[tool.setuptools]
+packages = ["forge_sound_training"]
+
+[tool.setuptools.package-data]
+forge_sound_training = ["classify.swift", "label_page.html"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
