@@ -30,6 +30,14 @@ jobs:
         run: |
           python3 -m pip install --user --break-system-packages numpy
           tools/check.sh
+      # CPU-only torch: the default wheel pulls CUDA.
+      - name: Sound training (Python)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sound"
+          "$RUNNER_TEMP/sound/bin/pip" install -q "torch>=2.11,<2.15" \
+            --index-url https://download.pytorch.org/whl/cpu
+          "$RUNNER_TEMP/sound/bin/pip" install -q -e "packages/forge_sound_training[dev]"
+          PYTHON="$RUNNER_TEMP/sound/bin/python" tools/check.sh forge_sound_training
       - name: Template scaffolds and analyzes
         run: |
           git config --global user.name ci

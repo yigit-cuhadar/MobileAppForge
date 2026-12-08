@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gold set labels</title>
+<style>
+  body { font: 16px -apple-system, system-ui, sans-serif; max-width: 34rem; margin: 3rem auto; padding: 0 1rem; }
+  #where { color: #666; }
+  #play { font-size: 1.4rem; margin: 1.5rem 0; }
+  .labels button { font-size: 1.1rem; margin: 0 .4rem .6rem 0; padding: .5rem .9rem; }
+  .labels button.chosen { outline: 3px solid #2a6; }
+  nav { margin-top: 1.5rem; }
+  #note { color: #a40; min-height: 1.4em; }
+</style>
+</head>
+<body>
+<h1>Gold set</h1>
+<p id="where">Loading…</p>
+<button id="play" title="Space">▶ Play</button>
+<div class="labels" id="labels"></div>
+<p id="note"></p>
+<nav>
+  <button id="back" title="Left arrow">← Back</button>
+  <button id="next" title="Right arrow">Next →</button>
+  <button id="todo">Next unlabelled</button>
+</nav>
+<audio id="audio"></audio>
+<script>
+let data, at = 0;
+const $ = (id) => document.getElementById(id);
+
+async function load() {
+  data = await (await fetch('/api/clips')).json();
+  $('labels').replaceChildren(...data.labels.map((label, i) => {
+    const button = document.createElement('button');
+    button.textContent = `${i + 1} · ${label === data.other ? label + ' (something else)' : label}`;
+    button.onclick = () => answer(label);
+    button.dataset.label = label;
+    return button;
+  }));
+  const first = data.clips.findIndex((c) => !c.label);
+  show(first < 0 ? 0 : first);
+}
+
+function show(i) {
+  if (!data.clips.length) { $('where').textContent = 'The gold set has no clips yet.'; return; }
+  at = Math.max(0, Math.min(i, data.clips.length - 1));
+  const clip = data.clips[at];
+  const done = data.clips.filter((c) => c.label).length;
+  $('where').textContent = `Night ${clip.night} · ${clip.day} · clip ${at + 1}/${data.clips.length} · ${done} labelled`;
+  for (const b of $('labels').children) b.classList.toggle('chosen', b.dataset.label === clip.label);
+  $('note').textContent = clip.audio ? '' : 'This night has no audio.';
+  $('audio').src = `/api/audio/${at}`;
+  if (clip.audio) play();
+}
+
+function play() { $('audio').currentTime = 0; $('audio').play().catch(() => {}); }
+
+async function answer(label) {
+  const response = await fetch(`/api/label/${at}`, {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({label}),
+  });
+  if (!response.ok) { $('note').textContent = 'Not saved: try again.'; return; }
+  data.clips[at].label = label;
+  const next = data.clips.findIndex((c, i) => i > at && !c.label);
+  show(next < 0 ? at + 1 : next);
+}
+
+$('play').onclick = play;
+$('back').onclick = () => show(at - 1);
+$('next').onclick = () => show(at + 1);
+$('todo').onclick = () => { const i = data.clips.findIndex((c) => !c.label); if (i >= 0) show(i); };
+document.addEventListener('keydown', (e) => {
+  if (e.key === ' ') { e.preventDefault(); play(); }
+  else if (e.key === 'ArrowLeft') show(at - 1);
+  else if (e.key === 'ArrowRight') show(at + 1);
+  else if (data && data.labels[Number(e.key) - 1]) answer(data.labels[Number(e.key) - 1]);
+});
+load();
+</script>
+</body>
+</html>

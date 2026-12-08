@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Format check, analyze and test the shared packages; an npm package
-# (forge_functions) is linted, built and tested.
+# (forge_functions) is linted, built and tested, and a Python package
+# (forge_sound_training) format-checked, linted and tested with $PYTHON
+# (default python3), which must have the package installed with its `dev`
+# extra; on a Mac its export tests run too, which need the `export` extra.
 # Usage: tools/check.sh [package ...]   (default: every Dart package; CI's
 # functions job checks forge_functions)
 set -euo pipefail
@@ -19,6 +22,14 @@ for p in "$@"; do
     if [ -f package.json ]; then
       npm ci
       npm test
+      exit
+    fi
+    if [ -f pyproject.toml ]; then
+      py="${PYTHON:-python3}"
+      "$py" -m ruff format --check .
+      "$py" -m ruff check .
+      if [ "$(uname)" = Darwin ]; then export FORGE_SOUND_TRAINING_EXPORT=1; fi
+      "$py" -m unittest discover -s tests -t .
       exit
     fi
     if grep -q 'sdk: flutter' pubspec.yaml; then tool=flutter; else tool=dart; fi
