@@ -111,7 +111,10 @@ internal class NightSession(
     private var nextBoundary = 1
     private val tick = Runnable { tick() }
 
-    /** Seconds from [startedAt] of the recording's start, and the frames heard since. */
+    /**
+     * Seconds from [startedAt] where hearing last began (the recording's
+     * start, or the end of a pause), and the frames heard since.
+     */
     private var anchor = 0.0
     private var frames = 0L
     private var ring = AudioRing(SAMPLE_RATE * PRE_ROLL_CAPACITY)
@@ -215,10 +218,20 @@ internal class NightSession(
         generation += 1
         this.record = record
         silenced = false
+        hearFromNow()
+        reader = Reader(record, generation).also { it.start() }
+    }
+
+    /**
+     * Puts the audio clock back on [elapsed] with an empty ring. A pause
+     * drops its buffers (a silenced recording's included), so without this
+     * the sounds after it would be timed inside the gap, and could take
+     * audio from before it as pre-roll.
+     */
+    private fun hearFromNow() {
         anchor = elapsed
         frames = 0
         ring = AudioRing(SAMPLE_RATE * PRE_ROLL_CAPACITY)
-        reader = Reader(record, generation).also { it.start() }
     }
 
     private fun stopRecording() {
@@ -324,6 +337,7 @@ internal class NightSession(
             handle(segmenter.finish(audioNow))
             flush()
         } else if (hearing && ledger.paused) {
+            hearFromNow()
             ledger.resume(nextBoundary - 1)?.let { write(NightLog.gap(it.fromI, it.toI)) }
         }
     }
