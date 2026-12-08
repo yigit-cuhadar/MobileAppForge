@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
 <title>Gold set labels</title>
 <style>
   body { font: 16px -apple-system, system-ui, sans-serif; max-width: 34rem; margin: 3rem auto; padding: 0 1rem; }
@@ -27,10 +28,12 @@
 <audio id="audio"></audio>
 <script>
 let data, at = 0;
+// The session's token, from the URL the label command printed.
+const token = encodeURIComponent(new URLSearchParams(location.search).get('token') || '');
 const $ = (id) => document.getElementById(id);
 
 async function load() {
-  data = await (await fetch('/api/clips')).json();
+  data = await (await fetch(`/api/clips?token=${token}`)).json();
   $('labels').replaceChildren(...data.labels.map((label, i) => {
     const button = document.createElement('button');
     button.textContent = `${i + 1} · ${label === data.other ? label + ' (something else)' : label}`;
@@ -50,14 +53,14 @@ function show(i) {
   $('where').textContent = `Night ${clip.night} · ${clip.day} · clip ${at + 1}/${data.clips.length} · ${done} labelled`;
   for (const b of $('labels').children) b.classList.toggle('chosen', b.dataset.label === clip.label);
   $('note').textContent = clip.audio ? '' : 'This night has no audio.';
-  $('audio').src = `/api/audio/${at}`;
+  $('audio').src = `/api/audio/${at}?token=${token}`;
   if (clip.audio) play();
 }
 
 function play() { $('audio').currentTime = 0; $('audio').play().catch(() => {}); }
 
 async function answer(label) {
-  const response = await fetch(`/api/label/${at}`, {
+  const response = await fetch(`/api/label/${at}?token=${token}`, {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({label}),
   });
   if (!response.ok) { $('note').textContent = 'Not saved: try again.'; return; }

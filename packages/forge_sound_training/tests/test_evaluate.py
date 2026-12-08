@@ -3,7 +3,7 @@ import unittest
 
 from forge_sound_training import evaluate
 from forge_sound_training.gold import GoldSet
-from forge_sound_training.nights import read_night
+from forge_sound_training.nights import Clip, Night, read_night
 from forge_sound_training.store import LocalStore
 
 from .fixtures import config, make_night
@@ -46,12 +46,17 @@ class _Analysis:
 
 
 class CompareTest(unittest.TestCase):
-    def test_scores_each_model_on_the_labelled_gold_clips(self):
+    def test_scores_both_models_on_the_clips_both_classified(self):
         with tempfile.TemporaryDirectory() as root:
             make_night(
                 root,
                 "training/u/g",
-                [("snoring", 0.9, None), ("cough", 0.9, None), ("speech", 0.9, None)],
+                [
+                    ("snoring", 0.9, None),
+                    ("cough", 0.9, None),
+                    ("speech", 0.9, None),
+                    ("cough", 0.9, None),
+                ],
             )
             cfg = config()
             store = LocalStore(root)
@@ -61,22 +66,33 @@ class CompareTest(unittest.TestCase):
                 {
                     "training/u/g/night-s0001.wav": "snoring",
                     "training/u/g/night-s0002.wav": "noise",
+                    "training/u/g/night-s0004.wav": "cough",
                 },
             )
             analysis = _Analysis(
                 {
-                    None: [{"snoring": 0.9}, {"cough": 0.8}],
-                    "c.mlmodel": [{"snoring": 0.9}, None],
+                    None: [{"snoring": 0.9}, {"cough": 0.8}, None],
+                    "c.mlmodel": [{"snoring": 0.9}, None, {"cough": 0.9}],
                 }
             )
             scores = evaluate.compare(
                 [night], gold, cfg, {"live": None, "candidate": "c.mlmodel"}, analysis
             )
-        self.assertEqual(analysis.seen, {None: 2, "c.mlmodel": 2})
-        self.assertEqual(scores["live"]["accuracy"], 0.5)
-        self.assertEqual(scores["candidate"]["clips"], 1)
-        self.assertEqual(scores["candidate"]["unclassified"], 1)
-        self.assertEqual(scores["candidate"]["accuracy"], 1.0)
+        self.assertEqual(analysis.seen, {None: 3, "c.mlmodel": 3})
+        # Only the first clip was classified by both.
+        self.assertEqual((scores["clips"], scores["dropped"]), (1, 2))
+        self.assertEqual(scores["models"]["live"]["accuracy"], 1.0)
+        self.assertEqual(scores["models"]["candidate"]["accuracy"], 1.0)
+        self.assertEqual(scores["models"]["live"]["classes"]["snoring"]["support"], 1)
+        self.assertEqual(scores["models"]["candidate"]["classes"]["cough"]["support"], 0)
+
+    def test_a_clip_whose_audio_cannot_be_read_is_dropped(self):
+        night = Night("training/u/g", [Clip("training/u/g", "a.wav", None, None, None)], b"bad")
+        gold = GoldSet(["training/u/g"], {"training/u/g/a.wav": "cough"})
+        analysis = _Analysis({None: []})
+        scores = evaluate.compare([night], gold, config(), {"live": None}, analysis)
+        self.assertEqual((scores["clips"], scores["dropped"]), (0, 1))
+        self.assertEqual(analysis.seen, {})
 
 
 class RenderTest(unittest.TestCase):
@@ -86,11 +102,14 @@ class RenderTest(unittest.TestCase):
             {
                 "candidate": {"id": "c-1", "metrics": m},
                 "live": {"id": "l-1", "metrics": m},
-                "gold": {"nights": 1, "clips": 1},
+                "gold": {"nights": 1, "clips": 1, "dropped": 2},
                 "trained": {"cough": {"user": 2, "model": 3}, "noise": {"user": 0, "model": 9}},
+                "skipped": {"nights": 1, "labels": 0, "clips": 4},
                 "beats": False,
             }
         )
         self.assertIn("Candidate c-1 against live l-1", text)
         self.assertIn("Beats the live model: no", text)
         self.assertIn("cough          2 / 3", text)
+        self.assertIn("1 clips scored, 2 dropped", text)
+        self.assertIn("Left out, unreadable: 1 nights, 0 labels, 4 clips", text)

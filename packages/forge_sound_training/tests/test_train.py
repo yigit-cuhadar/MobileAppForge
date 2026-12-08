@@ -1,10 +1,11 @@
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 import torch
 
-from forge_sound_training import train
+from forge_sound_training import audio, train
 from forge_sound_training.config import TrainingError
 from forge_sound_training.gold import GoldSet
 from forge_sound_training.nights import Clip, Night, read_night
@@ -74,9 +75,10 @@ class TrainTest(unittest.TestCase):
             cfg = config()
             gold = GoldSet(["training/u/gold"], {})
             folders = ["training/u/d1", "training/u/d2", "training/u/gold"]
-            classifier, counts = train.train(
+            classifier, counts, skipped = train.train(
                 folders, lambda f: read_night(store, cfg, f), gold, cfg, weights
             )
+        self.assertEqual(skipped, 0)
         self.assertEqual(
             counts,
             {
@@ -90,6 +92,58 @@ class TrainTest(unittest.TestCase):
             p = classifier(torch.zeros(2, 15600))
         self.assertEqual(p.shape, (2, 4))
         torch.testing.assert_close(p.sum(-1), torch.ones(2))
+
+    def test_unreadable_nights_and_clips_are_left_out_and_counted(self):
+        with tempfile.TemporaryDirectory() as root:
+            weights = os.path.join(root, "yamnet.h5")
+            random_weights(weights)
+            make_night(root, "s/training/u/d1", [("cough", 0.95, "cough"), ("speech", 0.9, None)])
+            make_night(root, "s/training/u/d2", [("snoring", 0.95, "snoring")])
+            make_night(root, "s/training/u/d3", [("speech", 0.95, "speech")])
+            with open(os.path.join(root, "s/training/u/d2/segments.zip"), "wb") as f:
+                f.write(b"not a zip")
+            store = LocalStore(os.path.join(root, "s"))
+            cfg = config()
+
+            def load(folder):
+                return None if folder == "training/u/bad" else read_night(store, cfg, folder)
+
+            def decode(data, suffix):
+                if data == bad:
+                    raise audio.ClipError("A clip could not be decoded")
+                return audio.decode(data, suffix)
+
+            d1 = read_night(store, cfg, "training/u/d1")
+            bad = d1.audio(d1.clips[1])
+            folders = ["training/u/bad", "training/u/d1", "training/u/d2", "training/u/d3"]
+            with mock.patch.object(train, "embed", _fail_once(train.embed, at=1)):
+                _, counts, skipped = train.train(folders, load, GoldSet(), cfg, weights, decode)
+        # d1's speech fails to decode, d2's zip is unreadable, d3's clip
+        # fails to embed: only d1's cough is learnt.
+        self.assertEqual(skipped, 3)
+        self.assertEqual(counts["cough"], {"user": 1, "model": 0})
+        self.assertEqual(sum(c["user"] + c["model"] for c in counts.values()), 1)
+
+    def test_a_missing_decoder_still_stops_the_run(self):
+        with tempfile.TemporaryDirectory() as root:
+            weights = os.path.join(root, "yamnet.h5")
+            random_weights(weights)
+            make_night(root, "s/training/u/d1", [("cough", 0.95, "cough")])
+            store = LocalStore(os.path.join(root, "s"))
+            cfg = config()
+
+            def decode(data, suffix):
+                raise TrainingError("Decoding needs afconvert or ffmpeg")
+
+            with self.assertRaises(TrainingError):
+                train.train(
+                    ["training/u/d1"],
+                    lambda f: read_night(store, cfg, f),
+                    GoldSet(),
+                    cfg,
+                    weights,
+                    decode,
+                )
 
     def test_nothing_to_train_on_fails(self):
         with tempfile.TemporaryDirectory() as root:
@@ -105,3 +159,16 @@ class TrainTest(unittest.TestCase):
             with self.assertRaises(TrainingError):
                 train.base_weights(cache)
             self.assertFalse(os.path.exists(os.path.join(cache, "yamnet.h5")))
+
+
+def _fail_once(embed, at):
+    """[embed], but its [at]th call (from 0) fails."""
+    calls = []
+
+    def call(*args):
+        calls.append(None)
+        if len(calls) - 1 == at:
+            raise RuntimeError("embedding failed")
+        return embed(*args)
+
+    return call

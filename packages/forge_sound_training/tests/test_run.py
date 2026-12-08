@@ -39,6 +39,11 @@ class RunTest(unittest.TestCase):
                 [("cough", 0.95, "cough"), ("noise", None, None)],
             )
             make_night(store_root, "training/uid-1/2026-12-07", [("cough", 0.9, None)])
+            os.makedirs(os.path.join(store_root, "training/uid-1/2026-12-08"))
+            with open(
+                os.path.join(store_root, "training/uid-1/2026-12-08/night.json.gz"), "wb"
+            ) as f:
+                f.write(b"not gzip")
             store = LocalStore(store_root)
             cfg = config()
             GoldSet(
@@ -68,7 +73,8 @@ class RunTest(unittest.TestCase):
         self.assertNotIn("uid-1", text)
         self.assertNotIn("2026-12-0", text)
         self.assertEqual(report["live"]["id"], "builtin-v1")
-        self.assertEqual(report["gold"], {"nights": 1, "clips": 1})
+        self.assertEqual(report["gold"], {"nights": 1, "clips": 1, "dropped": 0})
+        self.assertEqual(report["skipped"], {"nights": 1, "labels": 0, "clips": 0})
         self.assertTrue(report["beats"])
         self.assertEqual(report["trained"]["cough"], {"user": 1, "model": 0})
         self.assertEqual(report["trained"]["noise"], {"user": 0, "model": 1})

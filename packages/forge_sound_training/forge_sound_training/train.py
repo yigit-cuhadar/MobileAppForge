@@ -118,22 +118,34 @@ def train_head(embeddings, targets, weights, config, seed=0):
 
 
 def train(folders, load, gold, config, weights_path, decode=audio.decode):
-    """The candidate [Classifier] and the counts of what it learnt from,
-    per label: user labels and the model's. [load] reads a night of
-    [folders] (one at a time: a night's segments are some 25 MB)."""
+    """The candidate [Classifier], the counts of what it learnt from, per
+    label (user labels and the model's), and how many clips it left out
+    as their audio could not be read, decoded or embedded. [load] reads a
+    night of [folders] (one at a time: a night's segments are some 25 MB),
+    None for one it cannot read."""
     backbone = YAMNet().load_keras(weights_path).eval()
     embeddings, targets, weights = [], [], []
     counts = {label: {"user": 0, "model": 0} for label in config.labels}
+    skipped = 0
     for folder in folders:
         if folder in gold.nights:
             continue
         night = load(folder)
+        if night is None:
+            continue
         for clip, target, weight in examples(night, config):
-            data = night.audio(clip)
-            if data is None:
+            try:
+                data = night.audio(clip)
+                if data is None:
+                    continue
+                found = embed(backbone, decode(data, os.path.splitext(clip.file)[1]))
+            except TrainingError:
+                raise
+            except Exception:
+                # One bad clip never stops a run; the report counts it.
+                skipped += 1
                 continue
-            samples = decode(data, os.path.splitext(clip.file)[1])
-            embeddings.append(embed(backbone, samples))
+            embeddings.append(found)
             targets.append(target)
             weights.append(weight)
             counts[config.labels[target]]["user" if weight == 1.0 else "model"] += 1
@@ -142,4 +154,4 @@ def train(folders, load, gold, config, weights_path, decode=audio.decode):
     head = train_head(embeddings, targets, weights, config)
     for parameter in backbone.parameters():
         parameter.requires_grad_(False)
-    return Classifier(backbone, head).eval(), counts
+    return Classifier(backbone, head).eval(), counts, skipped

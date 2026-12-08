@@ -8,6 +8,8 @@ version = "0.1.0"
 description = "Trains, exports and compares sound classifiers for forge_night_capture."
 requires-python = ">=3.11"
 # torch is bounded by litert-torch (below 2.15) and its torchao (2.11 up).
+# requirements.lock pins a Training job's install exactly; make it again
+# (the command at its top) whenever these change.
 dependencies = ["numpy>=1.26", "torch>=2.11,<2.15", "h5py>=3.10"]
 
 [project.optional-dependencies]
