@@ -58,6 +58,22 @@ final class CaptureStatus {
   final bool listening;
 }
 
+/// On Android, the notification of the night's microphone foreground
+/// service: [title] and [text] in a quiet notification channel named
+/// [channelName], which Android shows in the app's notification settings.
+/// iOS shows none.
+final class CaptureNotification {
+  const CaptureNotification({
+    required this.channelName,
+    required this.title,
+    this.text,
+  });
+
+  final String channelName;
+  final String title;
+  final String? text;
+}
+
 /// A moment of [NightCapture.listen].
 final class Listening {
   const Listening({required this.level});
@@ -68,7 +84,7 @@ final class Listening {
   final double level;
 }
 
-/// The one overnight session of the process, on iOS; [listen] on iOS and
+/// The one overnight session of the process, and [listen], on iOS and
 /// Android.
 class NightCapture {
   const NightCapture();
@@ -90,13 +106,25 @@ class NightCapture {
   Future<bool> requestMicrophone() => _invoke<bool>('requestMicrophone');
 
   /// Starts a session writing into [folder], created if missing; the log's
-  /// path. Throws [NightCaptureException].
-  Future<String> start({required String folder}) =>
-      _invoke<String>('start', {'folder': folder});
+  /// path. Throws [NightCaptureException]. On Android it starts the
+  /// microphone foreground service with [notification] first, which
+  /// Android allows only while the app is visible: from the background it
+  /// throws `audioUnavailable`.
+  Future<String> start({
+    required String folder,
+    required CaptureNotification notification,
+  }) => _invoke<String>('start', {
+    'folder': folder,
+    'notification': {
+      'channel': notification.channelName,
+      'title': notification.title,
+      'text': notification.text,
+    },
+  });
 
   /// Ends the session, if one runs. Completes once the night is complete:
   /// its sounds classified (which can take minutes after a loud night, and
-  /// waits while the app is in the background) and its `end` line
+  /// on iOS waits while the app is in the background) and its `end` line
   /// written. Called again meanwhile, it completes then too.
   Future<void> stop() async {
     await _invoke<void>('stop');
@@ -203,7 +231,8 @@ class NightCapture {
   /// Core ML sound classifier at [path] (a `.mlmodel` file, labelled as
   /// the built-in one: `snoring`, `cough`, `speech`), each event recording
   /// [id] as its `model`. A pass already running keeps its model; one that
-  /// cannot load the file uses the built-in model, and records that.
+  /// cannot load the file uses the built-in model, and records that. On
+  /// Android, which has no model yet, nothing.
   Future<void> setSoundModel({required String id, required String path}) =>
       _invoke<void>('setSoundModel', {'id': id, 'path': path});
 
@@ -211,7 +240,7 @@ class NightCapture {
   /// morning passes.
   Future<void> useBuiltInSoundModel() => _invoke<void>('setSoundModel');
 
-  /// The built-in sound classifier's labels.
+  /// The built-in sound classifier's labels; none on Android.
   Future<List<String>> soundLabels() async =>
       (await _invoke<List<Object?>>('soundLabels')).cast<String>();
 
@@ -223,7 +252,8 @@ class NightCapture {
   /// them unclassified), then it gets its end line: from its `stop` line
   /// when capture had stopped, else an `interrupted` one with the device's
   /// current UTC offset, past its last epoch and its last gap. The
-  /// recovered logs' paths.
+  /// recovered logs' paths. On Android every sound is written as
+  /// unclassified noise.
   Future<List<String>> recover(String folder) async {
     final directory = Directory(folder);
     if (!await directory.exists()) return [];
