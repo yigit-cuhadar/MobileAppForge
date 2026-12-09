@@ -27,6 +27,17 @@ public enum SoundKind: String, CaseIterable {
     guard let best, best.value >= confident, let kind = of(label: best.key) else { return nil }
     return (kind, best.key, best.value)
   }
+
+  /// Every kind whose labels reach 0.6, with its most confident label's
+  /// confidence: what listening reports of one classifier result.
+  public static func heard(_ confidences: [String: Double]) -> [SoundKind: Double] {
+    var kinds: [SoundKind: Double] = [:]
+    for (label, confidence) in confidences where confidence >= confident {
+      guard let kind = of(label: label) else { continue }
+      kinds[kind] = max(kinds[kind] ?? 0, confidence)
+    }
+    return kinds
+  }
 }
 
 /// A classified segment as the night log's `event` line holds it.

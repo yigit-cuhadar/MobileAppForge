@@ -74,14 +74,26 @@ final class CaptureNotification {
   final String? text;
 }
 
+/// A sound the night's classifier names, as night log events name it
+/// (`speech` includes whispering).
+enum HeardKind { snoring, cough, speech }
+
 /// A moment of [NightCapture.listen].
 final class Listening {
-  const Listening({required this.level});
+  const Listening({required this.level, this.kinds = const {}});
 
   /// The mean level in dBFS since the last moment, as night logs measure
   /// `levelMean`: the mean square of the samples (full scale 1),
   /// 10 log10 of it, -120 for silence and at least -120.
   final double level;
+
+  /// The kinds the classifier's latest result names with a confidence
+  /// (0 to 1) of at least 0.6, the night's threshold, each with its
+  /// confidence; several at once, or none (silence, other sounds). With
+  /// the built-in classifier a result covers about the last second and
+  /// comes about twice a second, so a kind stays over a few moments.
+  /// Always empty on Android, which has no classifier yet.
+  final Map<HeardKind, double> kinds;
 }
 
 /// The one overnight session of the process, and [listen], on iOS and
@@ -156,14 +168,16 @@ class NightCapture {
   }
 
   /// While the app is in the foreground, about three times a second, the
-  /// sound level, until the subscription is cancelled. In the background it
-  /// pauses; it goes on when the app is active again.
+  /// sound level and the kinds heard, until the subscription is cancelled.
+  /// In the background it pauses; it goes on when the app is active again.
   ///
   /// On iOS it runs its own play-and-record audio session, in which
   /// haptics and system sounds still play, and sets back the session it
-  /// found when cancelled. On Android it records without the platform's
-  /// processing where the device offers that, and needs `RECORD_AUDIO`
-  /// ([requestMicrophone]).
+  /// found when cancelled. It names kinds with the model the next morning
+  /// pass would use ([setSoundModel], else the built-in one), taken when
+  /// the listening starts. On Android, which names no kinds, it records
+  /// without the platform's processing where the device offers that, and
+  /// needs `RECORD_AUDIO` ([requestMicrophone]).
   ///
   /// iOS and Android only: elsewhere the stream ends with a
   /// [MissingPluginException].
@@ -208,7 +222,17 @@ class NightCapture {
       case 'heard':
         final controller = _listenings[id];
         if (controller == null) return false;
-        controller.add(Listening(level: (map['level'] as num).toDouble()));
+        final kinds = map['kinds'] as Map<Object?, Object?>? ?? const {};
+        controller.add(
+          Listening(
+            level: (map['level'] as num).toDouble(),
+            kinds: {
+              for (final kind in HeardKind.values)
+                if (kinds[kind.name] case final num confidence)
+                  kind: confidence.toDouble(),
+            },
+          ),
+        );
         return true;
       case 'listenEnded':
         final controller = _listenings.remove(id);

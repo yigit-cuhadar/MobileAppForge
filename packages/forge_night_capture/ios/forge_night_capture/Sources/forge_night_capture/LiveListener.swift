@@ -1,11 +1,14 @@
 import AVFoundation
 import NightCaptureCore
+import SoundAnalysis
 import UIKit
 
 /// The foreground listening of Dart's `NightCapture.listen`: about three
-/// times a second, the level heard since the last time. Its own
-/// play-and-record session lets haptics and system sounds play while it
-/// records; [stop] gives back the session [start] found.
+/// times a second, the level heard since the last time and the kinds the
+/// classifier's last result names ([SoundKind.heard]), with the morning
+/// pass's classifier. Its own play-and-record session lets haptics and
+/// system sounds play while it records; [stop] gives back the session
+/// [start] found.
 ///
 /// It listens only in the foreground: the engine stops when the app
 /// leaves it and starts again when it is active and no interruption is
@@ -19,7 +22,8 @@ import UIKit
   static let restartRetries = 3
   static let restartWait = 0.5
 
-  private let emit: (_ level: Double) -> Void
+  private let classifier: RequestingSoundClassifier
+  private let emit: (_ level: Double, _ kinds: [SoundKind: Double]) -> Void
   private let failed: (CaptureError) -> Void
   private var loan = SessionLoan(ListeningSession())
   private var engine: AVAudioEngine?
@@ -32,9 +36,11 @@ import UIKit
   private var attempt = 0
 
   init(
-    emit: @escaping (_ level: Double) -> Void,
+    classifier: RequestingSoundClassifier,
+    emit: @escaping (_ level: Double, _ kinds: [SoundKind: Double]) -> Void,
     failed: @escaping (CaptureError) -> Void
   ) {
+    self.classifier = classifier
     self.emit = emit
     self.failed = failed
   }
@@ -95,12 +101,13 @@ import UIKit
     guard format.sampleRate > 0, format.channelCount > 0 else {
       throw CaptureError.audioUnavailable("No microphone input")
     }
-    let analysis = Analysis(format: format) { [weak self] from, level in
+    let analysis = try Analysis(format: format, request: classifier.request()) {
+      [weak self] from, level, kinds in
       DispatchQueue.main.async {
         MainActor.assumeIsolated {
           // Dropped once the engine it came from was replaced.
           guard let self, self.analysis === from else { return }
-          self.emit(level)
+          self.emit(level, kinds)
         }
       }
     }
@@ -181,29 +188,53 @@ private struct ListeningSession: AudioSessionControl {
   func restore(_ saved: SavedAudioSession) { saved.restore() }
 }
 
-/// One engine's audio, on [queue]: the mean level of every [interval].
-private final class Analysis: @unchecked Sendable {
+/// One engine's audio, on [queue]: the mean level of every [interval],
+/// and the kinds of the classifier's last result.
+private final class Analysis: NSObject, SNResultsObserving, @unchecked Sendable {
   let queue = DispatchQueue(label: "forge_night_capture.listen")
+  private let analyzer: SNAudioStreamAnalyzer
   private let frames: Int
-  private let emit: (Analysis, Double) -> Void
+  private let emit: (Analysis, Double, [SoundKind: Double]) -> Void
 
+  private var position: AVAudioFramePosition = 0
   private var sum = 0.0
   private var heard = 0
+  private var kinds: [SoundKind: Double] = [:]
 
-  init(format: AVAudioFormat, emit: @escaping (Analysis, Double) -> Void) {
+  init(
+    format: AVAudioFormat, request: SNClassifySoundRequest,
+    emit: @escaping (Analysis, Double, [SoundKind: Double]) -> Void
+  ) throws {
+    analyzer = SNAudioStreamAnalyzer(format: format)
     frames = max(1, Int(format.sampleRate * LiveListener.interval))
     self.emit = emit
+    super.init()
+    try analyzer.add(request, withObserver: self)
   }
 
   func analyze(_ buffer: AVAudioPCMBuffer) {
     dispatchPrecondition(condition: .onQueue(queue))
     guard let data = buffer.floatChannelData else { return }
     let count = Int(buffer.frameLength)
+    analyzer.analyze(buffer, atAudioFramePosition: position)
+    position += AVAudioFramePosition(count)
     sum += Level.meanSquare(UnsafeBufferPointer(start: data[0], count: count)) * Double(count)
     heard += count
     guard heard >= frames else { return }
-    emit(self, Level.decibels(meanSquare: sum / Double(heard)))
+    emit(self, Level.decibels(meanSquare: sum / Double(heard)), kinds)
     sum = 0
     heard = 0
+  }
+
+  func request(_ request: SNRequest, didProduce result: SNResult) {
+    guard let result = result as? SNClassificationResult else { return }
+    let confidences = Dictionary(
+      result.classifications.map { ($0.identifier, $0.confidence) }, uniquingKeysWith: max)
+    queue.async { self.kinds = SoundKind.heard(confidences) }
+  }
+
+  func request(_ request: SNRequest, didFailWithError error: Error) {
+    log.error("Live classification failed: \(error.localizedDescription)")
+    queue.async { self.kinds = [:] }
   }
 }

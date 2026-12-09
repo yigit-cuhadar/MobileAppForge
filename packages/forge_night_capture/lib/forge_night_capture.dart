@@ -6,8 +6,10 @@
 ///   labels, and [NightCapture.recover] for logs a killed app left
 ///   unfinished.
 /// - [NightCapture.listen]: in the foreground and outside a night, the
-///   live sound level, for a moment of listening in the app (onboarding).
-///   iOS and Android.
+///   live sound level and, on iOS, the kinds the night's classifier hears
+///   ([HeardKind]), for a moment of listening in the app (onboarding).
+///   iOS and Android; on Android the kinds stay empty until it has a
+///   classifier.
 /// - The session is native: it keeps running and writing while no Dart
 ///   runs. Every 30 seconds an epoch of movement (accelerometer) and sound
 ///   level; loud stretches are cut into short files, except while the

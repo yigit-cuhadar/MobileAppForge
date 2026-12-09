@@ -25,7 +25,8 @@ import io.flutter.plugin.common.PluginRegistry
  * empty, "setSoundModel" is kept for none, and every sound is written as
  * unclassified noise.
  *
- * While listening it calls Dart's "heard" ({id, level}) and, if the
+ * While listening it calls Dart's "heard" ({id, level}: no kinds, as
+ * there is no classifier) and, if the
  * listening stops on its own, "listenEnded" ({id, code, message}). Dart
  * answers "heard" with true only for a listening it still has: any other
  * answer (an engine after a hot restart, a cancelled id) stops the
