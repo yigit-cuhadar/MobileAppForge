@@ -8,9 +8,13 @@
 ///   one-shots at random gaps, volumes and pans, never the same one twice
 ///   running. The app builds them from its own manifest; files are
 ///   absolute paths of OGG Vorbis or FLAC files on the device. Loop takes
-///   stream from disk; one-shots load into memory. A missing file fails
-///   the call that loads it with a `NotFoundFailure`; one that goes while
-///   playing is skipped at its layer's next turn, and logged.
+///   stream from disk; one-shots load into memory. A file that cannot be
+///   opened (missing, or unreadable, as under iOS data protection while
+///   locked) fails the call that loads it with a `NotFoundFailure`, which
+///   is no proof the file is gone; any other load failure (a corrupt or
+///   partial file) with an `UnknownFailure`. A streamed take that cannot
+///   be opened while playing is skipped at its layer's next turn, and
+///   logged.
 /// - [SoundscapeEngine] plays a list of [MixLayer]s: [SoundscapeEngine.play],
 ///   [SoundscapeEngine.add], [SoundscapeEngine.remove],
 ///   [SoundscapeEngine.setVolume], [SoundscapeEngine.setTimer],

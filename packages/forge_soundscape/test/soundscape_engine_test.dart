@@ -147,6 +147,19 @@ void main() {
       });
     });
 
+    test('reports a file that does not decode as an unknown failure', () {
+      run((async) {
+        play(async, [MixLayer(_fan, 0.3)]);
+        audio.corrupt.add('rain2');
+
+        final result = play(async, [MixLayer(_fan, 0.5), MixLayer(_rain, 1)]);
+
+        expect((result! as Err<void>).failure, isA<UnknownFailure>());
+        expect(audio.loaded, ['fan1']);
+        expect(engine.state.mix, [MixLayer(_fan, 0.3)]);
+      });
+    });
+
     test('unloads the layers that loaded when another does not', () {
       run((async) {
         audio.failing.add('thunder7');

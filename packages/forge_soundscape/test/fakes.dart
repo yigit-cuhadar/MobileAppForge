@@ -29,7 +29,14 @@ class FakeAudio implements SoundscapeAudio {
   FakeAudio(this.session);
 
   final FakeSession session;
+
+  /// Loading these throws a `NotFoundFailure`, as a file that cannot be
+  /// opened does.
   final failing = <String>{};
+
+  /// Loading these throws an error that is no `Failure`, as a corrupt file
+  /// does.
+  final corrupt = <String>{};
   final failUnload = <String>{};
 
   /// Loads of these paths wait until completed.
@@ -83,6 +90,7 @@ class FakeAudio implements SoundscapeAudio {
     if (streamed) this.streamed.add(path);
     await held[path]?.future;
     if (failing.contains(path)) throw NotFoundFailure('No $path');
+    if (corrupt.contains(path)) throw StateError('Corrupt $path');
     return _clips[path] ??= FakeClip(path, const Duration(seconds: 30));
   }
 

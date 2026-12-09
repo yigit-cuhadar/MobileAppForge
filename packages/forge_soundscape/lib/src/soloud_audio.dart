@@ -13,7 +13,8 @@ import 'soundscape_audio.dart';
 /// on its own; the others are decoded whole into memory as 32-bit floats
 /// (`LoadMode.memory`), 10 MB for 28 s of 44.1 kHz stereo. Each voice of a
 /// streamed file opens it again, so the file must stay readable while the
-/// phone is locked.
+/// phone is locked. flutter_soloud reports a file it cannot open, missing
+/// or unreadable, as not found: it becomes a `NotFoundFailure`.
 class SoloudAudio implements SoundscapeAudio {
   /// Room for many layers, each a bus, two takes crossfading or a few
   /// overlapping one-shots; the engine's default is 16.
@@ -73,7 +74,11 @@ class SoloudAudio implements SoundscapeAudio {
 }
 
 NotFoundFailure _notFound(String path, SoLoudFileNotFoundException e) =>
-    NotFoundFailure('No sound file at $path', e);
+    NotFoundFailure(
+      'Sound file cannot be opened (missing or unreadable): '
+      '$path',
+      e,
+    );
 
 class _Clip implements AudioClip {
   _Clip(this.path, this.source, this.length);
