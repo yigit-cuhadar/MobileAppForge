@@ -34,6 +34,9 @@ class FakeAudio implements SoundscapeAudio {
   /// Loads of these assets wait until completed.
   final held = <String, Completer<void>>{};
   final loads = <String>[];
+
+  /// The assets loaded streamed.
+  final streamed = <String>{};
   final _clips = <String, FakeClip>{};
   final buses = <FakeBus>[];
   var running = false;
@@ -74,8 +77,9 @@ class FakeAudio implements SoundscapeAudio {
   }
 
   @override
-  Future<AudioClip> load(String asset) async {
+  Future<AudioClip> load(String asset, {required bool streamed}) async {
     loads.add(asset);
+    if (streamed) this.streamed.add(asset);
     await held[asset]?.future;
     if (failing.contains(asset)) throw StateError('No $asset');
     return _clips[asset] ??= FakeClip(asset, const Duration(seconds: 30));

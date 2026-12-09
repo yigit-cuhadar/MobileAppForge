@@ -79,6 +79,15 @@ void main() {
       });
     });
 
+    test('streams loop takes and loads one-shots into memory', () {
+      run((async) {
+        play(async, [MixLayer(_rain, 0.6), MixLayer(_thunder, 0.5)]);
+
+        expect(audio.loaded, [..._rain.takes, ..._thunder.shots]);
+        expect(audio.streamed, _rain.takes.toSet());
+      });
+    });
+
     test('changes a playing mix without stopping it', () {
       run((async) {
         play(async, [MixLayer(_rain, 0.6), MixLayer(_fan, 0.3)]);

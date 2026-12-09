@@ -14,9 +14,10 @@ abstract interface class SoundscapeAudio {
   /// session can then be deactivated (iOS refuses while output runs).
   Future<void> idle();
 
-  /// Loads an asset into memory. Loading an asset already loaded gives the
-  /// same sound, which one [unload] frees: [ClipCache] counts the users.
-  Future<AudioClip> load(String asset);
+  /// Loads an asset: decoded whole into memory, or, when [streamed], read
+  /// from disk as it plays. Loading an asset already loaded gives the same
+  /// sound, which one [unload] frees: [ClipCache] counts the users.
+  Future<AudioClip> load(String asset, {required bool streamed});
 
   Future<void> unload(AudioClip clip);
 

@@ -17,7 +17,9 @@ const retryAfter = Duration(seconds: 5);
 sealed class LayerPlayer {
   LayerPlayer(this.layer, this._audio, this._cache, this._clips);
 
-  /// Acquires every file of [layer]; if one fails, releases the rest.
+  /// Acquires every file of [layer]; if one fails, releases the rest. Loop
+  /// takes stream from disk: a mix's takes decoded whole would take
+  /// hundreds of MB. One-shots are short and load into memory.
   static Future<LayerPlayer> load(
     SoundLayer layer,
     SoundscapeAudio audio,
@@ -25,7 +27,8 @@ sealed class LayerPlayer {
     Random random,
   ) async {
     final clips = await settleAll([
-      for (final a in _assets(layer)) cache.acquire(a),
+      for (final a in _assets(layer))
+        cache.acquire(a, streamed: layer is LoopLayer),
     ], (i, _) => cache.release(_assets(layer)[i]));
     return switch (layer) {
       LoopLayer() => _LoopPlayer(layer, audio, cache, clips, random),

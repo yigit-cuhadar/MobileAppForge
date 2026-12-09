@@ -9,10 +9,14 @@ class ClipCache {
   final SoundscapeAudio _audio;
   final _entries = <String, _Entry>{};
 
-  /// The clip of [asset], loaded if no one holds it. Each successful
-  /// acquire is released once.
-  Future<AudioClip> acquire(String asset) async {
-    final entry = _entries.putIfAbsent(asset, () => _Entry(_audio.load(asset)));
+  /// The clip of [asset], loaded ([SoundscapeAudio.load]) if no one holds
+  /// it; a holder's clip is shared whatever [streamed] says. Each
+  /// successful acquire is released once.
+  Future<AudioClip> acquire(String asset, {required bool streamed}) async {
+    final entry = _entries.putIfAbsent(
+      asset,
+      () => _Entry(_audio.load(asset, streamed: streamed)),
+    );
     entry.users++;
     try {
       return await entry.clip;

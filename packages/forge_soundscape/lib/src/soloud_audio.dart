@@ -8,7 +8,9 @@ import 'soundscape_audio.dart';
 /// It does not touch the OS audio session (flutter_soloud does not
 /// either): that is `SoundscapeSession`'s.
 ///
-/// Files load whole into memory (`LoadMode.memory`).
+/// A streamed file (`LoadMode.disk`) is decoded as it plays, by each voice
+/// on its own; the others are decoded whole into memory as 32-bit floats
+/// (`LoadMode.memory`), 10 MB for 28 s of 44.1 kHz stereo.
 class SoloudAudio implements SoundscapeAudio {
   /// Room for many layers, each a bus, two takes crossfading or a few
   /// overlapping one-shots; the engine's default is 16.
@@ -37,8 +39,11 @@ class SoloudAudio implements SoundscapeAudio {
   }
 
   @override
-  Future<AudioClip> load(String asset) async {
-    final source = await _soloud.loadAsset(asset);
+  Future<AudioClip> load(String asset, {required bool streamed}) async {
+    final source = await _soloud.loadAsset(
+      asset,
+      mode: streamed ? LoadMode.disk : LoadMode.memory,
+    );
     return _Clip(source, _soloud.getLength(source));
   }
 

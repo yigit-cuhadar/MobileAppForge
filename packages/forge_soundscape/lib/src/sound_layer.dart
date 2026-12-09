@@ -3,7 +3,8 @@ import 'package:equatable/equatable.dart';
 import 'schedule.dart';
 
 /// One sound of a mix, as the app's manifest describes it. Files are asset
-/// keys (OGG or FLAC: MP3 and AAC pad their ends and break a gapless loop).
+/// keys, OGG Vorbis or FLAC: MP3 and AAC pad their ends and break a
+/// gapless loop, and so does Opus when streamed, as loop takes are.
 sealed class SoundLayer extends Equatable {
   const SoundLayer(this.id);
 
