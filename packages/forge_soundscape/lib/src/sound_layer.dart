@@ -2,8 +2,11 @@ import 'package:equatable/equatable.dart';
 
 import 'schedule.dart';
 
-/// One sound of a mix, as the app's manifest describes it. Files are asset
-/// keys (OGG or FLAC: MP3 and AAC pad their ends and break a gapless loop).
+/// One sound of a mix, as the app's manifest describes it. Files are
+/// absolute paths on the device (no `file://`), OGG Vorbis or FLAC: MP3
+/// and AAC pad their ends and break a gapless loop, and so does Opus when
+/// streamed, as loop takes are: flutter_soloud opens a streamed Opus
+/// voice without the file's length, so it plays the end padding too.
 sealed class SoundLayer extends Equatable {
   const SoundLayer(this.id);
 

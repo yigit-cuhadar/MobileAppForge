@@ -1,4 +1,5 @@
 import 'package:flutter_soloud/flutter_soloud.dart';
+import 'package:forge_core/forge_core.dart';
 
 import 'soundscape_audio.dart';
 
@@ -8,7 +9,12 @@ import 'soundscape_audio.dart';
 /// It does not touch the OS audio session (flutter_soloud does not
 /// either): that is `SoundscapeSession`'s.
 ///
-/// Files load whole into memory (`LoadMode.memory`).
+/// A streamed file (`LoadMode.disk`) is decoded as it plays, by each voice
+/// on its own; the others are decoded whole into memory as 32-bit floats
+/// (`LoadMode.memory`), 10 MB for 28 s of 44.1 kHz stereo. Each voice of a
+/// streamed file opens it again, so the file must stay readable while the
+/// phone is locked. flutter_soloud reports a file it cannot open, missing
+/// or unreadable, as not found: it becomes a `NotFoundFailure`.
 class SoloudAudio implements SoundscapeAudio {
   /// Room for many layers, each a bus, two takes crossfading or a few
   /// overlapping one-shots; the engine's default is 16.
@@ -37,9 +43,17 @@ class SoloudAudio implements SoundscapeAudio {
   }
 
   @override
-  Future<AudioClip> load(String asset) async {
-    final source = await _soloud.loadAsset(asset);
-    return _Clip(source, _soloud.getLength(source));
+  Future<AudioClip> load(String path, {required bool streamed}) async {
+    final AudioSource source;
+    try {
+      source = await _soloud.loadFile(
+        path,
+        mode: streamed ? LoadMode.disk : LoadMode.memory,
+      );
+    } on SoLoudFileNotFoundException catch (e) {
+      throw _notFound(path, e);
+    }
+    return _Clip(path, source, _soloud.getLength(source));
   }
 
   @override
@@ -59,9 +73,17 @@ class SoloudAudio implements SoundscapeAudio {
   }
 }
 
-class _Clip implements AudioClip {
-  _Clip(this.source, this.length);
+NotFoundFailure _notFound(String path, SoLoudFileNotFoundException e) =>
+    NotFoundFailure(
+      'Sound file cannot be opened (missing or unreadable): '
+      '$path',
+      e,
+    );
 
+class _Clip implements AudioClip {
+  _Clip(this.path, this.source, this.length);
+
+  final String path;
   final AudioSource source;
 
   @override
@@ -86,13 +108,19 @@ class _Bus implements AudioBus {
     Duration startAt = Duration.zero,
   }) {
     final seek = startAt > Duration.zero;
-    final handle = _bus.play(
-      (clip as _Clip).source,
-      volume: volume,
-      pan: pan,
-      looping: looping,
-      paused: seek,
-    );
+    clip as _Clip;
+    final SoundHandle handle;
+    try {
+      handle = _bus.play(
+        clip.source,
+        volume: volume,
+        pan: pan,
+        looping: looping,
+        paused: seek,
+      );
+    } on SoLoudFileNotFoundException catch (e) {
+      throw _notFound(clip.path, e);
+    }
     if (seek) {
       SoLoud.instance
         ..seek(handle, startAt)

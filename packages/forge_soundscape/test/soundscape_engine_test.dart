@@ -79,6 +79,15 @@ void main() {
       });
     });
 
+    test('streams loop takes and loads one-shots into memory', () {
+      run((async) {
+        play(async, [MixLayer(_rain, 0.6), MixLayer(_thunder, 0.5)]);
+
+        expect(audio.loaded, [..._rain.takes, ..._thunder.shots]);
+        expect(audio.streamed, _rain.takes.toSet());
+      });
+    });
+
     test('changes a playing mix without stopping it', () {
       run((async) {
         play(async, [MixLayer(_rain, 0.6), MixLayer(_fan, 0.3)]);
@@ -116,7 +125,7 @@ void main() {
         ]);
 
         expect(old.fades.last.$1, 0);
-        expect(audio.buses.last.voices.single.asset, 'fan2');
+        expect(audio.buses.last.voices.single.path, 'fan2');
         async.elapse(layerFade);
         expect(audio.loaded, ['fan2']);
       });
@@ -129,12 +138,25 @@ void main() {
 
         final result = play(async, [MixLayer(_fan, 0.5), MixLayer(_rain, 1)]);
 
-        expect(result, isA<Err<void>>());
+        expect((result! as Err<void>).failure, isA<NotFoundFailure>());
         expect(audio.loaded, ['fan1']);
         expect(audio.buses, hasLength(1));
         expect(audio.buses.single.fades, hasLength(1));
         expect(engine.state.mix, [MixLayer(_fan, 0.3)]);
         expect(engine.state.status, SoundscapeStatus.playing);
+      });
+    });
+
+    test('reports a file that does not decode as an unknown failure', () {
+      run((async) {
+        play(async, [MixLayer(_fan, 0.3)]);
+        audio.corrupt.add('rain2');
+
+        final result = play(async, [MixLayer(_fan, 0.5), MixLayer(_rain, 1)]);
+
+        expect((result! as Err<void>).failure, isA<UnknownFailure>());
+        expect(audio.loaded, ['fan1']);
+        expect(engine.state.mix, [MixLayer(_fan, 0.3)]);
       });
     });
 
@@ -273,7 +295,7 @@ void main() {
         for (var i = 1; i < voices.length - 1; i++) {
           final before = voices[i - 1];
           final next = voices[i];
-          expect(next.asset, isNot(before.asset));
+          expect(next.path, isNot(before.path));
           expect(next.looping, isTrue);
           expect(next.fades.first.$1, closeTo(sin(pi / 8), 1e-9));
           expect(next.fades.first.$2, step);
@@ -331,7 +353,7 @@ void main() {
         expect(shots.length, greaterThan(30));
         expect(shots.first.at.difference(start), lessThanOrEqualTo(_s * 20));
         for (var i = 1; i < shots.length; i++) {
-          expect(shots[i].asset, isNot(shots[i - 1].asset));
+          expect(shots[i].path, isNot(shots[i - 1].path));
           final gap = shots[i].at.difference(shots[i - 1].at);
           expect(gap, greaterThanOrEqualTo(_s * 20));
           expect(gap, lessThanOrEqualTo(_s * 90));
