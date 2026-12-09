@@ -14,6 +14,8 @@ dependencies:
     sdk: flutter
   forge_core:
     path: ../forge_core
+  forge_device:
+    path: ../forge_device
   forge_firebase:
     path: ../forge_firebase
   path_provider: ^2.1.5
@@ -22,5 +24,6 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_test:
     sdk: flutter
+  mocktail: ^1.0.5
   path_provider_platform_interface: ^2.1.2
   plugin_platform_interface: ^2.1.8

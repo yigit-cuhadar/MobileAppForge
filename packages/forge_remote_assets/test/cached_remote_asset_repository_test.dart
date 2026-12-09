@@ -4,9 +4,13 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_core/forge_core.dart';
+import 'package:forge_device/forge_device.dart';
 import 'package:forge_remote_assets/forge_remote_assets.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+
+class _Exclusion extends Mock implements BackupExclusion {}
 
 class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
   _Paths(this.support);
@@ -18,7 +22,8 @@ class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
 }
 
 /// Serves [files] and [texts] by path; a path it does not have fails. A
-/// download writes half its file, then waits for its path's gate, if any.
+/// download writes half its file, then waits for its path's gate, if any;
+/// a text waits for [textGate], if any.
 class _Files implements AssetFiles {
   final files = <String, List<int>>{};
   final texts = <String, String>{};
@@ -28,6 +33,8 @@ class _Files implements AssetFiles {
   final started = StreamController<String>.broadcast();
   var running = 0;
   var mostRunning = 0;
+  var textsAsked = 0;
+  Completer<String>? textGate;
 
   /// Holds [path]'s downloads until [open].
   void close(String path) => gates[path] = StreamController.broadcast();
@@ -35,8 +42,12 @@ class _Files implements AssetFiles {
   void open(String path) => gates.remove(path)!.add(null);
 
   @override
-  Future<String> text(String path) async =>
-      texts[path] ?? (throw const NetworkFailure());
+  Future<String> text(String path) async {
+    textsAsked++;
+    return await textGate?.future ??
+        texts[path] ??
+        (throw const NetworkFailure());
+  }
 
   @override
   Stream<int> download(String path, File to) async* {
@@ -76,6 +87,7 @@ void main() {
   late Directory root;
   late Directory folder;
   late _Files files;
+  late _Exclusion exclusion;
   late CachedRemoteAssetRepository repository;
 
   setUp(() async {
@@ -83,7 +95,14 @@ void main() {
     folder = Directory('${root.path}/sounds');
     PathProviderPlatform.instance = _Paths(root.path);
     files = _Files();
-    repository = CachedRemoteAssetRepository(files, folder: 'sounds');
+    exclusion = _Exclusion();
+    when(() => exclusion.exclude(any()))
+        .thenAnswer((_) async => const Ok(null));
+    repository = CachedRemoteAssetRepository(
+      files,
+      exclusion,
+      folder: 'sounds',
+    );
   });
 
   tearDown(() => root.delete(recursive: true));
@@ -226,18 +245,23 @@ void main() {
   group('catalog', () {
     const path = 'sounds/catalog.json';
 
-    test('is fetched fresh and kept', () async {
-      files.texts[path] = '{"version":1}';
-      expect((await repository.catalog(path)).valueOrNull, '{"version":1}');
-      files.texts[path] = '{"version":2}';
-      expect((await repository.catalog(path)).valueOrNull, '{"version":2}');
-    });
+    File keptCopy() => File('${folder.path}/.catalog.sounds%2Fcatalog.json');
 
-    test('falls back to the kept copy when the fetch fails', () async {
+    /// Waits for the background refresh to land [text] in the kept copy.
+    Future<void> landed(String text) async {
+      for (var i = 0; i < 100; i++) {
+        if (keptCopy().existsSync() && keptCopy().readAsStringSync() == text) {
+          return;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      fail('The kept catalog never became $text');
+    }
+
+    test('with no copy kept, is fetched and kept', () async {
       files.texts[path] = '{"version":1}';
-      await repository.catalog(path);
-      files.texts.remove(path);
       expect((await repository.catalog(path)).valueOrNull, '{"version":1}');
+      expect(keptCopy().readAsStringSync(), '{"version":1}');
     });
 
     test('fails with neither a fetch nor a kept copy', () async {
@@ -246,6 +270,51 @@ void main() {
         isA<NetworkFailure>(),
       );
     });
+
+    test(
+      'the kept copy comes at once; the next call gets the refresh',
+      () async {
+        files.texts[path] = '{"version":1}';
+        await repository.catalog(path);
+        files.texts[path] = '{"version":2}';
+        final gate = files.textGate = Completer<String>();
+
+        expect((await repository.catalog(path)).valueOrNull, '{"version":1}');
+        expect((await repository.catalog(path)).valueOrNull, '{"version":1}');
+        expect(files.textsAsked, 2, reason: 'one refresh, shared');
+
+        files.textGate = null;
+        gate.complete('{"version":2}');
+        await landed('{"version":2}');
+        expect((await repository.catalog(path)).valueOrNull, '{"version":2}');
+      },
+    );
+
+    test('a failed refresh keeps the kept copy', () async {
+      files.texts[path] = '{"version":1}';
+      await repository.catalog(path);
+      files.texts.remove(path);
+      expect((await repository.catalog(path)).valueOrNull, '{"version":1}');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect((await repository.catalog(path)).valueOrNull, '{"version":1}');
+      expect(files.textsAsked, 3, reason: 'a new refresh after the failure');
+    });
+  });
+
+  test('the folder is excluded from backup once', () async {
+    files.texts['sounds/catalog.json'] = '{}';
+    await repository.catalog('sounds/catalog.json');
+    expect(await local(_asset('a')), isNull);
+    expect(folder.existsSync(), isTrue);
+    verify(() => exclusion.exclude(folder.path)).called(1);
+  });
+
+  test('a failed exclusion does not stop the files', () async {
+    when(() => exclusion.exclude(any()))
+        .thenAnswer((_) async => const Err(UnknownFailure()));
+    serve('a');
+    await repository.ensure([_asset('a')]).drain<void>();
+    expect(await local(_asset('a')), isNotNull);
   });
 
   test('prune deletes the files not kept, and keeps the catalog', () async {

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:firebase_storage/firebase_storage.dart' show FirebaseException;
 import 'package:forge_core/forge_core.dart';
+import 'package:forge_device/forge_device.dart';
 import 'package:forge_firebase/forge_firebase.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -13,16 +14,20 @@ import '../domain/remote_asset_repository.dart';
 import 'asset_files.dart';
 
 /// Keeps assets in a folder of the app's Application Support directory,
-/// which iOS does not purge as it does caches, each named by its hash
-/// ([RemoteAsset.fileName]). A file gets that name only once it is whole
-/// and checked; until then it is a `.part` beside it. The catalogs are kept
-/// there too, as `.catalog.<path>`.
+/// which iOS does not purge as it does caches, left out of the device's
+/// backup, each named by its hash ([RemoteAsset.fileName]). A file gets
+/// that name only once it is whole and checked; until then it is a `.part`
+/// beside it. The catalogs are kept there too, as `.catalog.<path>`.
 class CachedRemoteAssetRepository implements RemoteAssetRepository {
   /// [folder] names the folder, one per kind of asset an app keeps.
-  CachedRemoteAssetRepository(this._files, {required String folder})
-    : _folderName = folder;
+  CachedRemoteAssetRepository(
+    this._files,
+    this._exclusion, {
+    required String folder,
+  }) : _folderName = folder;
 
   final AssetFiles _files;
+  final BackupExclusion _exclusion;
   final String _folderName;
 
   static const _concurrency = 3;
@@ -38,9 +43,32 @@ class CachedRemoteAssetRepository implements RemoteAssetRepository {
   var _running = 0;
   var _serial = 0;
 
-  Future<Directory> _folder() async => Directory(
-    '${(await getApplicationSupportDirectory()).path}/$_folderName',
-  );
+  /// Catalog fetches under way, by path.
+  final _refreshes = <String, Future<String>>{};
+  Future<Directory>? _ready;
+
+  /// The folder, created and excluded from backup once per launch: iOS can
+  /// drop the flag when it restores the app.
+  Future<Directory> _folder() async {
+    final ready = _ready ??= _prepare();
+    try {
+      return await ready;
+    } catch (_) {
+      _ready = null;
+      rethrow;
+    }
+  }
+
+  Future<Directory> _prepare() async {
+    final support = await getApplicationSupportDirectory();
+    final folder = Directory('${support.path}/$_folderName');
+    await folder.create(recursive: true);
+    final excluded = await _exclusion.exclude(folder.path);
+    if (excluded.failureOrNull case final failure?) {
+      Log.e('remote_assets', 'Not excluded from backup: $failure');
+    }
+    return folder;
+  }
 
   @override
   Future<Result<String>> catalog(String path) => guard(() async {
@@ -48,19 +76,38 @@ class CachedRemoteAssetRepository implements RemoteAssetRepository {
     final kept = File(
       '${folder.path}/$_catalogPrefix${Uri.encodeComponent(path)}',
     );
-    final String text;
-    try {
-      text = await _files.text(path);
-    } catch (_) {
-      if (await kept.exists()) return kept.readAsString();
-      rethrow;
-    }
-    await folder.create(recursive: true);
+    if (!await kept.exists()) return _refresh(path, kept);
+    final text = await kept.readAsString();
+    unawaited(
+      _refresh(path, kept).then<void>(
+        (_) {},
+        onError: (Object error) =>
+            Log.d('remote_assets', 'Catalog $path not refreshed: $error'),
+      ),
+    );
+    return text;
+  }, mapper: _mapStorageError);
+
+  /// Fetches the catalog at [path] and keeps it as [kept]; calls during
+  /// one fetch share it.
+  Future<String> _refresh(String path, File kept) {
+    final running = _refreshes[path];
+    if (running != null) return running;
+    final fetch = _fetch(path, kept);
+    _refreshes[path] = fetch;
+    fetch.whenComplete(() {
+      if (_refreshes[path] == fetch) _refreshes.remove(path);
+    }).ignore();
+    return fetch;
+  }
+
+  Future<String> _fetch(String path, File kept) async {
+    final text = await _files.text(path);
     final part = File('${kept.path}.part');
     await part.writeAsString(text, flush: true);
     await part.rename(kept.path);
     return text;
-  }, mapper: _mapStorageError);
+  }
 
   @override
   Future<Result<String?>> localPath(RemoteAsset asset) => guard(() async {
@@ -104,7 +151,6 @@ class CachedRemoteAssetRepository implements RemoteAssetRepository {
     Future<void> run() async {
       try {
         final folder = await _folder();
-        await folder.create(recursive: true);
         final missing = <RemoteAsset>[];
         for (final asset in wanted) {
           final there = await File('${folder.path}/${asset.fileName}').exists();
@@ -151,7 +197,6 @@ class CachedRemoteAssetRepository implements RemoteAssetRepository {
   @override
   Future<Result<void>> prune(Set<RemoteAsset> keep) => guard(() async {
     final folder = await _folder();
-    if (!await folder.exists()) return;
     final names = {
       for (final asset in keep) asset.fileName,
       for (final download in _live) download.partName,

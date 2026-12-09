@@ -5,8 +5,11 @@ import 'remote_asset.dart';
 /// Files from Cloud Storage kept on the device, and the catalog naming
 /// them.
 abstract interface class RemoteAssetRepository {
-  /// The text of the catalog file at [path]: fetched fresh, and kept; the
-  /// kept copy when the fetch fails. A failure only when neither is there.
+  /// The text of the catalog file at [path]. The copy kept on the device
+  /// when there is one, at once, while a fresh copy is fetched and kept in
+  /// the background: the next call returns it. A failed refresh changes
+  /// nothing. With no copy kept, it is fetched and kept, a failure if that
+  /// fails.
   Future<Result<String>> catalog(String path);
 
   /// The absolute path of [asset]'s file when it is on the device, whole
