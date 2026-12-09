@@ -123,6 +123,36 @@ void main() {
       expect(planner.next().shot, 0);
     });
 
+    test('scales every gap by its scale', () {
+      final planner = ScatterPlanner(
+        4,
+        _s * 10,
+        _s * 30,
+        ScriptedRandom([0.5, 1.0, 0.5, 0.5, 0.0, 0.5, 0.5, 0.5]),
+      )..scale = 3;
+      expect(planner.next().delay, _s * 30);
+      expect(planner.next().delay, _s * 60);
+    });
+
+    test('rescales a waiting shot by the change, kept off the last one', () {
+      final planner = ScatterPlanner(4, _s * 10, _s * 30, Random(1));
+      expect(planner.rescale(4, _s * 20, _s * 5), _s * 80);
+      expect(planner.scale, 4);
+      expect(planner.rescale(2, _s * 80, _s * 5), _s * 40);
+      // Half of 2 s would come 2 s after the last shot; the gap is 10 s.
+      expect(planner.rescale(1, _s * 2, _s), _s * 9);
+      expect(planner.rescale(0.1, _s * 6, null), _s * 0.6);
+    });
+
+    test('rescaled in steps waits as long as rescaled at once', () {
+      final planner = ScatterPlanner(4, _s * 10, _s * 30, Random(1));
+      var left = _s * 60;
+      for (final to in [1.5, 2.0, 0.5, 3.0]) {
+        left = planner.rescale(to, left, _s * 100);
+      }
+      expect(left, _s * 180);
+    });
+
     test('refuses no shots or a reversed gap', () {
       expect(() => ScatterPlanner(0, _s, _s, Random()), throwsArgumentError);
       expect(

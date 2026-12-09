@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:clock/clock.dart';
 import 'package:forge_core/forge_core.dart';
 
 import 'clip_cache.dart';
@@ -69,6 +70,9 @@ sealed class LayerPlayer {
     _volume = volume;
     _started.fadeVolume(_volume * _gain, time);
   }
+
+  /// Multiplies a scatter layer's gaps by [scale]; nothing for a loop.
+  void setGapScale(double scale) {}
 
   void setGain(double gain, Duration time) {
     _gain = gain;
@@ -178,13 +182,43 @@ final class _ScatterPlayer extends LayerPlayer {
 
   final ScatterPlanner _planner;
 
+  /// The shot waiting to play, due at [_due].
+  ShotTurn? _turn;
+  var _due = DateTime(0);
+  DateTime? _lastShot;
+
   @override
   void _begin() {
     final turn = _planner.next();
-    _after(turn.delay, () {
+    _wait(turn, turn.delay);
+  }
+
+  void _wait(ShotTurn turn, Duration delay) {
+    _turn = turn;
+    _due = clock.now().add(delay);
+    _after(delay, () {
+      _lastShot = clock.now();
       _begin();
       _started.play(_clips[turn.shot], volume: turn.volume, pan: turn.pan);
     });
+  }
+
+  @override
+  void setGapScale(double scale) {
+    final turn = _turn;
+    if (turn == null || scale == _planner.scale) {
+      _planner.scale = scale;
+      return;
+    }
+    final now = clock.now();
+    _timer?.cancel();
+    _wait(
+      turn,
+      _planner.rescale(scale, _due.difference(now), switch (_lastShot) {
+        final last? => now.difference(last),
+        null => null,
+      }),
+    );
   }
 
   // The next shot is scheduled before this one plays.

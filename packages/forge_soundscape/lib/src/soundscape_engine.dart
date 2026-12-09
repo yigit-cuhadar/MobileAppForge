@@ -62,15 +62,16 @@ class SoundscapeEngine {
 
   /// Plays [mix]: starts it, or turns the playing mix into it. Layers kept
   /// keep their place in their takes; a layer whose definition changed
-  /// starts again. When a file does not load or a layer does not start,
-  /// nothing changes. During the timer's fade, brings the volume back and
-  /// counts the timer again from now.
+  /// starts again, and one whose volume or gap scale changed changes live.
+  /// When a file does not load or a layer does not start, nothing changes.
+  /// During the timer's fade, brings the volume back and counts the timer
+  /// again from now.
   Future<Result<void>> play(List<MixLayer> mix) =>
       _run(() => guard(() => _play(mix, restartTimer: true)));
 
   /// Adds [layer] to the mix, or replaces the one with its id; heard at
-  /// once when playing. Like [remove] and [setVolume], it leaves the
-  /// timer's fade going: only [play] and [setTimer] stop it.
+  /// once when playing. Like [remove], [setVolume] and [setGapScale], it
+  /// leaves the timer's fade going: only [play] and [setTimer] stop it.
   Future<Result<void>> add(MixLayer layer) => _run(
     () => guard(() async {
       final mix = [
@@ -102,6 +103,21 @@ class SoundscapeEngine {
         for (final l in _state.mix) l.id == id ? l.withVolume(volume) : l,
       ];
       _players[id]?.setVolume(volume, volumeGlide);
+      _emit(mix: mix);
+    }),
+  );
+
+  /// Sets how far apart, as a multiple of its gaps, the shots of the
+  /// scatter layer [id] play; see [MixLayer.gapScale]. A shot already
+  /// waiting keeps its turn and its wait left is scaled with it, though
+  /// never to end within the scaled shortest gap of the last shot. Like
+  /// [setVolume], it leaves the timer alone.
+  Future<Result<void>> setGapScale(String id, double scale) => _run(
+    () => guard(() async {
+      final mix = [
+        for (final l in _state.mix) l.id == id ? l.withGapScale(scale) : l,
+      ];
+      _players[id]?.setGapScale(scale);
       _emit(mix: mix);
     }),
   );
@@ -192,7 +208,9 @@ class SoundscapeEngine {
       if (layer == null || _players[id]!.layer != layer.layer) {
         _retire(_players.remove(id)!);
       } else {
-        _players[id]!.setVolume(layer.volume, volumeGlide);
+        _players[id]!
+          ..setVolume(layer.volume, volumeGlide)
+          ..setGapScale(layer.gapScale);
       }
     }
     for (final (i, layer) in added.indexed) {
@@ -209,7 +227,9 @@ class SoundscapeEngine {
   Future<void> _startAll(List<MixLayer> mix, List<LayerPlayer> players) async {
     try {
       for (final (i, layer) in mix.indexed) {
-        players[i].start(layer.volume, _gain, layerFade);
+        players[i]
+          ..setGapScale(layer.gapScale)
+          ..start(layer.volume, _gain, layerFade);
       }
     } catch (_) {
       for (final p in players) {

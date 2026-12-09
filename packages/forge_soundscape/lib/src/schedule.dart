@@ -79,8 +79,8 @@ class LoopPlanner {
 typedef ShotTurn = ({int shot, Duration delay, double volume, double pan});
 
 /// Picks the one-shots of a scatter layer. The first comes within
-/// [minGap] of the start, so an added layer is soon heard; the rest are
-/// [minGap] to [maxGap] apart, start to start.
+/// `minGap * scale` of the start, so an added layer is soon heard; the
+/// rest are `minGap * scale` to `maxGap * scale` apart, start to start.
 class ScatterPlanner {
   ScatterPlanner(this.count, this.minGap, this.maxGap, this._random) {
     if (count < 1) throw ArgumentError.value(count, 'count');
@@ -91,6 +91,9 @@ class ScatterPlanner {
   final Duration minGap;
   final Duration maxGap;
   final Random _random;
+
+  /// The layer's gap scale, above zero.
+  var scale = 1.0;
 
   int? _last;
 
@@ -103,11 +106,25 @@ class ScatterPlanner {
     return (
       shot: shot,
       delay: first
-          ? _between(_random, Duration.zero, minGap)
-          : _between(_random, minGap, maxGap),
+          ? _between(_random, Duration.zero, minGap * scale)
+          : _between(_random, minGap * scale, maxGap * scale),
       volume: volume.min + _random.nextDouble() * (volume.max - volume.min),
       pan: (_random.nextDouble() * 2 - 1) * pan,
     );
+  }
+
+  /// Changes [scale] to [to] while a shot waits [left] more, and returns
+  /// its new wait: [left] times `to / scale`, but never ending within
+  /// `minGap * to` of the last shot, which started [sinceLast] ago (null
+  /// before the first). The waiting shot stays the same, so a change is
+  /// heard within the scaled wait and never plays a shot of its own; a
+  /// drag through many values waits as long as one move to the last.
+  Duration rescale(double to, Duration left, Duration? sinceLast) {
+    final scaled = left * (to / scale);
+    scale = to;
+    if (sinceLast == null) return scaled;
+    final floor = minGap * to - sinceLast;
+    return scaled > floor ? scaled : floor;
   }
 }
 
