@@ -1,0 +1,26 @@
+name: forge_remote_assets
+description: Files listed by a catalog in Cloud Storage, downloaded on demand, SHA-256 checked and kept on the device for offline use.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+dependencies:
+  crypto: ^3.0.8
+  firebase_storage: ^14.1.0
+  flutter:
+    sdk: flutter
+  forge_core:
+    path: ../forge_core
+  forge_firebase:
+    path: ../forge_firebase
+  path_provider: ^2.1.5
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  path_provider_platform_interface: ^2.1.2
+  plugin_platform_interface: ^2.1.8
