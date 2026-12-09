@@ -84,7 +84,7 @@
 ///   that cannot play gives way to the system's alarm sound. Any format
 ///   `MediaPlayer` reads.
 /// - The service's notification, in a silent high-importance channel named
-///   by [AlarmLook.channel], has the look's title, Snooze while the alarm
+///   by [AlarmLook.channel], has the look's small icon and title, Snooze while the alarm
 ///   may snooze (on a locked phone too) and Stop, which stops it and opens
 ///   the app's launcher activity, unlocking first. Its full-screen intent
 ///   opens that activity over the lock screen with the screen on; while
@@ -108,6 +108,11 @@
 ///   `FOREGROUND_SERVICE_SYSTEM_EXEMPTED`, `WAKE_LOCK`, its service and its
 ///   receiver. Without the full-screen permission the notification still
 ///   shows and the tone rings.
+/// - The small icon [AlarmLook.androidIcon]: a white-on-transparent
+///   drawable at `res/drawable/<androidIcon>.xml` (or `.png`), kept from
+///   resource shrinking by `res/raw/keep.xml`:
+///   `<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/<androidIcon>"/>`.
+///   [InAppAlarm.schedule] fails without it.
 /// - The launcher activity is the ringing screen's: `launchMode`
 ///   `singleTop`, as Flutter's template sets it, so Stop reaches the
 ///   running activity. The app routes to its ringing screen on

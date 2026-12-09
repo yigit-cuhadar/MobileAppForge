@@ -24,6 +24,7 @@ class PlaybackService : Service() {
             channelName = intent?.getStringExtra(CHANNEL) ?: "Sounds",
             title = intent?.getStringExtra(TITLE) ?: "",
             text = intent?.getStringExtra(TEXT),
+            icon = intent?.getIntExtra(ICON, 0) ?: 0,
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
@@ -38,7 +39,7 @@ class PlaybackService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun notification(channelName: String, title: String, text: String?): Notification {
+    private fun notification(channelName: String, title: String, text: String?, icon: Int): Notification {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
@@ -55,7 +56,7 @@ class PlaybackService : Service() {
             PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
         }
         return builder
-            .setSmallIcon(applicationInfo.icon)
+            .setSmallIcon(icon)
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(open)
@@ -67,6 +68,7 @@ class PlaybackService : Service() {
         const val CHANNEL = "channel"
         const val TITLE = "title"
         const val TEXT = "text"
+        const val ICON = "icon"
         private const val CHANNEL_ID = "forge_soundscape_playback"
         private const val NOTIFICATION_ID = 7301
     }

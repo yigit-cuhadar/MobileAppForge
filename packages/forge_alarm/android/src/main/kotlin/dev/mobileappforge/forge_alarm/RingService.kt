@@ -187,7 +187,9 @@ class RingService : Service() {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
             val open = InAppAlarm.open(context)
             val builder = Notification.Builder(context, CHANNEL_ID)
-                .setSmallIcon(context.applicationInfo.icon)
+                // An update may have taken the scheduled icon away; the
+                // notification needs one.
+                .setSmallIcon(InAppAlarm.drawable(record.look.icon).takeIf { it != 0 } ?: context.applicationInfo.icon)
                 .setContentTitle(record.look.title)
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)

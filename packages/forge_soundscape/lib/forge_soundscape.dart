@@ -39,7 +39,11 @@
 /// starts it in `activate`, while the app is visible, unless another of
 /// its foreground services runs, and stops it in `deactivate`. Without a
 /// foreground service, Android 17 silences an app's audio in the
-/// background.
+/// background. The notification's small icon is the app's drawable named
+/// by `androidIcon` in [PlaybackService.start], white on transparent at
+/// `res/drawable/<androidIcon>.xml` (or `.png`), kept from resource
+/// shrinking by `res/raw/keep.xml`:
+/// `<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/<androidIcon>"/>`.
 ///
 /// The [SoundscapeSession] the app passes sets the `AVAudioSession`: to play
 /// with the silent switch on and the screen locked, the `playback` category;

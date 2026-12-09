@@ -60,18 +60,24 @@ final class CaptureStatus {
 
 /// On Android, the notification of the night's microphone foreground
 /// service: [title] and [text] in a quiet notification channel named
-/// [channelName], which Android shows in the app's notification settings.
-/// iOS shows none.
+/// [channelName], which Android shows in the app's notification settings,
+/// with the small icon [androidIcon]. iOS shows none.
 final class CaptureNotification {
   const CaptureNotification({
     required this.channelName,
     required this.title,
     this.text,
+    required this.androidIcon,
   });
 
   final String channelName;
   final String title;
   final String? text;
+
+  /// The drawable resource name of the small icon, such as
+  /// `ic_notification` for `res/drawable/ic_notification.xml`: white on
+  /// transparent, as Android draws only its shape.
+  final String androidIcon;
 }
 
 /// A sound the night's classifier names, as night log events name it
@@ -121,7 +127,9 @@ class NightCapture {
   /// path. Throws [NightCaptureException]. On Android it starts the
   /// microphone foreground service with [notification] first, which
   /// Android allows only while the app is visible: from the background it
-  /// throws `audioUnavailable`.
+  /// throws `audioUnavailable`. Without the drawable
+  /// [CaptureNotification.androidIcon] it throws a [PlatformException]
+  /// (`badArguments`).
   Future<String> start({
     required String folder,
     required CaptureNotification notification,
@@ -131,6 +139,7 @@ class NightCapture {
       'channel': notification.channelName,
       'title': notification.title,
       'text': notification.text,
+      'icon': notification.androidIcon,
     },
   });
 

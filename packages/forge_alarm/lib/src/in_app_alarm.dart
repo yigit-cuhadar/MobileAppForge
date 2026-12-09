@@ -20,7 +20,8 @@ enum AlarmError {
   /// [InAppAlarm.ringNow] with no alarm set.
   noAlarm,
 
-  /// The system refused, or the tone is missing (its message says why).
+  /// The system refused, or the tone or the Android icon is missing (its
+  /// message says why).
   failed,
 }
 
@@ -34,13 +35,15 @@ final class AlarmException implements Exception {
   String toString() => 'AlarmException(${code.name}): $message';
 }
 
-/// The ringing notification's texts, all from the app.
+/// The ringing notification's texts and, on Android, its small icon, all
+/// from the app.
 class AlarmLook extends Equatable {
   const AlarmLook({
     required this.title,
     required this.snooze,
     required this.stop,
     required this.channel,
+    required this.androidIcon,
   });
 
   final String title;
@@ -55,8 +58,14 @@ class AlarmLook extends Equatable {
   /// "Alarm"; iOS has none.
   final String channel;
 
+  /// The drawable resource name of the notification's small icon on
+  /// Android, such as `ic_notification` for
+  /// `res/drawable/ic_notification.xml`: white on transparent, as Android
+  /// draws only its shape. iOS has none.
+  final String androidIcon;
+
   @override
-  List<Object?> get props => [title, snooze, stop, channel];
+  List<Object?> get props => [title, snooze, stop, channel, androidIcon];
 }
 
 /// The tone the alarm loops: an asset of the app, such as a WAV whose
@@ -206,6 +215,7 @@ class InAppAlarm {
     'snoozeLabel': look.snooze,
     'stopLabel': look.stop,
     'channel': look.channel,
+    'icon': look.androidIcon,
     'tone': tone.asset,
     'ramp': tone.ramp.inMilliseconds,
   });

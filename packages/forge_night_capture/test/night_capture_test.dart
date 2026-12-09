@@ -10,7 +10,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('forge_night_capture');
   const capture = NightCapture();
-  const notice = CaptureNotification(channelName: 'c', title: 't');
+  const notice = CaptureNotification(
+    channelName: 'c',
+    title: 't',
+    androidIcon: 'i',
+  );
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late List<MethodCall> calls;
@@ -37,6 +41,7 @@ void main() {
           notification: const CaptureNotification(
             channelName: 'Night',
             title: 'Recording',
+            androidIcon: 'ic_notification',
           ),
         ),
         '/n/night-20261205-231204.jsonl',
@@ -48,6 +53,7 @@ void main() {
           'channel': 'Night',
           'title': 'Recording',
           'text': null,
+          'icon': 'ic_notification',
         },
       });
     });
