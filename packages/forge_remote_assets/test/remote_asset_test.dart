@@ -13,7 +13,7 @@ void main() {
     });
     expect(
       asset,
-      const RemoteAsset(
+      RemoteAsset(
         path: 'sounds/rain/rain_1.3f9a2c.ogg',
         bytes: 42,
         sha256: _hash,
@@ -23,8 +23,27 @@ void main() {
   });
 
   test('a path without an extension names the file by the hash alone', () {
-    const asset = RemoteAsset(path: 'sounds/blob', bytes: 1, sha256: _hash);
+    final asset = RemoteAsset(path: 'sounds/blob', bytes: 1, sha256: _hash);
     expect(asset.fileName, _hash);
+  });
+
+  test('the constructor checks as fromJson does', () {
+    expect(
+      RemoteAsset(path: 'a', bytes: 1, sha256: _hash.toUpperCase()).sha256,
+      _hash,
+    );
+    expect(
+      () => RemoteAsset(path: 'a', bytes: 1, sha256: '../../x'),
+      throwsFormatException,
+    );
+    expect(
+      () => RemoteAsset(path: '../a', bytes: 1, sha256: _hash),
+      throwsFormatException,
+    );
+    expect(
+      () => RemoteAsset(path: 'a', bytes: -1, sha256: _hash),
+      throwsFormatException,
+    );
   });
 
   for (final json in <Object?>[

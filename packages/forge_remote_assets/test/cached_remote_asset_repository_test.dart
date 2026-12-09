@@ -36,7 +36,7 @@ class _Files implements AssetFiles {
   var textsAsked = 0;
   Completer<String>? textGate;
 
-  /// Holds [path]'s downloads until [open].
+  /// Holds [path]'s downloads, after their first half, until [open].
   void close(String path) => gates[path] = StreamController.broadcast();
 
   void open(String path) => gates.remove(path)!.add(null);
@@ -63,8 +63,11 @@ class _Files implements AssetFiles {
       started.add(path);
       yield half;
       final gate = gates[path];
-      if (gate != null) await gate.stream.first;
-      await to.writeAsBytes(bytes);
+      // yield*, so a cancel reaches the wait at once, as with Storage.
+      if (gate != null) yield* gate.stream.take(1).map((_) => half);
+      // Appended, as a real download goes on: a part deleted meanwhile
+      // ends up without its first half.
+      await to.writeAsBytes(bytes.sublist(half), mode: FileMode.append);
       yield bytes.length;
       finished = true;
     } finally {
@@ -240,6 +243,118 @@ void main() {
       expect(files.asked, hasLength(5));
       expect(files.mostRunning, 3);
     });
+  });
+
+  group('races', () {
+    /// Fills the three download slots with b, c and d, held.
+    Future<Future<List<AssetProgress>>> fillSlots() async {
+      for (final name in ['b', 'c', 'd']) {
+        serve(name);
+        files.close('sounds/$name.ogg');
+      }
+      final starts = files.started.stream.take(3).toList();
+      final busy = repository.ensure(['b', 'c', 'd'].map(_asset).toList());
+      final progress = busy.toList();
+      await starts;
+      return progress;
+    }
+
+    void openSlots() {
+      for (final name in ['b', 'c', 'd']) {
+        files.open('sounds/$name.ogg');
+      }
+    }
+
+    test('the limit holds across overlapping calls', () async {
+      final busy = await fillSlots();
+      serve('e');
+      serve('f');
+      final more = repository.ensure([_asset('e'), _asset('f')]).toList();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(files.running, 3);
+      openSlots();
+      await busy;
+      expect((await more).last.filesDone, 2);
+      expect(files.mostRunning, 3);
+    });
+
+    test('cancelling a queued download never fetches it', () async {
+      final busy = await fillSlots();
+      serve('e');
+      final queued = repository.ensure([_asset('e')]).listen(null);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await queued.cancel();
+      openSlots();
+      await busy;
+      expect(files.asked, isNot(contains('sounds/e.ogg')));
+      expect(await local(_asset('e')), isNull);
+    });
+
+    test('a queued file that lands meanwhile is not fetched again', () async {
+      final busy = await fillSlots();
+      serve('e');
+      final e = _asset('e');
+      final queued = repository.ensure([e]).toList();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      File('${folder.path}/${e.fileName}').writeAsStringSync('sound e');
+      openSlots();
+      await busy;
+      expect((await queued).last.filesDone, 1);
+      expect(files.asked, isNot(contains('sounds/e.ogg')));
+    });
+
+    test('prune spares a download that starts while it lists', () async {
+      await repository.localPath(_asset('a'));
+      for (var i = 0; i < 2000; i++) {
+        File('${folder.path}/stray$i').writeAsStringSync('');
+      }
+      serve('a');
+      files.close('sounds/a.ogg');
+      final a = _asset('a');
+      final pruning = repository.prune({});
+      final progress = repository.ensure([a]).toList();
+      await pruning;
+      files.open('sounds/a.ogg');
+      expect((await progress).last.filesDone, 1);
+      expect(await local(a), isNotNull);
+      expect(folderNames(), {a.fileName});
+    });
+
+    test('a part that cannot be deleted does not break a cancel', () async {
+      serve('a');
+      files.close('sounds/a.ogg');
+      final subscription = repository.ensure([_asset('a')]).listen(null);
+      await files.started.stream.first;
+      await Process.run('chmod', ['555', folder.path]);
+      addTearDown(() => Process.run('chmod', ['755', folder.path]));
+      await subscription.cancel();
+      expect(files.cancelled, ['sounds/a.ogg']);
+    });
+  });
+
+  test(
+    'parts left by a kill are deleted when the folder is first used',
+    () async {
+      folder.createSync(recursive: true);
+      final kept = _asset('a').fileName;
+      for (final name in ['$kept.0.part', '.catalog.x.part', kept]) {
+        File('${folder.path}/$name').writeAsStringSync('');
+      }
+      await repository.localPath(_asset('a'));
+      expect(folderNames(), {kept});
+    },
+  );
+
+  test('one hash under two extensions lands as two files', () async {
+    final hash = '${sha256.convert('same'.codeUnits)}';
+    final ogg = RemoteAsset(path: 'sounds/x.ogg', bytes: 4, sha256: hash);
+    final mp3 = RemoteAsset(path: 'sounds/x.mp3', bytes: 4, sha256: hash);
+    files.files[ogg.path] = 'same'.codeUnits;
+    files.files[mp3.path] = 'same'.codeUnits;
+    final progress = await repository.ensure([ogg, mp3]).toList();
+    expect(progress.last.filesDone, 2);
+    expect(await local(ogg), isNotNull);
+    expect(await local(mp3), isNotNull);
   });
 
   group('catalog', () {

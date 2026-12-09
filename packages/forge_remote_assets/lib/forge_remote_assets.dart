@@ -21,11 +21,12 @@
 /// current catalog names. Storage rules must let the app's users read the
 /// catalog and the assets' paths.
 ///
-/// The first launch has no kept catalog and waits for the fetch, which
-/// Storage retries for 2 minutes by default (a download for 10) before it
-/// fails. For a loading screen that answers offline, the app shortens
-/// both at startup (`FirebaseStorage.setMaxOperationRetryTime`,
-/// `setMaxDownloadRetryTime`).
+/// The first launch has no kept catalog and waits for the fetch. Storage
+/// runs it as a download, so it retries for `maxDownloadRetryTime`
+/// (10 minutes by default) before it fails, as the asset downloads do.
+/// For a loading screen that answers offline, the app shortens it at
+/// startup (`FirebaseStorage.setMaxDownloadRetryTime`), and
+/// `setMaxOperationRetryTime` for Storage's other calls.
 ///
 /// ## Playing the files
 ///

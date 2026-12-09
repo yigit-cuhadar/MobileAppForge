@@ -4,14 +4,27 @@ import 'package:forge_core/forge_core.dart';
 /// `{"path":"sounds/rain/rain_1.3f9a2c.ogg","bytes":48213,"sha256":"…"}`.
 /// A path holds one content for good; a new content gets a new path.
 class RemoteAsset extends Equatable {
-  const RemoteAsset({
-    required this.path,
-    required this.bytes,
-    required this.sha256,
-  });
+  /// Throws [FormatException] for a path that is not safe and relative, a
+  /// negative size or a hash that is not SHA-256 hex; the hash is kept in
+  /// lowercase.
+  factory RemoteAsset({
+    required String path,
+    required int bytes,
+    required String sha256,
+  }) {
+    final hash = sha256.toLowerCase();
+    if (!_safePath.hasMatch(path)) {
+      throw FormatException('Not a relative path', path);
+    }
+    if (bytes < 0) throw FormatException('Not a size', bytes);
+    if (!_hex.hasMatch(hash)) throw FormatException('Not a SHA-256', sha256);
+    return RemoteAsset._(path, bytes, hash);
+  }
 
-  /// The asset a catalog entry [json] describes, its hash in lowercase.
-  /// Throws [FormatException] for anything else.
+  const RemoteAsset._(this.path, this.bytes, this.sha256);
+
+  /// The asset a catalog entry [json] describes. Throws [FormatException]
+  /// for anything else.
   factory RemoteAsset.fromJson(Object? json) {
     if (json is! Map ||
         json['path'] is! String ||
@@ -19,19 +32,11 @@ class RemoteAsset extends Equatable {
         json['sha256'] is! String) {
       throw FormatException('Not a remote asset', json);
     }
-    final asset = RemoteAsset(
+    return RemoteAsset(
       path: json['path'] as String,
       bytes: json['bytes'] as int,
-      sha256: (json['sha256'] as String).toLowerCase(),
+      sha256: json['sha256'] as String,
     );
-    if (!_safePath.hasMatch(asset.path)) {
-      throw FormatException('Not a relative path', asset.path);
-    }
-    if (asset.bytes < 0) throw FormatException('Not a size', asset.bytes);
-    if (!_hex.hasMatch(asset.sha256)) {
-      throw FormatException('Not a SHA-256', asset.sha256);
-    }
-    return asset;
   }
 
   // Segments start with a letter or digit: no `..`, no hidden names.

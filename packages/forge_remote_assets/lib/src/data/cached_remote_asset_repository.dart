@@ -33,11 +33,11 @@ class CachedRemoteAssetRepository implements RemoteAssetRepository {
   static const _concurrency = 3;
   static const _catalogPrefix = '.catalog.';
 
-  /// Downloads by hash that a call is waiting for.
+  /// Downloads by file name that a call is waiting for.
   final _downloads = <String, _Download>{};
 
   /// Downloads not yet over, cancelled ones still cleaning up included:
-  /// their `.part` files are not pruned.
+  /// their files are not pruned.
   final _live = <_Download>{};
   final _queue = Queue<_Download>();
   var _running = 0;
@@ -63,6 +63,10 @@ class CachedRemoteAssetRepository implements RemoteAssetRepository {
     final support = await getApplicationSupportDirectory();
     final folder = Directory('${support.path}/$_folderName');
     await folder.create(recursive: true);
+    // Left by a kill: nothing is downloading before the folder is ready.
+    await for (final entry in folder.list()) {
+      if (entry is File && entry.path.endsWith('.part')) await entry.delete();
+    }
     final excluded = await _exclusion.exclude(folder.path);
     if (excluded.failureOrNull case final failure?) {
       Log.e('remote_assets', 'Not excluded from backup: $failure');
@@ -117,7 +121,7 @@ class CachedRemoteAssetRepository implements RemoteAssetRepository {
 
   @override
   Stream<AssetProgress> ensure(List<RemoteAsset> assets) {
-    final wanted = {for (final a in assets) a.sha256: a}.values.toList();
+    final wanted = {for (final a in assets) a.fileName: a}.values.toList();
     final present = <RemoteAsset>[];
     final joined = <_Download>[];
     var left = false;
@@ -151,14 +155,22 @@ class CachedRemoteAssetRepository implements RemoteAssetRepository {
     Future<void> run() async {
       try {
         final folder = await _folder();
-        final missing = <RemoteAsset>[];
-        for (final asset in wanted) {
-          final there = await File('${folder.path}/${asset.fileName}').exists();
-          (there ? present : missing).add(asset);
-        }
         if (left) return;
-        for (final asset in missing) {
-          final download = _downloads[asset.sha256] ??= _start(asset, folder);
+        for (final asset in wanted) {
+          // A download under way is joined before the file is looked for,
+          // and looked up again after: one landing in between is not
+          // fetched twice.
+          var download = _downloads[asset.fileName];
+          if (download == null) {
+            final file = File('${folder.path}/${asset.fileName}');
+            final there = await file.exists();
+            if (left) return;
+            if (there) {
+              present.add(asset);
+              continue;
+            }
+            download = _downloads[asset.fileName] ??= _start(asset, folder);
+          }
           download.joined++;
           download.listeners.add(emit);
           joined.add(download);
@@ -197,13 +209,14 @@ class CachedRemoteAssetRepository implements RemoteAssetRepository {
   @override
   Future<Result<void>> prune(Set<RemoteAsset> keep) => guard(() async {
     final folder = await _folder();
-    final names = {
-      for (final asset in keep) asset.fileName,
-      for (final download in _live) download.partName,
-    };
+    final kept = {for (final asset in keep) asset.fileName};
     await for (final entry in folder.list()) {
       final name = entry.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
-      if (!names.contains(name) && !name.startsWith(_catalogPrefix)) {
+      // _live is read per entry: a download may start during the listing.
+      final live = _live.any(
+        (d) => d.partName == name || d.asset.fileName == name,
+      );
+      if (!kept.contains(name) && !live && !name.startsWith(_catalogPrefix)) {
         await entry.delete(recursive: true);
       }
     }
@@ -236,7 +249,16 @@ class CachedRemoteAssetRepository implements RemoteAssetRepository {
   Future<void> _run(_Download download) async {
     final asset = download.asset;
     final part = File('${download.folder.path}/${download.partName}');
+    final file = File('${download.folder.path}/${asset.fileName}');
     try {
+      // Another download of it may have landed since this one was queued.
+      if (await file.exists()) {
+        download.placed = true;
+        download.done.complete();
+        download.notify();
+        return;
+      }
+      if (download.cancelled) return;
       final received = Completer<void>();
       download.stop = received;
       download.subscription = _files
@@ -262,7 +284,7 @@ class CachedRemoteAssetRepository implements RemoteAssetRepository {
           'Asset ${asset.path}: SHA-256 $digest, not ${asset.sha256}',
         );
       }
-      await part.rename('${download.folder.path}/${asset.fileName}');
+      await part.rename(file.path);
       download.placed = true;
       download.done.complete();
       download.notify();
@@ -271,10 +293,15 @@ class CachedRemoteAssetRepository implements RemoteAssetRepository {
         download.done.completeError(_failure(error, stack), stack);
       }
     } finally {
-      if (_downloads[asset.sha256] == download) {
-        _downloads.remove(asset.sha256);
+      if (_downloads[asset.fileName] == download) {
+        _downloads.remove(asset.fileName);
       }
-      if (await part.exists()) await part.delete();
+      try {
+        if (await part.exists()) await part.delete();
+      } catch (error, stack) {
+        // _prepare deletes it on the next launch.
+        Log.e('remote_assets', 'Part not deleted: ${part.path}', error, stack);
+      }
     }
   }
 
@@ -282,8 +309,8 @@ class CachedRemoteAssetRepository implements RemoteAssetRepository {
   Future<void> _leave(_Download download) async {
     if (--download.joined > 0 || download.done.isCompleted) return;
     download.cancelled = true;
-    if (_downloads[download.asset.sha256] == download) {
-      _downloads.remove(download.asset.sha256);
+    if (_downloads[download.asset.fileName] == download) {
+      _downloads.remove(download.asset.fileName);
     }
     if (_queue.remove(download)) {
       _live.remove(download);
