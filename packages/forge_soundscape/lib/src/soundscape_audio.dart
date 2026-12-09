@@ -14,10 +14,11 @@ abstract interface class SoundscapeAudio {
   /// session can then be deactivated (iOS refuses while output runs).
   Future<void> idle();
 
-  /// Loads an asset: decoded whole into memory, or, when [streamed], read
-  /// from disk as it plays. Loading an asset already loaded gives the same
-  /// sound, which one [unload] frees: [ClipCache] counts the users.
-  Future<AudioClip> load(String asset, {required bool streamed});
+  /// Loads the file at [path]: decoded whole into memory, or, when
+  /// [streamed], read from disk as it plays. Each load is a sound of its
+  /// own: [ClipCache] loads a file once for all its users. A missing file
+  /// throws a `NotFoundFailure`.
+  Future<AudioClip> load(String path, {required bool streamed});
 
   Future<void> unload(AudioClip clip);
 
@@ -34,7 +35,9 @@ abstract interface class AudioClip {
 abstract interface class AudioBus {
   void fadeVolume(double to, Duration time);
 
-  /// Plays [clip] through this bus from [startAt].
+  /// Plays [clip] through this bus from [startAt]. A streamed clip whose
+  /// file has gone throws a `NotFoundFailure`; a voice already playing it
+  /// plays on.
   AudioVoice play(
     AudioClip clip, {
     double volume = 1,

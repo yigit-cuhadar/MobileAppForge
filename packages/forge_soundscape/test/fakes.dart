@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:clock/clock.dart';
+import 'package:forge_core/forge_core.dart';
 import 'package:forge_soundscape/forge_soundscape.dart';
 import 'package:forge_soundscape/src/soundscape_audio.dart';
 
@@ -22,8 +23,8 @@ class FakeSession implements SoundscapeSession {
   }
 }
 
-/// Like flutter_soloud, a second load of a loaded file gives the same clip,
-/// and unloading a clip that is not loaded is an error.
+/// A second load of a loaded file gives the same clip, and unloading a clip
+/// that is not loaded is an error: a file loaded twice shows.
 class FakeAudio implements SoundscapeAudio {
   FakeAudio(this.session);
 
@@ -31,11 +32,11 @@ class FakeAudio implements SoundscapeAudio {
   final failing = <String>{};
   final failUnload = <String>{};
 
-  /// Loads of these assets wait until completed.
+  /// Loads of these paths wait until completed.
   final held = <String, Completer<void>>{};
   final loads = <String>[];
 
-  /// The assets loaded streamed.
+  /// The paths loaded streamed.
   final streamed = <String>{};
   final _clips = <String, FakeClip>{};
   final buses = <FakeBus>[];
@@ -77,21 +78,21 @@ class FakeAudio implements SoundscapeAudio {
   }
 
   @override
-  Future<AudioClip> load(String asset, {required bool streamed}) async {
-    loads.add(asset);
-    if (streamed) this.streamed.add(asset);
-    await held[asset]?.future;
-    if (failing.contains(asset)) throw StateError('No $asset');
-    return _clips[asset] ??= FakeClip(asset, const Duration(seconds: 30));
+  Future<AudioClip> load(String path, {required bool streamed}) async {
+    loads.add(path);
+    if (streamed) this.streamed.add(path);
+    await held[path]?.future;
+    if (failing.contains(path)) throw NotFoundFailure('No $path');
+    return _clips[path] ??= FakeClip(path, const Duration(seconds: 30));
   }
 
   @override
   Future<void> unload(AudioClip clip) async {
-    final asset = (clip as FakeClip).asset;
-    if (!identical(_clips.remove(asset), clip)) {
-      throw StateError('$asset unloaded twice');
+    final path = (clip as FakeClip).path;
+    if (!identical(_clips.remove(path), clip)) {
+      throw StateError('$path unloaded twice');
     }
-    if (failUnload.contains(asset)) throw StateError('Unloading $asset');
+    if (failUnload.contains(path)) throw StateError('Unloading $path');
   }
 
   @override
@@ -107,9 +108,9 @@ class FakeAudio implements SoundscapeAudio {
 }
 
 class FakeClip implements AudioClip {
-  FakeClip(this.asset, this.length);
+  FakeClip(this.path, this.length);
 
-  final String asset;
+  final String path;
 
   @override
   final Duration length;
@@ -140,7 +141,7 @@ class FakeBus implements AudioBus {
   }) {
     if (_audio.failPlay) throw StateError('No voice');
     final voice = FakeVoice(
-      (clip as FakeClip).asset,
+      (clip as FakeClip).path,
       clock.now(),
       volume: volume,
       pan: pan,
@@ -160,7 +161,7 @@ class FakeBus implements AudioBus {
 
 class FakeVoice implements AudioVoice {
   FakeVoice(
-    this.asset,
+    this.path,
     this.at, {
     required this.volume,
     required this.pan,
@@ -168,7 +169,7 @@ class FakeVoice implements AudioVoice {
     required this.startAt,
   });
 
-  final String asset;
+  final String path;
   final DateTime at;
   final double pan;
   final bool looping;

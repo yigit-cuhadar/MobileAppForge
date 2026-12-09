@@ -6,8 +6,11 @@
 /// - [SoundLayer]: a [LoopLayer] crossfades at random between seamless
 ///   takes so no cycle is heard; a [ScatterLayer] plays one of many
 ///   one-shots at random gaps, volumes and pans, never the same one twice
-///   running. The app builds them from its own manifest; files are asset
-///   keys, OGG or FLAC.
+///   running. The app builds them from its own manifest; files are
+///   absolute paths of OGG Vorbis or FLAC files on the device. Loop takes
+///   stream from disk; one-shots load into memory. A missing file fails
+///   the call that loads it with a `NotFoundFailure`; one that goes while
+///   playing is skipped at its layer's next turn, and logged.
 /// - [SoundscapeEngine] plays a list of [MixLayer]s: [SoundscapeEngine.play],
 ///   [SoundscapeEngine.add], [SoundscapeEngine.remove],
 ///   [SoundscapeEngine.setVolume], [SoundscapeEngine.setTimer],
@@ -60,14 +63,14 @@
 ///   scatter layer's silences, and the 30-second fade at the end.
 /// - A phone call or another app's audio interrupting playback, and
 ///   playback coming back after it.
-/// - Crossfades between takes, and changes to the mix, without a click.
+/// - Crossfades between takes, a streamed take passing its end and
+///   looping, and changes to the mix, without a click or a gap.
 /// - Android with the screen off: playback lasting the night under
 ///   [PlaybackService], its notification, and a start refused from the
 ///   background.
-/// - Memory: files load whole into memory, decoded. The memory of a theme
-///   of four to six layers playing in the background is measured with the
-///   app's own files; if it is too much, loop takes stream from disk
-///   (`LoadMode.disk`) instead.
+/// - A full mix of streamed stereo takes, nine layers, playing through the
+///   night with the phone locked: no dropout when a take loops or a
+///   crossfade opens a file, and its memory and battery.
 library;
 
 export 'src/playback_service.dart';

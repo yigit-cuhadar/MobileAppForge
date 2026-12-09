@@ -27,16 +27,16 @@ sealed class LayerPlayer {
     Random random,
   ) async {
     final clips = await settleAll([
-      for (final a in _assets(layer))
+      for (final a in _paths(layer))
         cache.acquire(a, streamed: layer is LoopLayer),
-    ], (i, _) => cache.release(_assets(layer)[i]));
+    ], (i, _) => cache.release(_paths(layer)[i]));
     return switch (layer) {
       LoopLayer() => _LoopPlayer(layer, audio, cache, clips, random),
       ScatterLayer() => _ScatterPlayer(layer, audio, cache, clips, random),
     };
   }
 
-  static List<String> _assets(SoundLayer layer) => switch (layer) {
+  static List<String> _paths(SoundLayer layer) => switch (layer) {
     LoopLayer(:final takes) => takes,
     ScatterLayer(:final shots) => shots,
   };
@@ -90,11 +90,11 @@ sealed class LayerPlayer {
     } catch (e, s) {
       Log.e('forge_soundscape', 'Closing ${layer.id}', e, s);
     }
-    for (final asset in _assets(layer)) {
+    for (final path in _paths(layer)) {
       try {
-        await _cache.release(asset);
+        await _cache.release(path);
       } catch (e, s) {
-        Log.e('forge_soundscape', 'Releasing $asset', e, s);
+        Log.e('forge_soundscape', 'Releasing $path', e, s);
       }
     }
   }
