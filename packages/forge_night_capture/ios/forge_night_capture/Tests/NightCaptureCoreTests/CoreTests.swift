@@ -182,4 +182,13 @@ final class SoundKindTests: XCTestCase {
     XCTAssertNil(SoundKind.recognised(["snoring": 0.59, "dog": 0.99]))
     XCTAssertNil(SoundKind.recognised([:]))
   }
+
+  func testEveryKindHeardWithItsMostConfidentLabel() {
+    XCTAssertEqual(
+      SoundKind.heard([
+        "snoring": 0.8, "cough": 0.59, "speech": 0.6, "whispering": 0.7, "dog": 0.99,
+      ]),
+      [.snoring: 0.8, .speech: 0.7])
+    XCTAssertEqual(SoundKind.heard(["snoring": 0.3, "dog": 0.9]), [:])
+  }
 }

@@ -178,7 +178,7 @@ void main() {
         if (call.method == method) (call.arguments as Map)['id'] as String,
     ];
 
-    test('streams the level heard', () async {
+    test('streams the level heard, without kinds as Android sends', () async {
       final moments = <Listening>[];
       final subscription = capture.listen().listen(moments.add);
       await pumpEventQueue();
@@ -187,6 +187,28 @@ void main() {
       await heard(id, -30);
       await heard(id, -120);
       expect(moments.map((m) => m.level), [-42.5, -30, -120]);
+      expect(moments.map((m) => m.kinds), everyElement(isEmpty));
+      await subscription.cancel();
+    });
+
+    test('streams the kinds heard with their confidence', () async {
+      final moments = <Listening>[];
+      final subscription = capture.listen().listen(moments.add);
+      await pumpEventQueue();
+      final id = ids('listen').single;
+      Future<Object?> heardKinds(double level, Map<String, Object?> kinds) =>
+          fromPlatform('heard', {'id': id, 'level': level, 'kinds': kinds});
+      expect(await heardKinds(-31.5, {'snoring': 0.82}), isTrue);
+      await heardKinds(-25, {'speech': 0.7, 'cough': 1});
+      await heardKinds(-60, {});
+      await heardKinds(-40, {'noise': 0.9, 'dog': 0.95});
+      expect(moments.map((m) => m.level), [-31.5, -25, -60, -40]);
+      expect(moments.map((m) => m.kinds), [
+        {HeardKind.snoring: 0.82},
+        {HeardKind.speech: 0.7, HeardKind.cough: 1.0},
+        isEmpty,
+        isEmpty,
+      ]);
       await subscription.cancel();
     });
 

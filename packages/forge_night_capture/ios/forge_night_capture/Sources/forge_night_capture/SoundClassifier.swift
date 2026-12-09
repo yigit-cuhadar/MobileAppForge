@@ -3,28 +3,39 @@ import Foundation
 import NightCaptureCore
 import SoundAnalysis
 
+/// A classifier whose request also classifies a live stream, for
+/// listening.
+protocol RequestingSoundClassifier: SoundClassifier {
+  func request() throws -> SNClassifySoundRequest
+}
+
+extension RequestingSoundClassifier {
+  func confidences(of url: URL) throws -> [String: Double] {
+    try highestConfidences(of: url, request: request())
+  }
+}
+
 /// Apple's built-in classifier (`.version1`), the morning pass's model
-/// unless the app gives one ([CoreMLSoundClassifier]). It fails while the
-/// app records and needs the GPU, which iOS refuses in the background, so
-/// it runs only after the microphone is off and while the app is active.
-struct AppleSoundClassifier: SoundClassifier {
+/// unless the app gives one ([CoreMLSoundClassifier]). It fails on a file
+/// while the app records and needs the GPU, which iOS refuses in the
+/// background, so /// the morning pass runs it only after the microphone is off and while
+/// the app is active. Listening runs it on its stream, in the foreground.
+struct AppleSoundClassifier: RequestingSoundClassifier {
   let model = "apple-sound-v1"
 
   static func labels() throws -> [String] {
     try SNClassifySoundRequest(classifierIdentifier: .version1).knownClassifications
   }
 
-  func confidences(of url: URL) throws -> [String: Double] {
-    try highestConfidences(of: url) {
-      try SNClassifySoundRequest(classifierIdentifier: .version1)
-    }
+  func request() throws -> SNClassifySoundRequest {
+    try SNClassifySoundRequest(classifierIdentifier: .version1)
   }
 }
 
 /// A sound classifier model the app gives as a `.mlmodel` file (a Create
 /// ML sound classifier, or one shaped like it), compiled when created. Its
 /// labels name the kinds as Apple's do (`snoring`, `cough`, `speech`).
-struct CoreMLSoundClassifier: SoundClassifier {
+struct CoreMLSoundClassifier: RequestingSoundClassifier {
   let model: String
   private let compiled: MLModel
 
@@ -35,18 +46,18 @@ struct CoreMLSoundClassifier: SoundClassifier {
     compiled = try MLModel(contentsOf: url)
   }
 
-  func confidences(of url: URL) throws -> [String: Double] {
-    try highestConfidences(of: url) { try SNClassifySoundRequest(mlModel: compiled) }
+  func request() throws -> SNClassifySoundRequest {
+    try SNClassifySoundRequest(mlModel: compiled)
   }
 }
 
 /// The highest confidence of each label across the windows of [url].
 private func highestConfidences(
-  of url: URL, request: () throws -> SNClassifySoundRequest
+  of url: URL, request: SNClassifySoundRequest
 ) throws -> [String: Double] {
   let analyzer = try SNAudioFileAnalyzer(url: url)
   let observer = HighestConfidences()
-  try analyzer.add(try request(), withObserver: observer)
+  try analyzer.add(request, withObserver: observer)
   analyzer.analyze()
   if let error = observer.error { throw error }
   return observer.highest

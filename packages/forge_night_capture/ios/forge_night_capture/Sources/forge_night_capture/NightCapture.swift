@@ -76,16 +76,18 @@ final class NightCapture: @unchecked Sendable {
     finish(path, writeEnd: true, done)
   }
 
-  /// Starts the foreground listening [id] ([LiveListener]). Refused while
-  /// a night records, any morning pass runs, or another listening is on.
+  /// Starts the foreground listening [id] ([LiveListener]), classifying
+  /// with the model the next morning pass would use. Refused while a night
+  /// records, any morning pass runs, or another listening is on.
   @MainActor func listen(
     id: String,
-    emit: @escaping (_ level: Double) -> Void,
+    emit: @escaping (_ level: Double, _ kinds: [SoundKind: Double]) -> Void,
     failed: @escaping (CaptureError) -> Void
   ) throws {
     guard Self.microphoneGranted else { throw CaptureError.microphoneDenied }
     guard use.mayListen else { throw CaptureError.alreadyRunning }
-    let listener = LiveListener(emit: emit) { [weak self] error in
+    let listener = LiveListener(classifier: Self.classifier(soundModel), emit: emit) {
+      [weak self] error in
       guard let self, self.use.stopListening(id: id) else { return }
       self.listener = nil
       failed(error)
@@ -227,7 +229,9 @@ final class NightCapture: @unchecked Sendable {
   }
 
   /// The app's model, or Apple's when there is none or it fails to load.
-  private static func classifier(_ model: (id: String, path: String)?) -> SoundClassifier {
+  private static func classifier(_ model: (id: String, path: String)?)
+    -> RequestingSoundClassifier
+  {
     guard let model else { return AppleSoundClassifier() }
     do {
       return try CoreMLSoundClassifier(model: model.id, path: model.path)
