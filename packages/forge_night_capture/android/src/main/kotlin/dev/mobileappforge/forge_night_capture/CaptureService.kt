@@ -19,8 +19,8 @@ import android.os.IBinder
  * while the app is visible, and runs it without a time limit.
  */
 class CaptureService : Service() {
-    /** The notification's words, from the app. */
-    internal class Notice(val channelName: String, val title: String, val text: String?)
+    /** The notification's words and small icon (a drawable's id), from the app. */
+    internal class Notice(val channelName: String, val title: String, val text: String?, val icon: Int)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -30,6 +30,7 @@ class CaptureService : Service() {
                 intent?.getStringExtra(CHANNEL) ?: "",
                 intent?.getStringExtra(TITLE) ?: "",
                 intent?.getStringExtra(TEXT),
+                intent?.getIntExtra(ICON, 0) ?: 0,
             ),
         )
         try {
@@ -63,7 +64,7 @@ class CaptureService : Service() {
             PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
         }
         return builder
-            .setSmallIcon(applicationInfo.icon)
+            .setSmallIcon(notice.icon)
             .setContentTitle(notice.title)
             .setContentText(notice.text)
             .setContentIntent(open)
@@ -75,6 +76,7 @@ class CaptureService : Service() {
         private const val CHANNEL = "channel"
         private const val TITLE = "title"
         private const val TEXT = "text"
+        private const val ICON = "icon"
         private const val CHANNEL_ID = "forge_night_capture_night"
         private const val NOTIFICATION_ID = 7302
 
@@ -84,6 +86,7 @@ class CaptureService : Service() {
                 .putExtra(CHANNEL, notice.channelName)
                 .putExtra(TITLE, notice.title)
                 .putExtra(TEXT, notice.text)
+                .putExtra(ICON, notice.icon)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
             } else {

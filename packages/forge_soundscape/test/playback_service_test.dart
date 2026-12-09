@@ -28,13 +28,19 @@ void main() {
     () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       const service = PlaybackService();
-      await service.start(channelName: 'Sounds', title: 'Rain', text: 'On');
+      await service.start(
+        channelName: 'Sounds',
+        title: 'Rain',
+        text: 'On',
+        androidIcon: 'ic_notification',
+      );
       await service.stop();
       expect(calls.map((c) => c.method), ['startService', 'stopService']);
       expect(calls.first.arguments, {
         'channel': 'Sounds',
         'title': 'Rain',
         'text': 'On',
+        'icon': 'ic_notification',
       });
     },
   );
@@ -42,7 +48,11 @@ void main() {
   test('elsewhere, does nothing', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     const service = PlaybackService();
-    await service.start(channelName: 'Sounds', title: 'Rain');
+    await service.start(
+      channelName: 'Sounds',
+      title: 'Rain',
+      androidIcon: 'ic_notification',
+    );
     await service.stop();
     expect(calls, isEmpty);
   });
@@ -54,7 +64,11 @@ void main() {
       (call) async => throw PlatformException(code: 'notAllowed'),
     );
     await expectLater(
-      const PlaybackService().start(channelName: 'Sounds', title: 'Rain'),
+      const PlaybackService().start(
+        channelName: 'Sounds',
+        title: 'Rain',
+        androidIcon: 'ic_notification',
+      ),
       throwsA(
         isA<PlatformException>().having((e) => e.code, 'code', 'notAllowed'),
       ),

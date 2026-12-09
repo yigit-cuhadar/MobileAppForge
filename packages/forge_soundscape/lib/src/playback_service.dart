@@ -18,18 +18,24 @@ class PlaybackService {
 
   /// Starts the service, or updates its notification: [title] and [text]
   /// in a quiet notification channel named [channelName], which Android
-  /// shows in the app's notification settings. Throws a
-  /// [PlatformException] `notAllowed` when the system refuses it.
+  /// shows in the app's notification settings, with the small icon
+  /// [androidIcon]: the drawable resource name, such as `ic_notification`
+  /// for `res/drawable/ic_notification.xml`, white on transparent, as
+  /// Android draws only its shape. Throws a [PlatformException]
+  /// `notAllowed` when the system refuses it, `badArguments` when the app
+  /// has no such drawable.
   Future<void> start({
     required String channelName,
     required String title,
     String? text,
+    required String androidIcon,
   }) async {
     if (!_android) return;
     await _channel.invokeMethod<void>('startService', {
       'channel': channelName,
       'title': title,
       'text': text,
+      'icon': androidIcon,
     });
   }
 

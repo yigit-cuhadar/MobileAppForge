@@ -11,10 +11,11 @@ enum class AlarmPhase(val channelName: String) {
 }
 
 /**
- * The ringing notification's texts, as the app passed them, and the name of
- * its notification channel in the system's settings.
+ * The ringing notification's texts, as the app passed them, the name of its
+ * notification channel in the system's settings, and the drawable resource
+ * name of its small icon.
  */
-data class AlarmLook(val title: String, val snooze: String, val stop: String, val channel: String)
+data class AlarmLook(val title: String, val snooze: String, val stop: String, val channel: String, val icon: String)
 
 /**
  * The tone the alarm loops: a Flutter asset of the app, and how long its
@@ -195,6 +196,7 @@ data class AlarmRecord(
         put("snoozeLabel", look.snooze)
         put("stopLabel", look.stop)
         put("channel", look.channel)
+        put("icon", look.icon)
         put("tone", tone.asset)
         put("ramp", tone.ramp)
         put("fireAt", fireAt)
@@ -232,6 +234,7 @@ data class AlarmRecord(
                     string("snoozeLabel") ?: return null,
                     string("stopLabel") ?: return null,
                     string("channel") ?: return null,
+                    string("icon") ?: return null,
                 ),
                 tone = AlarmTone(string("tone") ?: return null, long("ramp") ?: return null),
                 fireAt = long("fireAt") ?: return null,

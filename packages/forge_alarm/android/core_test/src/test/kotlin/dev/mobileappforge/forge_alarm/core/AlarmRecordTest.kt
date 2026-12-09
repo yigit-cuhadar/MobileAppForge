@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 /** Ported from iOS's AlarmRecordTests: both platforms move the record alike. */
 class AlarmRecordTest {
     private val at = 1_800_000_000_000L
-    private val look = AlarmLook("t", "z", "s", "c")
+    private val look = AlarmLook("t", "z", "s", "c", "i")
     private val tone = AlarmTone("assets/tone.wav", 60_000)
 
     private fun s(seconds: Long) = seconds * 1000

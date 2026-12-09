@@ -21,8 +21,8 @@ import io.flutter.plugin.common.PluginRegistry
 /**
  * Channels as on iOS: `forge_alarm` ("notifications",
  * "requestNotifications", "openSettings", "schedule" ({at, window, snooze,
- * snoozeLimit, snoozeUntil, title, snoozeLabel, stopLabel, channel, tone,
- * ramp}), "ringNow", "snooze", "cancel", "status") and the event channel
+ * snoozeLimit, snoozeUntil, title, snoozeLabel, stopLabel, channel, icon,
+ * tone, ramp}), "ringNow", "snooze", "cancel", "status") and the event channel
  * `forge_alarm/status`, which sends the status at once and on every change.
  * Failures carry the codes of Dart's `AlarmError`.
  *
@@ -99,10 +99,11 @@ class ForgeAlarmPlugin :
         val snoozeLabel = call.argument<String>("snoozeLabel")
         val stopLabel = call.argument<String>("stopLabel")
         val channelName = call.argument<String>("channel")
+        val icon = call.argument<String>("icon")
         val tone = call.argument<String>("tone")
         val ramp = call.argument<Number>("ramp")?.toLong()
         if (at == null || snooze == null || title == null || snoozeLabel == null ||
-            stopLabel == null || channelName == null || tone == null || ramp == null
+            stopLabel == null || channelName == null || icon == null || tone == null || ramp == null
         ) {
             return result.error("badArguments", null, null)
         }
@@ -113,7 +114,7 @@ class ForgeAlarmPlugin :
                 snooze = snooze,
                 snoozeLimit = call.argument<Number>("snoozeLimit")?.toInt(),
                 snoozeUntil = call.argument<Number>("snoozeUntil")?.toLong(),
-                look = AlarmLook(title, snoozeLabel, stopLabel, channelName),
+                look = AlarmLook(title, snoozeLabel, stopLabel, channelName, icon),
                 tone = AlarmTone(tone, ramp),
             ) { context.assets.open(flutterAssets.getAssetFilePathByName(tone)) }
         }

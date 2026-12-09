@@ -65,7 +65,11 @@
 /// - asks for `POST_NOTIFICATIONS` (Android 13 and later), else the
 ///   service's notification is not shown, though the night records;
 /// - excludes the night folder from backup in its own rules
-///   (`android:dataExtractionRules`).
+///   (`android:dataExtractionRules`);
+/// - has the notification's small icon [CaptureNotification.androidIcon]:
+///   a white-on-transparent drawable at `res/drawable/<androidIcon>.xml`
+///   (or `.png`), kept from resource shrinking by `res/raw/keep.xml`:
+///   `<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/<androidIcon>"/>`.
 library;
 
 export 'src/night_capture.dart';

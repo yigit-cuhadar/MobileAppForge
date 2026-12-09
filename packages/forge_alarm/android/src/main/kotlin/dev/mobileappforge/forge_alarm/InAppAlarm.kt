@@ -115,6 +115,10 @@ internal object InAppAlarm {
 
     // The alarm
 
+    /** The id of the app's drawable named [name]; 0 when it has none. */
+    @SuppressLint("DiscouragedApi") // The app names its icon, as forge_notifications takes it.
+    fun drawable(name: String): Int = context.resources.getIdentifier(name, "drawable", context.packageName)
+
     /**
      * Sets the alarm, replacing any alarm set before, ringing or not. The
      * tone, read from [source], is copied first: an unreadable one fails
@@ -133,6 +137,7 @@ internal object InAppAlarm {
         if (!alarms().canScheduleExactAlarms()) {
             throw AlarmFailure("failed", "Exact alarms are not allowed: declare USE_EXACT_ALARM")
         }
+        if (drawable(look.icon) == 0) throw AlarmFailure("failed", "No drawable ${look.icon}")
         val copy = File(toneFile.path + ".new")
         try {
             copy.parentFile?.mkdirs()

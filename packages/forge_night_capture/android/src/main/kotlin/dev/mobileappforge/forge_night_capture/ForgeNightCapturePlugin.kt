@@ -1,6 +1,7 @@
 package dev.mobileappforge.forge_night_capture
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Application
 import android.content.Context
@@ -57,6 +58,10 @@ class ForgeNightCapturePlugin :
         current?.takeIf { it.owner === this }?.let { stopListening(it.id) }
     }
 
+    /** The id of the app's drawable named [name]; 0 when it has none. */
+    @SuppressLint("DiscouragedApi") // The app names its icon, as forge_notifications takes it.
+    private fun drawable(name: String): Int = context.resources.getIdentifier(name, "drawable", context.packageName)
+
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "microphoneGranted" -> result.success(granted())
@@ -66,10 +71,14 @@ class ForgeNightCapturePlugin :
                     ?: return result.error("badArguments", "No folder", null)
                 val notice = call.argument<Map<String, Any?>>("notification")
                     ?: return result.error("badArguments", "No notification", null)
+                val iconName = notice["icon"] as? String ?: ""
+                val icon = drawable(iconName)
+                if (icon == 0) return result.error("badArguments", "No drawable $iconName", null)
                 val notification = CaptureService.Notice(
                     notice["channel"] as? String ?: "",
                     notice["title"] as? String ?: "",
                     notice["text"] as? String,
+                    icon,
                 )
                 NightCapture.start(folder, notification) { outcome ->
                     outcome.fold(result::success) { result.fail(it) }

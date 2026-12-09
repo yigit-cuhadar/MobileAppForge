@@ -13,6 +13,7 @@ void main() {
     snooze: 'Snooze',
     stop: 'Stop',
     channel: 'Alarm',
+    androidIcon: 'ic_notification',
   );
   const tone = AlarmTone(asset: 'assets/tone.wav', ramp: Duration(seconds: 45));
   final messenger =
@@ -61,6 +62,7 @@ void main() {
           'snoozeLabel': 'Snooze',
           'stopLabel': 'Stop',
           'channel': 'Alarm',
+          'icon': 'ic_notification',
           'tone': 'assets/tone.wav',
           'ramp': 45000,
         });
