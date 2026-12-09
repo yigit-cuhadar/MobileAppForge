@@ -52,19 +52,30 @@ final class ScatterLayer extends SoundLayer {
 
 /// A [layer] in a mix at [volume], 0 to 1.
 final class MixLayer extends Equatable {
-  MixLayer(this.layer, this.volume) {
+  MixLayer(this.layer, this.volume, {this.gapScale = 1}) {
     if (volume < 0 || volume > 1) {
       throw ArgumentError.value(volume, 'volume', 'not in 0..1');
+    }
+    if (!gapScale.isFinite || gapScale <= 0) {
+      throw ArgumentError.value(gapScale, 'gapScale', 'not above zero');
     }
   }
 
   final SoundLayer layer;
   final double volume;
 
+  /// Multiplies a [ScatterLayer]'s gaps: at 2 its shots come half as
+  /// often. A [LoopLayer] ignores it.
+  final double gapScale;
+
   String get id => layer.id;
 
-  MixLayer withVolume(double volume) => MixLayer(layer, volume);
+  MixLayer withVolume(double volume) =>
+      MixLayer(layer, volume, gapScale: gapScale);
+
+  MixLayer withGapScale(double gapScale) =>
+      MixLayer(layer, volume, gapScale: gapScale);
 
   @override
-  List<Object?> get props => [layer, volume];
+  List<Object?> get props => [layer, volume, gapScale];
 }

@@ -390,6 +390,91 @@ void main() {
       });
     });
 
+    test('plays its shots apart by its gap scale', () {
+      run((async) {
+        play(async, [MixLayer(_thunder, 1, gapScale: 4)]);
+        async.elapse(_m * 120);
+
+        final shots = audio.buses.single.voices;
+        expect(shots.length, greaterThan(10));
+        for (var i = 1; i < shots.length; i++) {
+          final gap = shots[i].at.difference(shots[i - 1].at);
+          expect(gap, greaterThanOrEqualTo(_s * 80));
+          expect(gap, lessThanOrEqualTo(_s * 360));
+        }
+      });
+    });
+
+    test('rescales the waiting shot when its gap scale changes', () {
+      run((async) {
+        play(async, [MixLayer(_thunder, 1, gapScale: 10)]);
+        final bus = audio.buses.single;
+        while (bus.voices.isEmpty) {
+          async.elapse(_s);
+        }
+        final last = bus.voices.single;
+
+        // A drag through many values plays no shot for any of them.
+        for (final scale in [8.0, 5.0, 2.0, 1.0]) {
+          expect(
+            settle(async, engine.setGapScale('thunder', scale)),
+            isA<Ok<void>>(),
+          );
+          async.elapse(_s);
+        }
+        expect(bus.voices, [last]);
+        expect(engine.state.mix, [MixLayer(_thunder, 1, gapScale: 1)]);
+
+        // The 200 to 900 s wait left is now a tenth: the shot it led to
+        // plays within 90 s, and still 20 s or more after the last.
+        async.elapse(_s * 86);
+        expect(bus.voices, hasLength(2));
+        final next = bus.voices[1];
+        expect(next.path, isNot(last.path));
+        expect(next.at.difference(last.at), greaterThanOrEqualTo(_s * 20));
+      });
+    });
+
+    test('keeps the waiting shot clear of the last one', () {
+      run((async) {
+        play(async, [MixLayer(_thunder, 1, gapScale: 10)]);
+        final bus = audio.buses.single;
+        while (bus.voices.isEmpty) {
+          async.elapse(_s);
+        }
+        final last = bus.voices.single;
+
+        settle(async, engine.setGapScale('thunder', 0.1));
+        async.elapse(_m * 2);
+
+        final next = bus.voices[1];
+        expect(next.at.difference(last.at), greaterThanOrEqualTo(_s * 2));
+        for (var i = 2; i < bus.voices.length; i++) {
+          final gap = bus.voices[i].at.difference(bus.voices[i - 1].at);
+          expect(gap, greaterThanOrEqualTo(_s * 2));
+          expect(gap, lessThanOrEqualTo(_s * 9));
+        }
+      });
+    });
+
+    test('takes a new gap scale from play without starting again', () {
+      run((async) {
+        play(async, [MixLayer(_thunder, 1)]);
+        async.elapse(_m * 5);
+        final bus = audio.buses.single;
+        final count = bus.voices.length;
+
+        play(async, [MixLayer(_thunder, 1, gapScale: 0.1)]);
+        async.elapse(_m * 2);
+
+        expect(audio.buses, [bus]);
+        expect(bus.closed, isFalse);
+        expect(audio.loads, hasLength(12));
+        expect(bus.voices.length, greaterThan(count + 10));
+        expect(engine.state.mix, [MixLayer(_thunder, 1, gapScale: 0.1)]);
+      });
+    });
+
     test('refuses gaps that are not a positive range', () {
       expect(
         () => ScatterLayer('x', shots: const ['a'], minGap: _s, maxGap: _s * 0),
@@ -436,6 +521,35 @@ void main() {
         expect(engine.state.status, SoundscapeStatus.stopped);
         expect(audio.calls, isEmpty);
         expect(audio.loads, isEmpty);
+      });
+    });
+
+    test('a gap scale leaves a loop layer and an unknown id alone', () {
+      run((async) {
+        play(async, [MixLayer(_rain, 1)]);
+        async.elapse(_m);
+        final voices = audio.buses.single.voices.length;
+        final fades = audio.buses.single.fades.length;
+
+        expect(settle(async, engine.setGapScale('rain', 3)), isA<Ok<void>>());
+        expect(settle(async, engine.setGapScale('wind', 3)), isA<Ok<void>>());
+        play(async, [MixLayer(_rain, 1, gapScale: 0.5)]);
+
+        expect(audio.buses, hasLength(1));
+        expect(audio.buses.single.voices, hasLength(voices));
+        expect(audio.buses.single.fades.length, fades + 1);
+        expect(engine.state.mix, [MixLayer(_rain, 1, gapScale: 0.5)]);
+      });
+    });
+
+    test('refuses a gap scale not above zero', () {
+      run((async) {
+        play(async, [MixLayer(_thunder, 0.5)]);
+        expect(
+          settle(async, engine.setGapScale('thunder', 0)),
+          isA<Err<void>>(),
+        );
+        expect(engine.state.mix, [MixLayer(_thunder, 0.5)]);
       });
     });
 
@@ -711,6 +825,25 @@ void main() {
         expect(audio.calls, isEmpty);
         expect(states, isEmpty);
       });
+    });
+  });
+
+  group('MixLayer', () {
+    test('refuses a gap scale that is not finite and above zero', () {
+      for (final scale in [0.0, -1.0, double.nan, double.infinity]) {
+        expect(
+          () => MixLayer(_thunder, 1, gapScale: scale),
+          throwsArgumentError,
+        );
+      }
+    });
+
+    test('carries its gap scale through a volume and into equality', () {
+      final layer = MixLayer(_thunder, 0.5, gapScale: 2);
+      expect(layer.withVolume(0.3), MixLayer(_thunder, 0.3, gapScale: 2));
+      expect(layer.withGapScale(3), MixLayer(_thunder, 0.5, gapScale: 3));
+      expect(layer, isNot(MixLayer(_thunder, 0.5)));
+      expect(MixLayer(_thunder, 0.5).gapScale, 1);
     });
   });
 

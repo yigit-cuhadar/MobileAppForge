@@ -6,7 +6,8 @@
 /// - [SoundLayer]: a [LoopLayer] crossfades at random between seamless
 ///   takes so no cycle is heard; a [ScatterLayer] plays one of many
 ///   one-shots at random gaps, volumes and pans, never the same one twice
-///   running. The app builds them from its own manifest; files are
+///   running; a [MixLayer.gapScale] spaces its shots further apart or
+///   closer, live. The app builds them from its own manifest; files are
 ///   absolute paths of OGG Vorbis or FLAC files on the device. Loop takes
 ///   stream from disk; one-shots load into memory. A file that cannot be
 ///   opened (missing, or unreadable, as under iOS data protection while
@@ -17,9 +18,10 @@
 ///   logged.
 /// - [SoundscapeEngine] plays a list of [MixLayer]s: [SoundscapeEngine.play],
 ///   [SoundscapeEngine.add], [SoundscapeEngine.remove],
-///   [SoundscapeEngine.setVolume], [SoundscapeEngine.setTimer],
-///   [SoundscapeEngine.stop], and [SoundscapeEngine.states]. Every call
-///   that can fail returns a `Result`.
+///   [SoundscapeEngine.setVolume], [SoundscapeEngine.setGapScale],
+///   [SoundscapeEngine.setTimer], [SoundscapeEngine.stop], and
+///   [SoundscapeEngine.states]. Every call that can fail returns a
+///   `Result`.
 /// - [SoundscapeSession]: the OS audio session, which the app implements.
 /// - [SoundscapeTiming]: the timer's and a stop's fades.
 /// - [PlaybackService]: on Android, the foreground service that keeps the
