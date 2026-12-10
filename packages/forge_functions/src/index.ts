@@ -35,11 +35,15 @@
  *   appSettingsHistoryFunction (AppSettingsConfig, SettingKeys, KeySpec):
  *   edit the app's Remote Config keys.
  * - adminListUsersFunction and the other admin*Function (AdminUsersConfig,
- *   UserExtras): the panel's Users pages.
+ *   UserExtras): the panel's Users pages. adminSyncPremiumFunction
+ *   rewrites a user's entitlement from RevenueCat, as the webhook does
+ *   after each event; a grant or revoke rewrites it too.
  * - dashboardNightlyFunction, dashboardRangeFunction and
  *   dashboardRefreshFunction (DashboardConfig, DashboardProject,
  *   ReportMetrics and the other report types): reports from the BigQuery
  *   exports of Analytics and Crashlytics and from RevenueCat.
+ *   dashboardBillingFunction lists the latest refunds and billing issues
+ *   in `revenueEvents`.
  * - requireAdmin and NOT_ADMIN, for the app's own admin callables.
  *
  * Every admin callable refuses a caller without the `admin` custom claim.
@@ -54,12 +58,15 @@
  * - deleteAccountFunction: `apple.keySecret`, the Sign in with Apple .p8.
  * - revenueCatWebhookFunction: `authorizationSecret`, the exact
  *   `Authorization` header set on the webhook in RevenueCat, and
- *   `revenueCat.apiKeySecret`, a RevenueCat API v2 secret key.
+ *   `revenueCat.apiKeySecret`, a RevenueCat API v2 secret key with
+ *   `customer_information:customers:read` and
+ *   `customer_information:subscriptions:read`, with which it reads the
+ *   customer after each event.
  * - The admin*Function callables, dashboardNightlyFunction and
  *   dashboardRefreshFunction: `revenueCat.apiKeySecret`, when their config
  *   has `revenueCat`. Without it they need no secret, the dashboard takes
- *   no revenue, and the app exports neither adminGrantPremiumFunction nor
- *   adminRevokePremiumFunction.
+ *   no revenue, and the app exports none of adminGrantPremiumFunction,
+ *   adminRevokePremiumFunction and adminSyncPremiumFunction.
  * - sendSupportReplyFunction: `passwordSecret`, the Gmail app password of
  *   `from`.
  *
@@ -114,6 +121,7 @@ export {
   adminListUsersFunction,
   adminRevokePremiumFunction,
   adminSetAdminFunction,
+  adminSyncPremiumFunction,
 } from "./users/functions";
 
 export { DayRange } from "./dashboard/dates";
@@ -130,6 +138,7 @@ export {
 export { DashboardCollections, DashboardConfig } from "./dashboard/run";
 export { DashboardProject, Warehouse } from "./dashboard/warehouse";
 export {
+  dashboardBillingFunction,
   dashboardNightlyFunction,
   dashboardRangeFunction,
   dashboardRefreshFunction,

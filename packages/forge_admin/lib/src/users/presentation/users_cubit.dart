@@ -101,6 +101,32 @@ class UsersCubit extends Cubit<UsersState> {
     );
   }
 
+  /// Shows a loaded user's server Premium in their row, as a user's page
+  /// read it, so a grant, revoke or sync there shows in the list.
+  void serverPremium(String uid, {required bool premium}) {
+    final users = state.users;
+    if (users == null) return;
+    if (!users.any((u) => u.uid == uid && u.premium != premium)) return;
+    emit(
+      _copy(
+        users: [
+          for (final u in users)
+            u.uid == uid
+                ? UserRow(
+                    uid: u.uid,
+                    email: u.email,
+                    guest: u.guest,
+                    premium: premium,
+                    signedUp: u.signedUp,
+                    platform: u.platform,
+                    data: u.data,
+                  )
+                : u,
+        ],
+      ),
+    );
+  }
+
   UsersState _copy({
     List<UserRow>? users,
     bool? loadingMore,

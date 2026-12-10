@@ -9,8 +9,8 @@ import '../domain/dashboard.dart';
 import 'dashboard_maps.dart';
 
 /// Reads [DashboardSetup.collection], which only admins may read, and
-/// calls the admin-only range and refresh callables (forge_functions'
-/// `dashboard`).
+/// calls the admin-only range, refresh and billing callables
+/// (forge_functions' `dashboard`).
 class FirestoreAdminDashboardRepository implements AdminDashboardRepository {
   FirestoreAdminDashboardRepository(
     this._firestore,
@@ -77,6 +77,16 @@ class FirestoreAdminDashboardRepository implements AdminDashboardRepository {
     final data = result.data;
     if (data is! Map) throw UnknownFailure('unexpected result: $data');
     return DashboardMaps.status(data);
+  }, mapper: _mapError);
+
+  @override
+  Future<Result<List<BillingEvent>>> billing() => guard(() async {
+    final result = await _functions
+        .httpsCallable(_setup.billingFunction!)
+        .call<Object?>();
+    final data = result.data;
+    if (data is! Map) throw UnknownFailure('unexpected result: $data');
+    return DashboardMaps.billing(data);
   }, mapper: _mapError);
 
   static T? _parse<T>(

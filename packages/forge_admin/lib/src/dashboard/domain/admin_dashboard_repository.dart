@@ -15,4 +15,7 @@ abstract interface class AdminDashboardRepository {
 
   /// Runs the nightly refresh now and answers with its status.
   Future<Result<DashboardStatus>> refresh();
+
+  /// The latest refunds and billing issues, newest first, read now.
+  Future<Result<List<BillingEvent>>> billing();
 }

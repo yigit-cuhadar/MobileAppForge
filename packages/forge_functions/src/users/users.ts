@@ -3,8 +3,17 @@ import { CallableRequest, HttpsError } from "firebase-functions/v2/https";
 
 import { requireAdmin } from "../admin";
 import { AccountStore, deleteUserData } from "../delete_account";
-import { NEVER_EXPIRES_MS } from "../revenuecat_webhook";
-import { Customer, PremiumGrants, RevenueCatError } from "./revenuecat_customers";
+import {
+  Customer,
+  PremiumGrants,
+  RevenueCatError,
+} from "../revenuecat_customers";
+import {
+  EntitlementStore,
+  NEVER_EXPIRES_MS,
+  StoredEntitlement,
+  planSync,
+} from "../revenuecat_webhook";
 
 /** `details.reason` of a refusal, which the panel maps on. */
 export const Reason = {
@@ -14,7 +23,7 @@ export const Reason = {
   ownAccount: "own-account",
   /** RevenueCat refused or failed; `details.status` is its HTTP status. */
   revenueCatFailed: "revenuecat-failed",
-  /** The app has no RevenueCat, so no Premium to grant or revoke. */
+  /** The app has no RevenueCat, so no Premium to grant, revoke or sync. */
   noRevenueCat: "no-revenuecat",
 } as const;
 
@@ -80,6 +89,8 @@ export interface UsersDeps {
   extras: UserExtras;
   /** Null when the app has no RevenueCat. */
   grants: PremiumGrants | null;
+  /** `entitlements`, as the webhook writes it. */
+  entitlements: EntitlementStore;
   account: AccountStore;
   nowMillis: number;
 }
@@ -331,20 +342,20 @@ const grantsOf = (deps: UsersDeps): PremiumGrants => {
   if (deps.grants === null) {
     throw new HttpsError(
       "failed-precondition",
-      "This app has no RevenueCat, so no Premium to grant or revoke.",
+      "This app has no RevenueCat, so no Premium to grant, revoke or sync.",
       { reason: Reason.noRevenueCat },
     );
   }
   return deps.grants;
 };
 
-const throughRevenueCat = async (
+const throughRevenueCat = async <T>(
   uid: string,
   action: string,
-  work: () => Promise<void>,
-) => {
+  work: () => Promise<T>,
+): Promise<T> => {
   try {
-    await work();
+    return await work();
   } catch (error) {
     logRevenueCat(`${action} failed`, uid, error);
     throw new HttpsError("unavailable", `RevenueCat: ${action} failed.`, {
@@ -353,6 +364,64 @@ const throughRevenueCat = async (
     });
   }
 };
+
+const serverPremiumOf = (stored: StoredEntitlement): ServerPremium => ({
+  premium: stored.premium,
+  expiresAtMillis: stored.expiresAtMs,
+  productId: stored.productId ?? null,
+  lastEventMillis: stored.lastEventMs === 0 ? null : stored.lastEventMs,
+});
+
+/**
+ * Rewrites `entitlements/{uid}` from RevenueCat's [customer]; the record,
+ * none when neither has Premium.
+ */
+const writeSynced = async (
+  deps: UsersDeps,
+  uid: string,
+  customer: Customer | null,
+): Promise<ServerPremium | null> => {
+  const plan = await deps.entitlements.apply([uid], (stored) =>
+    planSync(new Map([[uid, customer]]), stored, deps.nowMillis),
+  );
+  const written = plan.writes.get(uid);
+  return written ? serverPremiumOf(written) : null;
+};
+
+/**
+ * After a grant or revoke that went through, the server's record follows
+ * RevenueCat at once rather than on the webhook's event. Failing here
+ * fails nothing: the webhook's event catches up.
+ */
+const syncAfter = async (deps: UsersDeps, grants: PremiumGrants, uid: string) => {
+  try {
+    await writeSynced(deps, uid, await grants.customer(uid));
+  } catch (error) {
+    logRevenueCat("record sync after a change failed", uid, error);
+  }
+};
+
+/**
+ * Rewrites `entitlements/{uid}` from what RevenueCat knows of the user
+ * now, as the webhook does after each event; the record, none when
+ * neither RevenueCat nor the server has Premium for the user.
+ */
+export async function syncPremium(
+  auth: Auth,
+  data: unknown,
+  deps: UsersDeps,
+): Promise<{ server: ServerPremium | null }> {
+  const by = admin(auth);
+  const uid = uidOf(input(data));
+  const grants = grantsOf(deps);
+  await existing(deps, uid);
+  const customer = await throughRevenueCat(uid, "sync", () =>
+    grants.customer(uid),
+  );
+  const server = await writeSynced(deps, uid, customer);
+  logger.info("premium synced from revenuecat", { uid, by, server });
+  return { server };
+}
 
 /**
  * Grants promotional Premium for `data.duration` (week, month, year,
@@ -375,6 +444,7 @@ export async function grantPremium(
     grants.grant(uid, expiresAtMillis),
   );
   logger.info("premium granted", { uid, by, duration, expiresAtMillis });
+  await syncAfter(deps, grants, uid);
   return { expiresAtMillis };
 }
 
@@ -390,6 +460,7 @@ export async function revokePremium(
   await existing(deps, uid);
   await throughRevenueCat(uid, "revoke", () => grants.revoke(uid));
   logger.info("premium revoked", { uid, by });
+  await syncAfter(deps, grants, uid);
 }
 
 /**

@@ -2,8 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forge_core/forge_core.dart';
 import 'package:forge_ui/forge_ui.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../shell/page_header.dart';
+import '../../users/users_setup.dart';
 import '../dashboard_setup.dart';
 import '../domain/dashboard.dart';
 import 'dashboard_cubit.dart';
@@ -79,6 +81,13 @@ class _DashboardView extends StatelessWidget {
       ];
     }
     final revenue = RevenueSection(revenue: data.revenue, env: env);
+    final billing = setup.billingFunction == null
+        ? null
+        : BillingSection(
+            events: state.billing,
+            failure: state.billingFailure,
+            onUser: (uid) => context.go(UsersRoutes.user(uid)),
+          );
     if (data.hasNoData) {
       return [
         const EmptyView(
@@ -89,7 +98,7 @@ class _DashboardView extends StatelessWidget {
           card: true,
         ),
         const SizedBox(height: Gap.md),
-        revenue,
+        if (billing == null) revenue else _SectionGrid([revenue, billing]),
       ];
     }
     final report = state.report;
@@ -114,6 +123,7 @@ class _DashboardView extends StatelessWidget {
           ),
           retention,
           revenue,
+          ?billing,
           ...report.appSections.map(FactsSection.new),
           if ((setup.paywallTest, report.paywallArms)
               case (final paywallTest?, final arms) when arms.isNotEmpty)
@@ -130,7 +140,7 @@ class _DashboardView extends StatelessWidget {
             card: true,
           ),
         const SizedBox(height: Gap.md),
-        _SectionGrid([retention, revenue]),
+        _SectionGrid([retention, revenue, ?billing]),
       ],
     ];
   }

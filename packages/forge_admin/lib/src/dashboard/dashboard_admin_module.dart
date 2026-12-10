@@ -30,11 +30,13 @@ class DashboardAdminModule implements FeatureModule {
       ..registerFactory(() => LoadDashboard(sl()))
       ..registerFactory(() => LoadRangeReport(sl()))
       ..registerFactory(() => RefreshDashboard(sl()))
+      ..registerFactory(() => LoadBillingEvents(sl()))
       ..registerFactory(
         () => DashboardCubit(
           loadDashboard: sl(),
           loadRangeReport: sl(),
           refreshDashboard: sl(),
+          loadBillingEvents: setup.billingFunction == null ? null : sl(),
         ),
       );
   }

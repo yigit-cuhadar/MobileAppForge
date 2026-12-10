@@ -2,7 +2,8 @@ import { UserRecord, getAuth } from "firebase-admin/auth";
 import { Timestamp, getFirestore } from "firebase-admin/firestore";
 
 import { AccountData, firebaseAccountStore } from "../delete_account";
-import { PremiumGrants } from "./revenuecat_customers";
+import { PremiumGrants } from "../revenuecat_customers";
+import { firebaseEntitlementStore } from "../revenuecat_webhook";
 import {
   AuthUser,
   DeviceDoc,
@@ -136,6 +137,11 @@ export const liveUsersDeps = (
   directory: firebaseUserDirectory(data),
   extras: data.extras(),
   grants,
+  entitlements: firebaseEntitlementStore(
+    getFirestore(),
+    getAuth(),
+    data.account,
+  ),
   account: firebaseAccountStore(data.account),
   nowMillis: Date.now(),
 });

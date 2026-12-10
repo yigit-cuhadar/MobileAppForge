@@ -1,21 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { projectUrl } from "../revenuecat";
+import { projectUrl } from "./revenuecat";
 import {
   RevenueCatError,
-  entitlementIdIn,
   parseCustomer,
   revenueCatGrants,
 } from "./revenuecat_customers";
-
-const entitlements = {
-  object: "list",
-  items: [
-    { object: "entitlement", id: "entl_other", lookup_key: "other" },
-    { object: "entitlement", id: "entl_premium", lookup_key: "premium" },
-  ],
-};
 
 /** The documented customer shape, values changed. */
 const customerBody = {
@@ -49,15 +40,7 @@ const subscriptionsBody = {
   ],
 };
 
-const project = { projectId: "proj1", entitlement: "premium" };
-
-describe("entitlementIdIn", () => {
-  test("finds the id by lookup key, or throws", () => {
-    assert.equal(entitlementIdIn(entitlements, "premium"), "entl_premium");
-    assert.throws(() => entitlementIdIn(entitlements, "gold"));
-    assert.throws(() => entitlementIdIn(null, "premium"));
-  });
-});
+const project = { projectId: "proj1", entitlementId: "entl_premium" };
 
 describe("parseCustomer", () => {
   test("reads Premium and the subscriptions", () => {
@@ -107,13 +90,8 @@ function fakeFetch(routes: Record<string, [number, unknown]>) {
 }
 
 describe("revenueCatGrants", () => {
-  const base = {
-    "/entitlements?limit=100": [200, entitlements] as [number, unknown],
-  };
-
-  test("grants and revokes premium by its API v2 id, looked up once", async () => {
+  test("grants and revokes premium by its API v2 id", async () => {
     const { fetcher, requests } = fakeFetch({
-      ...base,
       "/customers/u%2F1/actions/grant_entitlement": [201, customerBody],
       "/customers/u%2F1/actions/revoke_granted_entitlement": [200, customerBody],
     });
@@ -121,7 +99,6 @@ describe("revenueCatGrants", () => {
     await grants.grant("u/1", 1234);
     await grants.revoke("u/1");
     assert.deepEqual(requests, [
-      { path: "/entitlements?limit=100", method: "GET", body: undefined },
       {
         path: "/customers/u%2F1/actions/grant_entitlement",
         method: "POST",
@@ -137,7 +114,6 @@ describe("revenueCatGrants", () => {
 
   test("reads a customer, or null when RevenueCat has none", async () => {
     const { fetcher } = fakeFetch({
-      ...base,
       "/customers/u1": [200, customerBody],
       "/customers/u1/subscriptions": [200, subscriptionsBody],
     });
@@ -150,24 +126,11 @@ describe("revenueCatGrants", () => {
 
   test("a refusal throws with RevenueCat's status", async () => {
     const { fetcher } = fakeFetch({
-      ...base,
       "/customers/u1/actions/grant_entitlement": [403, { type: "authorization_error" }],
     });
     await assert.rejects(
       revenueCatGrants(project, "key", fetcher).grant("u1", 1),
       (error: RevenueCatError) => error.status === 403,
     );
-  });
-
-  test("a failed entitlement lookup is tried again next time", async () => {
-    const routes: Record<string, [number, unknown]> = {
-      "/entitlements?limit=100": [500, {}],
-      "/customers/u1/actions/revoke_granted_entitlement": [200, {}],
-    };
-    const { fetcher } = fakeFetch(routes);
-    const grants = revenueCatGrants(project, "key", fetcher);
-    await assert.rejects(grants.revoke("u1"));
-    routes["/entitlements?limit=100"] = [200, entitlements];
-    await grants.revoke("u1");
   });
 });

@@ -75,6 +75,7 @@ void main() {
         getAdminUser: GetAdminUser(repository),
         grantPremium: GrantPromotionalPremium(repository),
         revokePremium: RevokePromotionalPremium(repository),
+        syncPremium: SyncPremiumFromRevenueCat(repository),
         sendPasswordReset: SendPasswordReset(MockAuthRepository()),
         setUserAdmin: SetUserAdmin(repository),
         deleteUserAccount: DeleteUserAccount(repository),
@@ -93,28 +94,53 @@ void main() {
   }
 
   group('UserPage', () {
+    // The Users section's list, which a user's page updates.
+    Widget userPage({required bool premium}) => BlocProvider(
+      create: (_) => UsersCubit(
+        listLatestUsers: ListLatestUsers(repository),
+        findUser: FindUser(repository),
+      ),
+      child: UserPage(
+        uid: 'u1',
+        activity: const NoActivity(),
+        premium: premium,
+      ),
+    );
+
     testWidgets('with RevenueCat shows Premium and its actions', (
       tester,
     ) async {
-      await pump(
-        tester,
-        const UserPage(uid: 'u1', activity: NoActivity(), premium: true),
-      );
+      await pump(tester, userPage(premium: true));
       expect(find.text('Store subscription'), findsOneWidget);
       expect(find.text('Grant Premium'), findsOneWidget);
       expect(find.text('Revoke Premium'), findsOneWidget);
+      expect(find.text('Sync from RevenueCat'), findsOneWidget);
       expect(find.text('Make admin'), findsOneWidget);
     });
 
-    testWidgets('without RevenueCat shows neither', (tester) async {
-      await pump(
-        tester,
-        const UserPage(uid: 'u1', activity: NoActivity(), premium: false),
+    testWidgets('Sync from RevenueCat syncs, then reads the user again', (
+      tester,
+    ) async {
+      when(() => repository.syncPremium('u1'))
+          .thenAnswer((_) async => const Ok(null));
+      await pump(tester, userPage(premium: true));
+      await tester.tap(find.text('Sync from RevenueCat'));
+      await tester.pumpAndSettle();
+      verify(() => repository.syncPremium('u1')).called(1);
+      verify(() => repository.user('u1')).called(2);
+      expect(
+        find.text('Server Premium synced from RevenueCat.'),
+        findsOneWidget,
       );
+    });
+
+    testWidgets('without RevenueCat shows neither', (tester) async {
+      await pump(tester, userPage(premium: false));
       expect(find.text('Premium'), findsNothing);
       expect(find.text('Store subscription'), findsNothing);
       expect(find.text('Grant Premium'), findsNothing);
       expect(find.text('Revoke Premium'), findsNothing);
+      expect(find.text('Sync from RevenueCat'), findsNothing);
       expect(find.text('Account'), findsOneWidget);
       expect(find.text('Activity'), findsOneWidget);
       expect(find.text('Devices'), findsOneWidget);
@@ -145,7 +171,7 @@ void main() {
     });
   });
 
-  test('UsersSetup has Premium only with both functions', () {
+  test('UsersSetup has Premium only with all three functions', () {
     const without = UsersSetup(
       functionsRegion: 'region',
       listFunction: 'list',
@@ -163,6 +189,20 @@ void main() {
         findFunction: 'find',
         getFunction: 'get',
         grantPremiumFunction: 'grant',
+        setAdminFunction: 'setAdmin',
+        deleteFunction: 'delete',
+        activity: const NoActivity(),
+      ),
+      throwsAssertionError,
+    );
+    expect(
+      () => UsersSetup(
+        functionsRegion: 'region',
+        listFunction: 'list',
+        findFunction: 'find',
+        getFunction: 'get',
+        grantPremiumFunction: 'grant',
+        revokePremiumFunction: 'revoke',
         setAdminFunction: 'setAdmin',
         deleteFunction: 'delete',
         activity: const NoActivity(),

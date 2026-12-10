@@ -1,4 +1,4 @@
-import { RevenueCatProject, projectUrl } from "../revenuecat";
+import { RevenueCatProject, projectUrl } from "./revenuecat";
 
 /** A RevenueCat API refusal, with its exact answer for the logs. */
 export class RevenueCatError extends Error {
@@ -59,14 +59,6 @@ const text = (value: unknown): string | null =>
 const millis = (value: unknown): number | null =>
   typeof value === "number" ? value : null;
 
-/** The id API v2 gives the entitlement with [lookupKey], or throws. */
-export function entitlementIdIn(body: unknown, lookupKey: string): string {
-  const found = items(body).find((e) => e.lookup_key === lookupKey);
-  const id = text(found?.id);
-  if (id === null) throw new Error(`No entitlement ${lookupKey}.`);
-  return id;
-}
-
 /** A customer response and its subscriptions response as a [Customer]. */
 export function parseCustomer(
   customer: unknown,
@@ -89,13 +81,9 @@ export function parseCustomer(
   };
 }
 
-/**
- * [PremiumGrants] on [project]'s API v2 with a secret key ([apiKey]).
- * API v2 names entitlements by id, so the id of Premium's lookup key is
- * looked up once per instance.
- */
+/** [PremiumGrants] on [project]'s API v2 with a secret key ([apiKey]). */
 export function revenueCatGrants(
-  project: Pick<RevenueCatProject, "projectId" | "entitlement">,
+  project: Pick<RevenueCatProject, "projectId" | "entitlementId">,
   apiKey: string,
   fetcher: typeof fetch,
 ): PremiumGrants {
@@ -123,33 +111,24 @@ export function revenueCatGrants(
     if (status === 404) throw new RevenueCatError(path, status, "");
     return json;
   };
-  let premiumId: Promise<string> | null = null;
-  const premium = () => {
-    premiumId ??= ok("/entitlements?limit=100").then((body) =>
-      entitlementIdIn(body, project.entitlement),
-    );
-    premiumId.catch(() => (premiumId = null));
-    return premiumId;
-  };
   const customerPath = (uid: string) =>
     `/customers/${encodeURIComponent(uid)}`;
   return {
     async customer(uid) {
-      const id = await premium();
       const customer = await request(customerPath(uid));
       if (customer.status === 404) return null;
       const subscriptions = await ok(`${customerPath(uid)}/subscriptions`);
-      return parseCustomer(customer.json, subscriptions, id);
+      return parseCustomer(customer.json, subscriptions, project.entitlementId);
     },
     async grant(uid, expiresAtMillis) {
       await ok(`${customerPath(uid)}/actions/grant_entitlement`, {
-        entitlement_id: await premium(),
+        entitlement_id: project.entitlementId,
         expires_at: expiresAtMillis,
       });
     },
     async revoke(uid) {
       await ok(`${customerPath(uid)}/actions/revoke_granted_entitlement`, {
-        entitlement_id: await premium(),
+        entitlement_id: project.entitlementId,
       });
     },
   };

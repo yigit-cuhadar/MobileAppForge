@@ -115,4 +115,45 @@ void main() {
     );
     expect(find.textContaining('Share usage data'), findsOneWidget);
   });
+
+  testWidgets('billing events open their user; a deleted one cannot', (
+    tester,
+  ) async {
+    final opened = <String>[];
+    await _show(
+      tester,
+      BillingSection(
+        events: [
+          BillingEvent(
+            at: DateTime(2026, 11, 20, 9, 30),
+            uid: 'u1',
+            productId: 'yearly',
+            kind: BillingKind.refund,
+          ),
+          BillingEvent(
+            at: DateTime(2026, 11, 19, 8),
+            uid: null,
+            productId: null,
+            kind: BillingKind.billingIssue,
+          ),
+        ],
+        failure: null,
+        onUser: opened.add,
+      ),
+    );
+
+    expect(find.text('2026-11-20 09:30 · Refund · yearly'), findsOneWidget);
+    expect(find.text('2026-11-19 08:00 · Billing issue · —'), findsOneWidget);
+    expect(find.text('Deleted account'), findsOneWidget);
+    await tester.tap(find.text('u1'));
+    expect(opened, ['u1']);
+  });
+
+  testWidgets('no billing events says so', (tester) async {
+    await _show(
+      tester,
+      BillingSection(events: const [], failure: null, onUser: (_) {}),
+    );
+    expect(find.text('None so far.'), findsOneWidget);
+  });
 }

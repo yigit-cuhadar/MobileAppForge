@@ -22,6 +22,8 @@ class DashboardState extends Equatable {
     this.customFailure,
     this.refreshing = false,
     this.refreshFailure,
+    this.billing,
+    this.billingFailure,
     this.funnelView = FunnelView.bars,
     this.retentionView = RetentionView.table,
   });
@@ -45,6 +47,13 @@ class DashboardState extends Equatable {
   final bool refreshing;
   final Failure? refreshFailure;
 
+  /// The latest refunds and billing issues; null until loaded, and in an
+  /// app without RevenueCat.
+  final List<BillingEvent>? billing;
+
+  /// Why they last failed to load; [billing] keeps what loaded before.
+  final Failure? billingFailure;
+
   final FunnelView funnelView;
   final RetentionView retentionView;
 
@@ -64,6 +73,8 @@ class DashboardState extends Equatable {
     Failure? Function()? customFailure,
     bool? refreshing,
     Failure? Function()? refreshFailure,
+    List<BillingEvent>? billing,
+    Failure? Function()? billingFailure,
     FunnelView? funnelView,
     RetentionView? retentionView,
   }) => DashboardState(
@@ -79,6 +90,10 @@ class DashboardState extends Equatable {
     refreshFailure: refreshFailure != null
         ? refreshFailure()
         : this.refreshFailure,
+    billing: billing ?? this.billing,
+    billingFailure: billingFailure != null
+        ? billingFailure()
+        : this.billingFailure,
     funnelView: funnelView ?? this.funnelView,
     retentionView: retentionView ?? this.retentionView,
   );
@@ -95,18 +110,22 @@ class DashboardState extends Equatable {
     customFailure,
     refreshing,
     refreshFailure,
+    billing,
+    billingFailure,
     funnelView,
     retentionView,
   ];
 }
 
 /// The Dashboard: the stored reports at once, a custom range queried on
-/// demand, and a refresh now.
+/// demand, a refresh now, and the latest refunds and billing issues
+/// (without [_loadBillingEvents], none) read with every load.
 class DashboardCubit extends Cubit<DashboardState> {
   DashboardCubit({
     required this._loadDashboard,
     required this._loadRangeReport,
     required this._refreshDashboard,
+    required this._loadBillingEvents,
   }) : super(const DashboardState()) {
     load();
   }
@@ -114,10 +133,28 @@ class DashboardCubit extends Cubit<DashboardState> {
   final LoadDashboard _loadDashboard;
   final LoadRangeReport _loadRangeReport;
   final RefreshDashboard _refreshDashboard;
+  final LoadBillingEvents? _loadBillingEvents;
 
-  /// Reads the stored documents again.
+  /// Reads the stored documents and the billing events again.
   Future<void> load() async {
     if (!state.loading) emit(state.copyWith(loading: true));
+    await Future.wait([_loadStored(), _loadBilling()]);
+  }
+
+  Future<void> _loadBilling() async {
+    final loadBillingEvents = _loadBillingEvents;
+    if (loadBillingEvents == null) return;
+    final result = await loadBillingEvents(const NoParams());
+    if (isClosed) return;
+    emit(
+      state.copyWith(
+        billing: result.valueOrNull,
+        billingFailure: () => result.failureOrNull,
+      ),
+    );
+  }
+
+  Future<void> _loadStored() async {
     final result = await _loadDashboard(const NoParams());
     if (isClosed) return;
     emit(

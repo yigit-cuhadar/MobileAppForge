@@ -70,6 +70,7 @@ class _UserView extends StatelessWidget {
       message: switch (done) {
         UserAction.grantPremium => 'Premium granted.',
         UserAction.revokePremium => 'Promotional Premium revoked.',
+        UserAction.syncPremium => 'Server Premium synced from RevenueCat.',
         UserAction.sendPasswordReset =>
           'Password reset email sent to ${user.email}.',
         UserAction.makeAdmin =>
@@ -87,8 +88,26 @@ class _UserView extends StatelessWidget {
     }
   }
 
+  /// Keeps the list's Premium column on the server's record, as read here.
+  static void _onUser(BuildContext context, UserState state) {
+    if (state.user case final user?) {
+      context.read<UsersCubit>().serverPremium(
+        user.uid,
+        premium: user.server?.activeAt(DateTime.now()) ?? false,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    return BlocListener<UserCubit, UserState>(
+      listenWhen: (previous, current) => previous.user != current.user,
+      listener: _onUser,
+      child: _scaffold(),
+    );
+  }
+
+  Widget _scaffold() {
     return Scaffold(
       body: BlocConsumer<UserCubit, UserState>(
         listenWhen: (previous, current) =>
@@ -444,6 +463,11 @@ class _ActionsPanel extends StatelessWidget {
               'Revoke Premium',
               UserAction.revokePremium,
               canRevoke ? cubit.revokePremium : null,
+            ),
+            button(
+              'Sync from RevenueCat',
+              UserAction.syncPremium,
+              cubit.syncPremium,
             ),
           ],
           button(
