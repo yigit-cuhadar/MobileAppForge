@@ -39,6 +39,7 @@ void main() {
     String? restoring,
     SubscriptionMessage? message,
     bool closable = true,
+    List<TrialStep>? timeline,
   }) => SubscriptionPlans(
     onClose: closable ? () => taps.add('close') : null,
     title: '[APP NAME] Premium',
@@ -50,6 +51,7 @@ void main() {
         detail: '[WHAT IT DOES]',
       ),
     ],
+    timeline: timeline,
     layout: layout,
     plans: plans,
     selected: 0,
@@ -108,6 +110,36 @@ void main() {
       'close',
     ]);
   });
+
+  for (final layout in SubscriptionLayout.values) {
+    testWidgets('${layout.name}: a timeline replaces the benefits', (
+      tester,
+    ) async {
+      await pump(tester, paywall([], layout: layout));
+      expect(find.text('[PREMIUM FEATURE ONE]'), findsOneWidget);
+      expect(find.byType(TrialTimeline), findsNothing);
+
+      await pump(
+        tester,
+        paywall(
+          [],
+          layout: layout,
+          timeline: const [
+            TrialStep(
+              marker: '1',
+              title: 'Today',
+              detail: '[WHAT UNLOCKS]',
+              done: true,
+            ),
+            TrialStep(marker: '7', title: 'Day 7', detail: '[WHEN BILLED]'),
+          ],
+        ),
+      );
+      expect(find.text('[PREMIUM FEATURE ONE]'), findsNothing);
+      expect(find.text('Day 7'), findsOneWidget);
+      expect(find.text('[FREE FEATURES] stay free.'), findsOneWidget);
+    });
+  }
 
   testWidgets('without onClose there is no close button', (tester) async {
     await pump(tester, paywall([], closable: false));

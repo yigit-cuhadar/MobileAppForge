@@ -33,7 +33,8 @@
 /// - Data: [Chart], [MultiSeriesChart], [Sparkline], [TrendLine],
 ///   [StatTile], [Progress].
 /// - Whole screens: [SignInPage], [SplashScreen], [OnboardingQuestion],
-///   [SubscriptionPlans], [PermissionPrompt].
+///   [SubscriptionPlans], [PermissionPrompt]; page bodies [IntroCarousel]
+///   (of [IntroSlide]s) and [ProgressChecklist].
 /// - Icons: [ForgeIcon] draws a [ForgeIcons] entry.
 ///
 /// ## Spacing and navigation
@@ -86,6 +87,7 @@ export 'src/widgets/forge_snackbar.dart';
 export 'src/widgets/forge_switch.dart' hide CheckboxMark;
 export 'src/widgets/forge_tag.dart';
 export 'src/widgets/forge_text_field.dart';
+export 'src/widgets/intro_carousel.dart';
 export 'src/widgets/link_account_sheet.dart';
 export 'src/widgets/locked_content.dart';
 export 'src/widgets/list_row.dart' hide ListRowFlush;
@@ -103,6 +105,7 @@ export 'src/widgets/photo_tile.dart' show PhotoTile;
 export 'src/widgets/plan_card.dart';
 export 'src/widgets/profile_header.dart';
 export 'src/widgets/progress.dart';
+export 'src/widgets/progress_checklist.dart';
 export 'src/widgets/radio_mark.dart';
 export 'src/widgets/section_card.dart';
 export 'src/widgets/section_label.dart';
@@ -121,4 +124,5 @@ export 'src/widgets/surface_card.dart';
 export 'src/widgets/tap_band.dart';
 export 'src/widgets/tip_banner.dart';
 export 'src/widgets/trend_line.dart';
+export 'src/widgets/trial_timeline.dart';
 export 'src/widgets/week_strip.dart';
