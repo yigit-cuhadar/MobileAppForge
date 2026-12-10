@@ -15,14 +15,18 @@ class LocalNotifications implements Notifications {
   /// `ic_notification` for `res/drawable/ic_notification.png`.
   /// [countdownChannel] is needed for [showCountdown] and the stopwatches
   /// only; Android fixes a channel's sound when it is created, so it is a
-  /// channel of its own.
+  /// channel of its own. [otherChannels] are created at [init] beside
+  /// [channel], for notifications posted on them by the `channel` of
+  /// [show] and the schedules, or by a pushed message that names one.
   LocalNotifications({
     required this.channel,
+    this.otherChannels = const [],
     this.countdownChannel,
     required this.androidIcon,
   });
 
   final NotificationChannel channel;
+  final List<NotificationChannel> otherChannels;
   final NotificationChannel? countdownChannel;
   final String androidIcon;
 
@@ -529,17 +533,19 @@ class LocalNotifications implements Notifications {
   Future<void> _createChannels() async {
     final android = _android;
     if (android == null) return;
-    await android.createNotificationChannel(
-      AndroidNotificationChannel(
-        channel.id,
-        channel.name,
-        description: channel.description,
-        importance: channel.importance,
-        playSound: channel.sound != NotificationSound.silent,
-        sound: _androidSound(channel.sound),
-        enableVibration: channel.vibrate,
-      ),
-    );
+    for (final each in [channel, ...otherChannels]) {
+      await android.createNotificationChannel(
+        AndroidNotificationChannel(
+          each.id,
+          each.name,
+          description: each.description,
+          importance: each.importance,
+          playSound: each.sound != NotificationSound.silent,
+          sound: _androidSound(each.sound),
+          enableVibration: each.vibrate,
+        ),
+      );
+    }
     final countdown = countdownChannel;
     if (countdown == null) return;
     await android.createNotificationChannel(

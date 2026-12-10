@@ -4,14 +4,17 @@
 ///
 /// Register `MessagingModule` after the app's `NotificationTaps` and
 /// `Notifications`, and call `TopicRepository.follow` once the device allows
-/// notifications, again on resume after a failure. `DevicesModule` goes
+/// notifications, again on resume until it gives true (iOS has no push
+/// token before APNs gives one) and after a failure. `DevicesModule` goes
 /// after `AuthModule` and needs forge_device's `DeviceModule`.
 ///
 /// ## App setup (firebase_messaging 17)
 ///
 /// Push tokens stay off until the first follow. Android,
 /// `android/app/src/main/AndroidManifest.xml`, in `<application>` (the
-/// channel and icon are the app's local notification ones):
+/// channel is `MessagingModule.channel`, which `LocalNotifications` creates
+/// at init as its `channel` or one of its `otherChannels`, so a message in
+/// the background finds it; the icon is its `androidIcon`):
 /// ```xml
 /// <meta-data android:name="firebase_messaging_auto_init_enabled"
 ///   android:value="false"/>

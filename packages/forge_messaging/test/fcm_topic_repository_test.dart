@@ -13,6 +13,13 @@ class _MockMessaging extends Mock implements FirebaseMessaging {}
 
 class _MockNotifications extends Mock implements Notifications {}
 
+const _channel = NotificationChannel(
+  id: 'news',
+  name: 'News',
+  description: 'What is new',
+  importance: Importance.defaultImportance,
+);
+
 const _topics = LanguageTopics(
   'news',
   languages: ['en', 'de'],
@@ -47,12 +54,14 @@ void main() {
         title: any(named: 'title'),
         body: any(named: 'body'),
         payload: any(named: 'payload'),
+        channel: any(named: 'channel'),
       ),
     ).thenAnswer((_) async => const Ok(null));
     repository = FcmTopicRepository(
       messaging,
       _topics,
       notificationId: 7,
+      channel: _channel,
       tapPayload: 'news',
       onMessage: messages.stream,
       onMessageOpenedApp: opened.stream,
@@ -77,7 +86,7 @@ void main() {
 
     final result = await repository.follow('en');
 
-    expect(result.isOk, isTrue);
+    expect(result.valueOrNull, isTrue);
     verifyInOrder([
       () => messaging.unsubscribeFromTopic('news_de'),
       () => messaging.unsubscribeFromTopic('news_de_free'),
@@ -101,7 +110,7 @@ void main() {
   test('follows its segment and leaves the others', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
 
-    await repository.follow('en', segment: 'paid');
+    expect((await repository.follow('en', segment: 'paid')).valueOrNull, true);
     verifyInOrder([
       () => messaging.subscribeToTopic('news_en'),
       () => messaging.unsubscribeFromTopic('news_en_free'),
@@ -126,12 +135,12 @@ void main() {
     ]);
   });
 
-  test('on iOS without an APNs token it quietly follows nothing', () async {
+  test('on iOS without an APNs token it follows nothing and says so', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
 
     final result = await repository.follow('en');
 
-    expect(result.isOk, isTrue);
+    expect(result.valueOrNull, isFalse);
     verify(() => messaging.setAutoInitEnabled(true)).called(1);
     verifyNever(() => messaging.subscribeToTopic(any()));
   });
@@ -140,7 +149,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     when(() => messaging.getAPNSToken()).thenAnswer((_) async => 'apns');
 
-    await repository.follow('en');
+    expect((await repository.follow('en')).valueOrNull, isTrue);
 
     verify(() => messaging.subscribeToTopic('news_en')).called(1);
   });
@@ -167,7 +176,13 @@ void main() {
     await pumpEventQueue();
 
     verify(
-      () => notifications.show(7, title: 'New', body: 'Items', payload: 'news'),
+      () => notifications.show(
+        7,
+        title: 'New',
+        body: 'Items',
+        payload: 'news',
+        channel: _channel,
+      ),
     ).called(1);
   });
 
@@ -183,6 +198,7 @@ void main() {
         title: any(named: 'title'),
         body: any(named: 'body'),
         payload: any(named: 'payload'),
+        channel: any(named: 'channel'),
       ),
     );
   });
@@ -232,6 +248,7 @@ void main() {
         title: 'New',
         body: 'Items',
         payload: '/programs',
+        channel: _channel,
       ),
     ).called(1);
   });

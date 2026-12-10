@@ -191,6 +191,39 @@ void main() {
       expect(created.last['enableVibration'], isFalse);
     });
 
+    test('creates the other channels after the app channel', () async {
+      notifications = LocalNotifications(
+        channel: channel,
+        otherChannels: const [
+          NotificationChannel(
+            id: 'news',
+            name: 'News',
+            description: 'What is new',
+            importance: Importance.defaultImportance,
+            vibrate: false,
+          ),
+        ],
+        countdownChannel: countdownChannel,
+        androidIcon: 'ic_notification',
+      );
+
+      await init();
+
+      final created = [
+        for (final call in native.named('createNotificationChannel'))
+          call.arguments as Map,
+      ];
+      expect(
+        [for (final c in created) c['id']],
+        ['reminders', 'news', 'timer'],
+      );
+      expect(created[1]['name'], 'News');
+      expect(created[1]['description'], 'What is new');
+      expect(created[1]['importance'], Importance.defaultImportance.value);
+      expect(created[1]['playSound'], isTrue);
+      expect(created[1]['enableVibration'], isFalse);
+    });
+
     test('a failed channel creation is logged, not a failed init', () async {
       native.failing = 'createNotificationChannel';
       native.launch = launchedBy('item/1');
