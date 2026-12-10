@@ -170,6 +170,12 @@ Packages test their widgets' behaviour (gestures, callbacks) with widget tests.
   merges itself when CI is green, and nobody waits for it. A change to the
   rules (`AGENTS.md`, `workflow/`, `.claude/agents/`) gets its own PR; a
   change of only `SPEC.md` or other notes rides in the next PR of that repo. Commit messages: imperative, what and why.
+- A push to a PR whose auto-merge is on can arrive after it merged and is
+  then lost: turn it off first (`gh pr merge <n> --disable-auto`), see the
+  PR still open, push, see the PR's head is your commit (`gh pr view <n>
+  --json headRefOid`), then turn it on again.
+- Dates in the docs are UTC days: CI's clock fails one that is still
+  tomorrow there.
 - An app PR's body has a line starting `SPEC:` that says what it changed in
   Now and Open, or why nothing; the app's `spec-note` check fails without
   it.
