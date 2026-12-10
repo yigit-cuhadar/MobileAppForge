@@ -3,6 +3,31 @@ import 'package:forge_ui/forge_ui.dart';
 
 import 'app_gate_strings.dart';
 
+/// Draws the page in place of the app while its version is below the
+/// minimum; [onUpdate] opens the store.
+typedef UpdateRequiredBuilder = Widget Function(
+  BuildContext context,
+  VoidCallback onUpdate,
+);
+
+/// Draws the page in place of the app during maintenance: [message] is the
+/// server's or else `AppGateStrings.maintenanceMessage`, and [onRetry]
+/// fetches the rules again, [retrying] until it is done.
+typedef MaintenanceBuilder = Widget Function(
+  BuildContext context,
+  String message,
+  bool retrying,
+  VoidCallback onRetry,
+);
+
+/// Draws the content of the sheet offering a recommended version:
+/// [onUpdate] opens the store, [onLater] dismisses the offer.
+typedef UpdateSheetBuilder = Widget Function(
+  BuildContext context,
+  VoidCallback onUpdate,
+  VoidCallback onLater,
+);
+
 /// In place of the app while its version is below the minimum: the one
 /// way on is the store.
 class UpdateRequiredPage extends StatelessWidget {
