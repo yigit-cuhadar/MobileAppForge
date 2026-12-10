@@ -111,11 +111,13 @@ public class ForgeLiveActivityPlugin: NSObject, FlutterPlugin, FlutterSceneLifeC
 
   /// A button on the activity pressed ([action] is the app's name for
   /// it), from the app's `LiveActivityIntent`, which runs in the app's
-  /// process, also when it launched the app in the background without
-  /// Flutter: the activity shows [contentAfterPress] at once, and Dart gets
-  /// the press now when it listens, else once it does (kept until then,
-  /// also across launches), with the time it was pressed. Returns once Dart has handled it, so iOS keeps
-  /// the app awake until then.
+  /// process, also when it launched the app in the background without a
+  /// scene, so without Flutter: the activity, active or stale, shows
+  /// [contentAfterPress] at once, and Dart gets the press now when it
+  /// listens, else once it does (kept until then, also across launches),
+  /// with the time it was pressed; Dart drops those it finds too old.
+  /// Returns once Dart has handled it, so iOS keeps the app awake until
+  /// then.
   @MainActor public static func press(_ action: String) async {
     let at = Int((Date().timeIntervalSince1970 * 1000).rounded())
     if #available(iOS 16.2, *), let contentAfterPress {
@@ -166,8 +168,8 @@ public class ForgeLiveActivityPlugin: NSObject, FlutterPlugin, FlutterSceneLifeC
 
 /// One activity at a time. Without push updates the app updates and ends
 /// it only while it runs; its stale date lets the extension draw it
-/// differently from then on by itself. iOS ends it after 8 hours; the next
-/// show then starts a new one.
+/// differently from then on by itself. When the user swiped it away or iOS
+/// ended it (8 hours), the next show starts a new one.
 @available(iOS 16.2, *)
 private enum Activities {
   typealias Attributes = ForgeLiveActivityAttributes
@@ -197,9 +199,11 @@ private enum Activities {
     return true
   }
 
-  /// Each active one shown as [change] makes its JSON, where it gives one.
+  /// Each active or stale one shown as [change] makes its JSON, where it
+  /// gives one; a stale one is active again until its new stale date.
   @MainActor static func update(_ change: (String) -> (json: String, staleDate: Date?)?) async {
-    for activity in Activity<Attributes>.activities where activity.activityState == .active {
+    for activity in Activity<Attributes>.activities
+    where activity.activityState == .active || activity.activityState == .stale {
       guard let changed = change(activity.content.state.json) else { continue }
       await activity.update(
         ActivityContent(
