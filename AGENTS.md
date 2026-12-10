@@ -4,10 +4,12 @@ A system for building many Flutter + Firebase apps. This repo holds the
 workflow, shared packages and app template. Each app is its own repo, cloned
 into `apps/<name>` (gitignored here).
 
-Talk to the user in their language. Code, comments and commits are English.
-The user's language says nothing about an app's market: no app targets
-Turkey. Spend no work on Turkey's law (KVKK), stores, payments,
-localisation or examples unless the user names Turkey for that app.
+Talk to the user in Turkish: messages, questions, question dialogs, recaps
+and whatever a sub-agent or another session puts to them. Code, comments,
+commits, PRs and the docs are English. Turkish says nothing about an app's
+market: no app targets Turkey. Spend no work on Turkey's law (KVKK),
+stores, payments, localisation or examples unless the user names Turkey
+for that app.
 
 Everything needed to continue is in the two repos and in `LOCAL.md`; nothing
 depends on one tool's memory or chat history. Any agent in any tool works
