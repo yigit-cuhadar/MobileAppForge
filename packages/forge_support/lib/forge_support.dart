@@ -3,8 +3,8 @@
 /// The app registers `FeedbackFormModule` and opens `FeedbackPage` with
 /// `FeedbackStrings` of its own; messages go to each user's feedback
 /// collection with forge_device's `DeviceDetailsSource` details. An admin
-/// panel registers `SupportInboxModule` and builds its own inbox page over
-/// the cubits. Replies go through a callable the app deploys: it takes
+/// panel registers `SupportInboxModule` and builds an inbox page over the
+/// cubits; forge_admin's Support inbox section is one. Replies go through a callable the app deploys: it takes
 /// `requestId`, `threadPath`, `message` and `close`, keeps each reply in
 /// `{thread}/replies/{requestId}` and refuses with a `details.reason`
 /// (see `FirestoreSupportInboxRepository`).

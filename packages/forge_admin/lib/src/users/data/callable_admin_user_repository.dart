@@ -71,7 +71,7 @@ class CallableAdminUserRepository implements AdminUserRepository {
     String uid,
     PremiumDuration duration,
   ) => guard(() async {
-    final data = await _call(_setup.grantPremiumFunction, {
+    final data = await _call(_setup.grantPremiumFunction!, {
       'uid': uid,
       'duration': duration.name,
     });
@@ -80,7 +80,7 @@ class CallableAdminUserRepository implements AdminUserRepository {
 
   @override
   Future<Result<void>> revokePremium(String uid) => guard(
-    () => _call(_setup.revokePremiumFunction, {'uid': uid}),
+    () => _call(_setup.revokePremiumFunction!, {'uid': uid}),
     mapper: _mapError,
   );
 

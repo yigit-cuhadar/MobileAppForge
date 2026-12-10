@@ -6,12 +6,15 @@ class UsersSetup {
     required this.listFunction,
     required this.findFunction,
     required this.getFunction,
-    required this.grantPremiumFunction,
-    required this.revokePremiumFunction,
+    this.grantPremiumFunction,
+    this.revokePremiumFunction,
     required this.setAdminFunction,
     required this.deleteFunction,
     required this.activity,
-  });
+  }) : assert(
+         (grantPremiumFunction == null) == (revokePremiumFunction == null),
+         'Both Premium functions or neither',
+       );
 
   /// Where the callables are deployed.
   final String functionsRegion;
@@ -25,11 +28,13 @@ class UsersSetup {
   /// Reads one user.
   final String getFunction;
 
-  /// Grants promotional Premium for a duration.
-  final String grantPremiumFunction;
+  /// Grants promotional Premium for a duration; null in an app without
+  /// RevenueCat, whose pages show no Premium.
+  final String? grantPremiumFunction;
 
-  /// Ends promotional Premium now.
-  final String revokePremiumFunction;
+  /// Ends promotional Premium now; null exactly when
+  /// [grantPremiumFunction] is.
+  final String? revokePremiumFunction;
 
   /// Grants or removes the admin claim.
   final String setAdminFunction;
@@ -37,6 +42,9 @@ class UsersSetup {
   /// Deletes an account and its data.
   final String deleteFunction;
   final UserActivity activity;
+
+  /// Whether the app has RevenueCat: Premium is shown and granted.
+  bool get premium => grantPremiumFunction != null;
 }
 
 /// The app's reading of a user's activity, which the callables pass

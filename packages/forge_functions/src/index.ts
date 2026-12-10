@@ -56,7 +56,10 @@
  *   `Authorization` header set on the webhook in RevenueCat, and
  *   `revenueCat.apiKeySecret`, a RevenueCat API v2 secret key.
  * - The admin*Function callables, dashboardNightlyFunction and
- *   dashboardRefreshFunction: `revenueCat.apiKeySecret`.
+ *   dashboardRefreshFunction: `revenueCat.apiKeySecret`, when their config
+ *   has `revenueCat`. Without it they need no secret, the dashboard takes
+ *   no revenue, and the app exports neither adminGrantPremiumFunction nor
+ *   adminRevokePremiumFunction.
  * - sendSupportReplyFunction: `passwordSecret`, the Gmail app password of
  *   `from`.
  *

@@ -11,6 +11,7 @@ import {
   Reason,
   refreshDashboard,
   reportContext,
+  revenueFetcher,
 } from "./run";
 
 const emptySource: ReportSource = {
@@ -80,6 +81,26 @@ const paywallTest = {
   arms: ["a"],
   plans: ["yearly"],
 };
+
+describe("revenueFetcher", () => {
+  const revenueCat = {
+    projectId: "proj1",
+    entitlement: "premium",
+    entitlementId: "entl1",
+    apiKeySecret: "REVENUECAT_API_KEY",
+  };
+  const key = () => "key";
+
+  test("fetches where the project takes revenue, with RevenueCat and its key", () => {
+    assert.notEqual(revenueFetcher(revenueCat, true, key), null);
+    assert.equal(revenueFetcher(revenueCat, false, key), null);
+    assert.equal(revenueFetcher(revenueCat, true, null), null);
+  });
+
+  test("never without RevenueCat, whatever the project's revenue", () => {
+    assert.equal(revenueFetcher(undefined, true, key), null);
+  });
+});
 
 describe("reportContext", () => {
   const config = {

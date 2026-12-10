@@ -19,12 +19,19 @@ const _searchWidth = 520.0;
 /// app's activity, platform, Open.
 const _columns = [16, 10, 5, 6, 6, 4, 3];
 
+/// [_columns] without Premium.
+const _columnsWithoutPremium = [16, 10, 6, 6, 4, 3];
+
 /// Users: find one by email or user ID, over the latest sign-ups with Load
-/// more. The [UsersCubit] comes from the section's route.
+/// more, with a Premium column when [premium]. The [UsersCubit] comes from
+/// the section's route.
 class UsersPage extends StatelessWidget {
-  const UsersPage({super.key, required this.activity});
+  const UsersPage({super.key, required this.activity, required this.premium});
 
   final UserActivity activity;
+
+  /// Whether the app has RevenueCat ([UsersSetup.premium]).
+  final bool premium;
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +50,7 @@ class UsersPage extends StatelessWidget {
               const SizedBox(height: Gap.md),
               const _FindSection(),
               const SizedBox(height: Gap.md),
-              _LatestSection(activity),
+              _LatestSection(activity, premium: premium),
             ],
           ),
         ),
@@ -103,9 +110,10 @@ class _FindSectionState extends State<_FindSection> {
 }
 
 class _LatestSection extends StatelessWidget {
-  const _LatestSection(this.activity);
+  const _LatestSection(this.activity, {required this.premium});
 
   final UserActivity activity;
+  final bool premium;
 
   @override
   Widget build(BuildContext context) {
@@ -132,11 +140,12 @@ class _LatestSection extends StatelessWidget {
           if (users.isEmpty) const Text('Nobody has signed up yet.'),
           if (users.isNotEmpty) ...[
             _Row(
+              premium: premium,
               cells: [
                 for (final title in [
                   'Email',
                   'User ID',
-                  'Premium',
+                  if (premium) 'Premium',
                   'Signed up',
                   activity.columnLabel,
                   'Platform',
@@ -148,16 +157,18 @@ class _LatestSection extends StatelessWidget {
             for (final user in users) ...[
               const Divider(),
               _Row(
+                premium: premium,
                 cells: [
                   Text(
                     user.email ?? 'Guest, no email',
                     style: user.email == null ? muted : null,
                   ),
                   SelectableText(user.uid, maxLines: 1),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: _PremiumTag(user),
-                  ),
+                  if (premium)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: _PremiumTag(user),
+                    ),
                   Text(userDateLabel(user.signedUp)),
                   Text(activity.columnValue(user.data)),
                   Text(platformLabel(user.platform)),
@@ -196,19 +207,21 @@ class _LatestSection extends StatelessWidget {
 }
 
 class _Row extends StatelessWidget {
-  const _Row({required this.cells});
+  const _Row({required this.premium, required this.cells});
 
+  final bool premium;
   final List<Widget> cells;
 
   @override
   Widget build(BuildContext context) {
+    final columns = premium ? _columns : _columnsWithoutPremium;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: Gap.xs),
       child: Row(
         spacing: Gap.sm,
         children: [
           for (final (i, cell) in cells.indexed)
-            Expanded(flex: _columns[i], child: cell),
+            Expanded(flex: columns[i], child: cell),
         ],
       ),
     );

@@ -3,6 +3,7 @@ import { CallableRequest, onCall } from "firebase-functions/v2/https";
 
 import { RevenueCatProject } from "../revenuecat";
 import { UsersData, liveUsersDeps } from "./directory";
+import { revenueCatGrants } from "./revenuecat_customers";
 import {
   UsersDeps,
   deleteUser,
@@ -16,7 +17,12 @@ import {
 
 export interface AdminUsersConfig extends UsersData {
   region: string;
-  revenueCat: RevenueCatProject;
+  /**
+   * The app's RevenueCat project. Without it no secret is needed, a user's
+   * page has no RevenueCat customer, and the app exports neither
+   * adminGrantPremiumFunction nor adminRevokePremiumFunction, which refuse.
+   */
+  revenueCat?: RevenueCatProject;
 }
 
 /** An admin callable of the Users pages, on [UsersDeps] made per call. */
@@ -24,12 +30,21 @@ const usersCallable = <T>(
   config: AdminUsersConfig,
   run: (auth: CallableRequest["auth"], data: unknown, deps: UsersDeps) => T,
 ) => {
-  const apiKey = defineSecret(config.revenueCat.apiKeySecret);
+  const revenueCat = config.revenueCat;
+  if (revenueCat === undefined) {
+    return onCall({ region: config.region }, (request) =>
+      run(request.auth, request.data, liveUsersDeps(config, null)),
+    );
+  }
+  const apiKey = defineSecret(revenueCat.apiKeySecret);
   return onCall({ region: config.region, secrets: [apiKey] }, (request) =>
     run(
       request.auth,
       request.data,
-      liveUsersDeps(config, config.revenueCat, apiKey.value()),
+      liveUsersDeps(
+        config,
+        revenueCatGrants(revenueCat, apiKey.value(), fetch),
+      ),
     ),
   );
 };

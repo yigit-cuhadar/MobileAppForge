@@ -2,8 +2,7 @@ import { UserRecord, getAuth } from "firebase-admin/auth";
 import { Timestamp, getFirestore } from "firebase-admin/firestore";
 
 import { AccountData, firebaseAccountStore } from "../delete_account";
-import { RevenueCatProject } from "../revenuecat";
-import { revenueCatGrants } from "./revenuecat_customers";
+import { PremiumGrants } from "./revenuecat_customers";
 import {
   AuthUser,
   DeviceDoc,
@@ -127,17 +126,16 @@ export interface UsersData {
 }
 
 /**
- * [UsersDeps] on this project's Auth, Firestore and RevenueCat, the
- * secret key [apiKey].
+ * [UsersDeps] on this project's Auth and Firestore, and RevenueCat's
+ * [grants] when the app has RevenueCat.
  */
 export const liveUsersDeps = (
   data: UsersData,
-  revenueCat: RevenueCatProject,
-  apiKey: string,
+  grants: PremiumGrants | null,
 ): UsersDeps => ({
   directory: firebaseUserDirectory(data),
   extras: data.extras(),
-  grants: revenueCatGrants(revenueCat, apiKey, fetch),
+  grants,
   account: firebaseAccountStore(data.account),
   nowMillis: Date.now(),
 });
