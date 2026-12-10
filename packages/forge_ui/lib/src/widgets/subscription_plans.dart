@@ -13,6 +13,7 @@ import 'forge_button.dart';
 import 'forge_tag.dart';
 import 'radio_mark.dart';
 import 'skeleton.dart';
+import 'trial_timeline.dart';
 
 /// How [SubscriptionPlans] lays out its plans; one is picked per user for
 /// an A/B/C test.
@@ -106,7 +107,8 @@ class SubscriptionMessage {
 
 /// The paywall page: close (unless [onClose] is null) on the left of an
 /// untitled bar, the [title] and
-/// a checked [BenefitList] of [benefits], the [plans] in the given [layout]
+/// a checked [BenefitList] of [benefits] (or, given, the [timeline] in its
+/// place), the [plans] in the given [layout]
 /// at the bottom of the scrolling part, then the footer: the main button,
 /// the chosen plan's terms, Restore and the Terms and Privacy links. The
 /// footer is pinned while it takes at most half the page; taller (large
@@ -123,6 +125,7 @@ class SubscriptionPlans extends StatelessWidget {
     required this.title,
     this.lead,
     required this.benefits,
+    this.timeline,
     required this.layout,
     required this.plans,
     required this.selected,
@@ -156,6 +159,10 @@ class SubscriptionPlans extends StatelessWidget {
 
   /// The benefits as [BenefitList.described].
   final List<DescribedBenefit> benefits;
+
+  /// A free trial's steps, drawn in place of the [benefits] in every
+  /// layout; the app passes them while a plan with a trial is chosen.
+  final List<TrialStep>? timeline;
   final SubscriptionLayout layout;
 
   /// Empty while [loading] or when the prices failed.
@@ -264,7 +271,10 @@ class SubscriptionPlans extends StatelessWidget {
                 .copyWith(color: ForgeStyle.of(context).colors.inkMuted),
           ),
         const SizedBox(height: Gap.xs),
-        BenefitList.described(benefits),
+        if (timeline case final timeline?)
+          TrialTimeline(steps: timeline)
+        else
+          BenefitList.described(benefits),
       ],
     ),
   );

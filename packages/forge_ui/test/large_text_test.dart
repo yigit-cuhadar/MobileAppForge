@@ -424,4 +424,27 @@ void main() {
       expect(height(tester, find.byType(MiniBar)), greaterThan(56));
     });
   });
+
+  group('TrialTimeline', () {
+    for (final scale in scales) {
+      testWidgets('lays out at ${scale}x', (tester) async {
+        await pump(
+          tester,
+          scale,
+          const TrialTimeline(
+            steps: [
+              TrialStep(
+                marker: '1',
+                title: 'Today',
+                detail: '[WHAT UNLOCKS]',
+                done: true,
+              ),
+              TrialStep(marker: '12', title: 'Day 12', detail: '[REMINDER]'),
+              TrialStep(marker: '14', title: 'Day 14', detail: '[BILLING]'),
+            ],
+          ),
+        );
+      });
+    }
+  });
 }

@@ -3,6 +3,8 @@ import 'package:forge_ui/forge_ui.dart';
 import 'package:widgetbook/widgetbook.dart';
 import 'package:widgetbook_annotation/widgetbook_annotation.dart' as widgetbook;
 
+import 'trial_timeline.dart';
+
 const _yearlyTerms =
     'Then [YEARLY PRICE] a year. Cancel anytime in your store settings.';
 const _monthlyTerms =
@@ -124,6 +126,7 @@ SubscriptionPlans _paywall(
   SubscriptionMessage? message,
   bool closable = true,
   bool winBack = false,
+  bool timeline = false,
 }) {
   final single = layout == SubscriptionLayout.single;
   return SubscriptionPlans(
@@ -142,6 +145,7 @@ SubscriptionPlans _paywall(
         detail: '[WHAT IT DOES, IN ONE LINE]',
       ),
     ],
+    timeline: timeline ? trialSteps : null,
     layout: layout,
     plans: loading || noPlans ? const [] : _plans(layout, winBack: winBack),
     selected: selected,
@@ -181,6 +185,15 @@ Widget tilesPaywall(BuildContext context) =>
 @widgetbook.UseCase(name: 'C · single plan', type: SubscriptionPlans)
 Widget singlePaywall(BuildContext context) =>
     _paywall(context, layout: SubscriptionLayout.single);
+
+/// A plan with a trial chosen: its timeline in place of the benefits.
+@widgetbook.UseCase(name: 'Trial timeline', type: SubscriptionPlans)
+Widget timelinePaywall(BuildContext context) => _paywall(
+  context,
+  layout: _layout(context),
+  timeline: true,
+  purchaseLabel: 'Try for [ZERO PRICE]',
+);
 
 /// A paywall the store setup marks as not dismissible: no close button.
 @widgetbook.UseCase(name: 'Not dismissible', type: SubscriptionPlans)
