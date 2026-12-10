@@ -195,7 +195,9 @@ class RevenueCatPurchasesRepository implements PurchasesRepository {
   }
 
   /// Google Play lists only offers the user is eligible for; the App Store
-  /// lists them for everyone, so they are kept only when confirmed eligible.
+  /// lists them for everyone, so they are dropped when the user is known to
+  /// be ineligible. An unknown answer keeps them: Apple's purchase sheet
+  /// decides, and it offers the trial to anyone eligible.
   Future<bool Function(String productId)> _introEligibleProducts(
     List<rc.Package> packages,
   ) async {
@@ -211,9 +213,12 @@ class RevenueCatPurchasesRepository implements PurchasesRepository {
     if (ids.isEmpty) return (_) => false;
     final eligibility =
         await rc.Purchases.checkTrialOrIntroductoryPriceEligibility(ids);
-    return (id) =>
-        eligibility[id]?.status ==
-        rc.IntroEligibilityStatus.introEligibilityStatusEligible;
+    return (id) => switch (eligibility[id]?.status) {
+      rc.IntroEligibilityStatus.introEligibilityStatusIneligible ||
+      rc.IntroEligibilityStatus.introEligibilityStatusNoIntroOfferExists =>
+        false,
+      _ => true,
+    };
   }
 
   /// The first win-back offer of each subscription the user is eligible

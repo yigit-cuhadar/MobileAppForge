@@ -26,8 +26,8 @@ abstract interface class PurchasesRepository {
   Future<Result<Entitlement>> refresh();
 
   /// Never empty: no plans is a [PurchaseFailureReason.productNotAvailable].
-  /// Trials, intro and win-back offers appear only when the user is
-  /// eligible. Waits a few seconds for a [recordAdAttribution] in progress,
+  /// Trials and intro offers appear unless the store says the user is not
+  /// eligible; win-back offers only when it says they are. Waits a few seconds for a [recordAdAttribution] in progress,
   /// so the store setup's targeting sees it; a slower one is not waited
   /// for.
   Future<Result<Offering>> offering();

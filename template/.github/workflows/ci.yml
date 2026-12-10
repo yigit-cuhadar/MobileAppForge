@@ -19,13 +19,16 @@ jobs:
           flutter-version: 3.50.1
           cache: true
       - run: flutter pub get
-      # The check comes from the Forge commit the app pins.
-      - name: Docs match the repo
+      # The checks come from the Forge commit the app pins.
+      - name: Docs match the repo, translations their template
         run: |
           ref="$(sed -n '/forge_core:/,/path:/s/ *ref: *//p' pubspec.yaml)"
           forge="https://raw.githubusercontent.com/yigit-cuhadar/MobileAppForge/$ref"
           curl -fsSL "$forge/AGENTS.md" -o "$RUNNER_TEMP/AGENTS.md"
           curl -fsSL "$forge/tools/docs_check.py" | python3 - . --rules "$RUNNER_TEMP/AGENTS.md"
+          if [ -d lib/l10n ]; then
+            curl -fsSL "$forge/tools/arb_check.py" | python3 - lib/l10n
+          fi
       - run: dart format --output=none --set-exit-if-changed lib $([ -d test ] && echo test)
       - run: flutter analyze
       - name: Test
