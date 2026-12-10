@@ -156,9 +156,16 @@ export interface DashboardConfig {
   paywallTest?: PaywallTest;
   /** The app's own metrics, on its Analytics export. */
   metrics(warehouse: Warehouse): ReportMetrics<unknown>;
-  revenueCat: RevenueCatProject;
-  /** The collection of RevenueCat events the webhook keeps. */
-  revenueEvents: string;
+  /**
+   * The app's RevenueCat project. Without it no secret is needed and no
+   * project takes the overview, whatever its `revenue`.
+   */
+  revenueCat?: RevenueCatProject;
+  /**
+   * The collection of RevenueCat events the webhook keeps; without it the
+   * reports count no trials, payments or revenue.
+   */
+  revenueEvents?: string;
   collections: DashboardCollections;
 }
 
@@ -172,6 +179,19 @@ export const reportContext = (
   funnel: config.funnel,
   ...(config.paywallTest ? { paywallTest: config.paywallTest } : {}),
 });
+
+/**
+ * RevenueCat's overview of [revenueCat] with [apiKey], when the project
+ * takes it ([revenue]) and the app has RevenueCat and the key; else null.
+ */
+export const revenueFetcher = (
+  revenueCat: RevenueCatProject | undefined,
+  revenue: boolean,
+  apiKey: (() => string) | null,
+): DashboardDeps["fetchRevenue"] =>
+  revenueCat && revenue && apiKey
+    ? () => fetchOverview(revenueCat.projectId, apiKey())
+    : null;
 
 /**
  * [DashboardDeps] on this project's BigQuery, Firestore and RevenueCat;
@@ -196,16 +216,13 @@ export const liveDeps = (
       crashlyticsTables: config.crashlyticsTables,
       funnel: config.funnel,
       timeZone: config.timeZone,
-      revenueEvents: config.revenueEvents,
+      ...(config.revenueEvents ? { revenueEvents: config.revenueEvents } : {}),
       revenueSnapshots: config.collections.revenueSnapshots,
     }),
     metrics: config.metrics(bigQueryWarehouse(bigQuery, where)),
     context: reportContext(config, project.environments),
     collections: config.collections,
-    fetchRevenue:
-      project.revenue && apiKey
-        ? () => fetchOverview(config.revenueCat.projectId, apiKey())
-        : null,
+    fetchRevenue: revenueFetcher(config.revenueCat, project.revenue, apiKey),
     async write(path, data) {
       await db.doc(path).set(data);
     },

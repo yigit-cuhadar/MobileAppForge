@@ -65,6 +65,8 @@ function fakeDeps(
     platforms?: Map<string, string>;
     customer?: () => Promise<Customer | null>;
     grantError?: Error;
+    /** An app without RevenueCat. */
+    noRevenueCat?: boolean;
   } = {},
 ) {
   const changes: string[] = [];
@@ -121,7 +123,7 @@ function fakeDeps(
   const deps: UsersDeps = {
     directory,
     extras,
-    grants,
+    grants: options.noRevenueCat ? null : grants,
     account,
     nowMillis: now,
   };
@@ -292,6 +294,14 @@ describe("getUser", () => {
     assert.equal(detail.revenueCatState, "no-customer");
   });
 
+  test("reports no RevenueCat customer when the app has no RevenueCat", async () => {
+    const { deps } = fakeDeps([user("u1")], { noRevenueCat: true });
+    const detail = await getUser(caller(), { uid: "u1" }, deps);
+    assert.equal(detail.revenueCatState, "no-customer");
+    assert.equal(detail.revenueCat, null);
+    assert.deepEqual(detail.activity, { sessions: 3 });
+  });
+
   test("refuses an unknown uid", async () => {
     const { deps } = fakeDeps([]);
     assert.equal(
@@ -348,6 +358,21 @@ describe("grantPremium and revokePremium", () => {
       await reasonOf(revokePremium(caller(), { uid: "u2" }, deps)),
       Reason.userNotFound,
     );
+    assert.deepEqual(changes, []);
+  });
+
+  test("refuse when the app has no RevenueCat", async () => {
+    const { deps, changes } = fakeDeps([user("u1")], { noRevenueCat: true });
+    for (const work of [
+      grantPremium(caller(), { uid: "u1", duration: "week" }, deps),
+      revokePremium(caller(), { uid: "u1" }, deps),
+    ]) {
+      await assert.rejects(work, (error: HttpsError) => {
+        assert.equal(error.code, "failed-precondition");
+        assert.deepEqual(error.details, { reason: Reason.noRevenueCat });
+        return true;
+      });
+    }
     assert.deepEqual(changes, []);
   });
 

@@ -7,20 +7,24 @@ import { requireAdmin } from "../admin";
 import { rangeReportOf } from "./dashboard_range";
 import { DashboardConfig, liveDeps, refreshDashboard } from "./run";
 
+/** The RevenueCat key's secret; none when the app has no RevenueCat. */
+const revenueCatKey = (config: DashboardConfig) =>
+  config.revenueCat ? defineSecret(config.revenueCat.apiKeySecret) : null;
+
 /** Every morning at `schedule`, after the night's Analytics export. */
 export function dashboardNightlyFunction(config: DashboardConfig) {
-  const apiKey = defineSecret(config.revenueCat.apiKeySecret);
+  const apiKey = revenueCatKey(config);
   return onSchedule(
     {
       region: config.region,
       schedule: config.schedule,
       timeZone: config.timeZone,
-      secrets: [apiKey],
+      secrets: apiKey ? [apiKey] : [],
       timeoutSeconds: 540,
     },
     async () => {
       const status = await refreshDashboard(
-        liveDeps(config, () => apiKey.value()),
+        liveDeps(config, apiKey ? () => apiKey.value() : null),
       );
       logger.info("dashboard refreshed", status);
     },
@@ -40,12 +44,18 @@ export const dashboardRangeFunction = (config: DashboardConfig) =>
 
 /** The nightly refresh on an admin's demand; answers with its status. */
 export function dashboardRefreshFunction(config: DashboardConfig) {
-  const apiKey = defineSecret(config.revenueCat.apiKeySecret);
+  const apiKey = revenueCatKey(config);
   return onCall(
-    { region: config.region, secrets: [apiKey], timeoutSeconds: 540 },
+    {
+      region: config.region,
+      secrets: apiKey ? [apiKey] : [],
+      timeoutSeconds: 540,
+    },
     async (request) => {
       requireAdmin(request.auth);
-      return refreshDashboard(liveDeps(config, () => apiKey.value()));
+      return refreshDashboard(
+        liveDeps(config, apiKey ? () => apiKey.value() : null),
+      );
     },
   );
 }

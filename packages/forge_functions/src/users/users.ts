@@ -14,6 +14,8 @@ export const Reason = {
   ownAccount: "own-account",
   /** RevenueCat refused or failed; `details.status` is its HTTP status. */
   revenueCatFailed: "revenuecat-failed",
+  /** The app has no RevenueCat, so no Premium to grant or revoke. */
+  noRevenueCat: "no-revenuecat",
 } as const;
 
 /** How many sign-ups a page of the list holds. */
@@ -76,7 +78,8 @@ export interface UserExtras {
 export interface UsersDeps {
   directory: UserDirectory;
   extras: UserExtras;
-  grants: PremiumGrants;
+  /** Null when the app has no RevenueCat. */
+  grants: PremiumGrants | null;
   account: AccountStore;
   nowMillis: number;
 }
@@ -112,7 +115,10 @@ export interface UserDetail {
   lastActiveMillis: number | null;
   server: ServerPremium | null;
   devices: DeviceDoc[];
-  /** Null unless [revenueCatState] is `ok`. */
+  /**
+   * Null unless [revenueCatState] is `ok`; `no-customer` when the app has
+   * no RevenueCat.
+   */
   revenueCat: Customer | null;
   revenueCatState: "ok" | "no-customer" | "failed";
 }
@@ -268,6 +274,7 @@ export async function findUser(
 /**
  * Everything the user's page shows. RevenueCat failing (or the key
  * lacking a permission) leaves the rest: `revenueCatState` says so.
+ * Without RevenueCat the user is no customer of it.
  */
 export async function getUser(
   auth: Auth,
@@ -281,13 +288,15 @@ export async function getUser(
     deps.directory.serverPremium([uid]),
     deps.extras.detail(uid),
     deps.directory.devices(uid),
-    deps.grants.customer(uid).then(
-      (customer) => ({ customer, failed: false }),
-      (error: unknown) => {
-        logRevenueCat("customer read failed", uid, error);
-        return { customer: null, failed: true };
-      },
-    ),
+    deps.grants === null
+      ? { customer: null, failed: false }
+      : deps.grants.customer(uid).then(
+          (customer) => ({ customer, failed: false }),
+          (error: unknown) => {
+            logRevenueCat("customer read failed", uid, error);
+            return { customer: null, failed: true };
+          },
+        ),
   ]);
   return {
     uid,
@@ -316,6 +325,18 @@ const logRevenueCat = (message: string, uid: string, error: unknown) =>
       ? { uid, path: error.path, status: error.status, body: error.body }
       : { uid, error: String(error) },
   );
+
+/** [deps]' grants, or a refusal when the app has no RevenueCat. */
+const grantsOf = (deps: UsersDeps): PremiumGrants => {
+  if (deps.grants === null) {
+    throw new HttpsError(
+      "failed-precondition",
+      "This app has no RevenueCat, so no Premium to grant or revoke.",
+      { reason: Reason.noRevenueCat },
+    );
+  }
+  return deps.grants;
+};
 
 const throughRevenueCat = async (
   uid: string,
@@ -347,10 +368,11 @@ export async function grantPremium(
   const uid = uidOf(fields);
   const duration = fields.duration as Duration;
   if (!DURATIONS.includes(duration)) throw invalid("duration");
+  const grants = grantsOf(deps);
   await existing(deps, uid);
   const expiresAtMillis = grantEnd(duration, deps.nowMillis);
   await throughRevenueCat(uid, "grant", () =>
-    deps.grants.grant(uid, expiresAtMillis),
+    grants.grant(uid, expiresAtMillis),
   );
   logger.info("premium granted", { uid, by, duration, expiresAtMillis });
   return { expiresAtMillis };
@@ -364,8 +386,9 @@ export async function revokePremium(
 ): Promise<void> {
   const by = admin(auth);
   const uid = uidOf(input(data));
+  const grants = grantsOf(deps);
   await existing(deps, uid);
-  await throughRevenueCat(uid, "revoke", () => deps.grants.revoke(uid));
+  await throughRevenueCat(uid, "revoke", () => grants.revoke(uid));
   logger.info("premium revoked", { uid, by });
 }
 

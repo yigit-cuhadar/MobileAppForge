@@ -1,7 +1,7 @@
 /// A Flutter-web admin panel for an app's Firebase project: email sign-in,
 /// a gate that admits only users with the admin claim, a left menu of
-/// sections, and ready sections for the dashboard, announcements, users and
-/// app settings.
+/// sections, and ready sections for the dashboard, announcements, users,
+/// the support inbox and app settings.
 ///
 /// ## Wiring
 ///
@@ -20,7 +20,11 @@
 /// - [AnnouncementAdminModule] with [AnnouncementsSetup], for
 ///   [AnnouncementsPage].
 /// - [UserAdminModule] with [UsersSetup]; [usersSection] is the whole
-///   section, the list and a user's page.
+///   section, the list and a user's page. Without RevenueCat the setup
+///   leaves out both Premium functions, and the pages show no Premium.
+/// - [SupportInboxAdminModule] with [SupportInboxSetup];
+///   [supportInboxSection] is the whole section, with the menu's count of
+///   New threads.
 /// - [AppSettingsAdminModule] with [AppSettingsSetup], for
 ///   [AppSettingsPage].
 ///
@@ -34,21 +38,32 @@
 /// Only a boolean `true` in the ID token's `admin` custom claim admits a
 /// user ([CheckAdminAccess]). A claim granted or revoked later arrives with
 /// the next token refresh; a write refused for permission refreshes the
-/// token, and without the claim the gate leaves the page.
+/// token, and without the claim the gate leaves the page. The first admin
+/// is granted with the forge's `tools/set_admin.sh`; the Users section
+/// grants the others.
 ///
 /// ## App setup
 ///
 /// - forge_functions' callables, configured and exported by the app's
 ///   `functions/` in each setup's `functionsRegion`, with the names the
 ///   setup's `...Function` fields give: `sendAnnouncementFunction` and
-///   `cancelAnnouncementFunction`, the `admin...UserFunction`s and
-///   `adminSetAdminFunction`, `appSettingsGetFunction`,
-///   `appSettingsPublishFunction` and `appSettingsHistoryFunction`,
-///   `dashboardRangeFunction` and `dashboardRefreshFunction`. They refuse a
-///   caller without the claim.
+///   `cancelAnnouncementFunction`, the `admin...UserFunction`s,
+///   `adminSetAdminFunction` and, with RevenueCat,
+///   `adminGrantPremiumFunction` and `adminRevokePremiumFunction`,
+///   `appSettingsGetFunction`, `appSettingsPublishFunction` and
+///   `appSettingsHistoryFunction`, `dashboardRangeFunction` and
+///   `dashboardRefreshFunction`, and `sendSupportReplyFunction` (its
+///   `from` and `subject` are [SupportInboxSetup.replyFrom] and
+///   [SupportInboxSetup.replySubject]). They refuse a caller without the
+///   claim. Without RevenueCat the users' and dashboard's configs leave
+///   out `revenueCat`: they need no secret, and the dashboard takes no
+///   revenue.
 /// - Firestore rules that let an admin read the `announcements` collection
-///   (the announcement functions' collection must be that one) and
-///   [DashboardSetup.collection], which `dashboardNightlyFunction` writes.
+///   (the announcement functions' collection must be that one),
+///   [DashboardSetup.collection], which `dashboardNightlyFunction` writes,
+///   and every user's [SupportInboxSetup.feedback] collection (a
+///   collection group, with a composite index on `status` and
+///   `createdAt`) with its `replies`, and update a thread's `status`.
 library;
 
 export 'src/access/admin_access_module.dart';
@@ -86,6 +101,10 @@ export 'src/shell/problem_card.dart';
 export 'src/shell/publishing.dart';
 export 'src/shell/table_sort.dart';
 export 'src/shell/unload_guard.dart';
+export 'src/support/presentation/support_inbox_section.dart'
+    show supportInboxSection;
+export 'src/support/support_inbox_admin_module.dart';
+export 'src/support/support_inbox_setup.dart';
 export 'src/users/presentation/users_format.dart' show userDateLabel;
 export 'src/users/presentation/users_section.dart';
 export 'src/users/user_admin_module.dart';

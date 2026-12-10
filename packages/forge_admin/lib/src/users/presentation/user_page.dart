@@ -23,24 +23,34 @@ const _labelWidth = 150.0;
 const _twoColumnWidth = 720.0;
 
 /// A user's page: Premium, account, activity and the last device, with
-/// every action in one panel on the right.
+/// every action in one panel on the right. Without [premium] it has no
+/// Premium section and no Premium actions.
 class UserPage extends StatelessWidget {
-  const UserPage({super.key, required this.uid, required this.activity});
+  const UserPage({
+    super.key,
+    required this.uid,
+    required this.activity,
+    required this.premium,
+  });
 
   final String uid;
   final UserActivity activity;
 
+  /// Whether the app has RevenueCat ([UsersSetup.premium]).
+  final bool premium;
+
   @override
   Widget build(BuildContext context) => BlocProvider(
     create: (_) => sl<UserCubit>(param1: uid)..load(),
-    child: _UserView(activity),
+    child: _UserView(activity, premium: premium),
   );
 }
 
 class _UserView extends StatelessWidget {
-  const _UserView(this.activity);
+  const _UserView(this.activity, {required this.premium});
 
   final UserActivity activity;
+  final bool premium;
 
   void _onOutcome(BuildContext context, UserState state) {
     final failure = state.actionFailure;
@@ -137,7 +147,7 @@ class _UserView extends StatelessWidget {
       LayoutBuilder(
         builder: (context, constraints) {
           final sections = [
-            _PremiumSection(user),
+            if (premium) _PremiumSection(user),
             _AccountSection(user),
             _ActivitySection(user, activity),
             _DevicesSection(user),
@@ -154,8 +164,13 @@ class _UserView extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: Gap.md,
                         children: [
-                          Expanded(child: _column([sections[0], sections[2]])),
-                          Expanded(child: _column([sections[1], sections[3]])),
+                          for (final side in [0, 1])
+                            Expanded(
+                              child: _column([
+                                for (final (i, section) in sections.indexed)
+                                  if (i.isEven == (side == 0)) section,
+                              ]),
+                            ),
                         ],
                       )
                     : _column(sections),
@@ -166,6 +181,7 @@ class _UserView extends StatelessWidget {
                   user: user,
                   running: state.running,
                   activity: activity,
+                  premium: premium,
                 ),
               ),
             ],
@@ -386,11 +402,13 @@ class _ActionsPanel extends StatelessWidget {
     required this.user,
     required this.running,
     required this.activity,
+    required this.premium,
   });
 
   final UserDetail user;
   final UserAction? running;
   final UserActivity activity;
+  final bool premium;
 
   @override
   Widget build(BuildContext context) {
@@ -415,17 +433,19 @@ class _ActionsPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Gap.sm,
         children: [
-          button(
-            'Grant Premium',
-            UserAction.grantPremium,
-            () => _grant(context),
-            variant: ForgeButtonVariant.primary,
-          ),
-          button(
-            'Revoke Premium',
-            UserAction.revokePremium,
-            canRevoke ? cubit.revokePremium : null,
-          ),
+          if (premium) ...[
+            button(
+              'Grant Premium',
+              UserAction.grantPremium,
+              () => _grant(context),
+              variant: ForgeButtonVariant.primary,
+            ),
+            button(
+              'Revoke Premium',
+              UserAction.revokePremium,
+              canRevoke ? cubit.revokePremium : null,
+            ),
+          ],
           button(
             'Send password reset email',
             UserAction.sendPasswordReset,

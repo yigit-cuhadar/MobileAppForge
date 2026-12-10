@@ -234,8 +234,8 @@ export interface SourceConfig {
   funnel: FunnelStep[];
   /** The zone crashes are counted in. */
   timeZone: string;
-  /** The collection of RevenueCat events. */
-  revenueEvents: string;
+  /** The collection of RevenueCat events; none without. */
+  revenueEvents?: string;
   /** The collection of daily RevenueCat snapshots, by day. */
   revenueSnapshots: string;
 }
@@ -346,6 +346,7 @@ export function warehouseSource(
       });
     },
     async revenueEvents() {
+      if (config.revenueEvents === undefined) return [];
       const snapshot = await db
         .collection(config.revenueEvents)
         .where("type", "in", ["INITIAL_PURCHASE", "RENEWAL"])

@@ -22,7 +22,10 @@ AdminSection usersSection({String? group}) => AdminSection(
     routes: [
       GoRoute(
         path: UsersRoutes.users,
-        builder: (_, _) => UsersPage(activity: sl<UsersSetup>().activity),
+        builder: (_, _) => UsersPage(
+          activity: sl<UsersSetup>().activity,
+          premium: sl<UsersSetup>().premium,
+        ),
         routes: [
           GoRoute(
             path: ':uid',
@@ -30,6 +33,7 @@ AdminSection usersSection({String? group}) => AdminSection(
               key: ValueKey(state.pathParameters['uid']),
               uid: state.pathParameters['uid']!,
               activity: sl<UsersSetup>().activity,
+              premium: sl<UsersSetup>().premium,
             ),
           ),
         ],

@@ -147,6 +147,21 @@ describe("warehouseSource.paywallArms", () => {
   });
 });
 
+describe("warehouseSource.revenueEvents", () => {
+  test("is none without a collection of RevenueCat events", async () => {
+    const source = warehouseSource({} as BigQuery, {} as Firestore, {
+      projectId: "p",
+      analytics: "analytics_1",
+      location: "EU",
+      crashlyticsTables: [],
+      funnel: [],
+      timeZone: "UTC",
+      revenueSnapshots: "dashboardRevenue",
+    });
+    assert.deepEqual(await source.revenueEvents(), []);
+  });
+});
+
 describe("projectConfig", () => {
   const projects = {
     "app-dev": { analytics: "analytics_1", environments: [], revenue: false },
