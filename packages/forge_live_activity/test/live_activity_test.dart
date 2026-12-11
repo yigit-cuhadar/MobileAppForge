@@ -116,10 +116,13 @@ void main() {
   });
 
   group('presses', () {
+    const maxAge = Duration(minutes: 1);
     late List<String> kept;
+    late int now;
 
     setUp(() {
       kept = [];
+      now = DateTime.now().millisecondsSinceEpoch;
       messenger.setMockMethodCallHandler(pressMethods, (call) async {
         calls.add(call);
         final taken = kept;
@@ -130,33 +133,44 @@ void main() {
 
     tearDown(() => messenger.setMockMethodCallHandler(pressMethods, null));
 
-    Future<void> nativeSays(Object? action, {Object? at = 5000}) =>
+    Future<void> nativeSays(Object? action, {Object? at}) =>
         messenger.handlePlatformMessage(
           pressMethods.name,
           pressMethods.codec.encodeMethodCall(
-            MethodCall('press', {'action': action, 'at': at}),
+            MethodCall('press', {'action': action, 'at': at ?? now}),
           ),
           (_) {},
         );
 
     test('those pressed while the app did not run are taken on '
         'listening', () async {
-      kept = ['1000:extend', '2500:skip', 'soon:lost', 'nothing'];
+      final extendAt = now - 20000;
+      final skipAt = now - 5000;
+      kept = ['$extendAt:extend', '$skipAt:skip', 'soon:lost', 'nothing'];
       final presses = <LiveActivityPress>[];
-      final subscription = activity.presses().listen(presses.add);
+      final subscription = activity.presses(maxAge: maxAge).listen(presses.add);
       await pumpEventQueue();
       expect(calls.single.method, 'takePresses');
       expect([for (final press in presses) press.action], ['extend', 'skip']);
       expect(
         [for (final press in presses) press.at.millisecondsSinceEpoch],
-        [1000, 2500],
+        [extendAt, skipAt],
       );
+      await subscription.cancel();
+    });
+
+    test('kept ones older than maxAge are dropped', () async {
+      kept = ['${now - 61000}:skip', '${now - 1000}:extend'];
+      final presses = <LiveActivityPress>[];
+      final subscription = activity.presses(maxAge: maxAge).listen(presses.add);
+      await pumpEventQueue();
+      expect(presses.single.action, 'extend');
       await subscription.cancel();
     });
 
     test('later ones come as the plugin sends them', () async {
       final presses = <LiveActivityPress>[];
-      final subscription = activity.presses().listen((press) {
+      final subscription = activity.presses(maxAge: maxAge).listen((press) {
         presses.add(press);
         press.handled();
       });
@@ -166,13 +180,27 @@ void main() {
       await nativeSays('extend', at: 'now');
       await pumpEventQueue();
       expect(presses.single.action, 'shorten');
-      expect(presses.single.at, DateTime.fromMillisecondsSinceEpoch(5000));
+      expect(presses.single.at, DateTime.fromMillisecondsSinceEpoch(now));
+      await subscription.cancel();
+    });
+
+    test('a later one older than maxAge is dropped and answered', () async {
+      final presses = <LiveActivityPress>[];
+      final subscription = activity.presses(maxAge: maxAge).listen(presses.add);
+      await pumpEventQueue();
+      var answered = false;
+      unawaited(
+        nativeSays('skip', at: now - 61000).then((_) => answered = true),
+      );
+      await pumpEventQueue();
+      expect(presses, isEmpty);
+      expect(answered, isTrue);
       await subscription.cancel();
     });
 
     test('the plugin is answered once the press is handled', () async {
       final presses = <LiveActivityPress>[];
-      final subscription = activity.presses().listen(presses.add);
+      final subscription = activity.presses(maxAge: maxAge).listen(presses.add);
       await pumpEventQueue();
       var answered = false;
       unawaited(nativeSays('extend').then((_) => answered = true));

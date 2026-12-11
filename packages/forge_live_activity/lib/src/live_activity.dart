@@ -40,6 +40,12 @@ class LiveActivity {
   /// draw it differently by itself while the app does not run. Fails with
   /// Live Activities turned off, or while the app may not start one (not
   /// in front), so it is worth trying again.
+  ///
+  /// With none running, because the user swiped it away or iOS ended it
+  /// after 8 hours, it starts a new one, also with the content shown
+  /// before. The app is not told when that happens, so one that keeps an
+  /// activity up calls this again, unchanged content included, whenever
+  /// it comes to the front.
   Future<Result<void>> show(
     Map<String, Object?> content, {
     DateTime? staleAt,
@@ -84,11 +90,20 @@ class LiveActivity {
     return controller.stream;
   }
 
-  /// Its buttons pressed, including those pressed while the app did not
-  /// run or before this listened (taken when listening starts); for one
-  /// listener.
-  Stream<LiveActivityPress> presses() {
+  /// Its buttons pressed, each with the time it was pressed; for one
+  /// listener. Those pressed more than [maxAge] ago are dropped, so a
+  /// press kept for long is never applied to what shows later.
+  ///
+  /// A press reaches Dart at once while Flutter runs, the app in front or
+  /// suspended in the background. One that launched the app in the
+  /// background did not start Flutter (no scene, so no engine): the
+  /// activity shows `contentAfterPress` at once and the press is kept
+  /// until this next listens, which may be only when the user opens the
+  /// app. So are those pressed before this listened; all kept ones are
+  /// taken when listening starts, oldest first.
+  Stream<LiveActivityPress> presses({required Duration maxAge}) {
     late final StreamController<LiveActivityPress> controller;
+    bool fresh(DateTime at) => DateTime.now().difference(at) <= maxAge;
     Future<void> takeKept() async {
       try {
         final kept = await _presses.invokeListMethod<String>('takePresses');
@@ -97,12 +112,9 @@ class LiveActivity {
           final split = entry.indexOf(':');
           final ms = split < 0 ? null : int.tryParse(entry.substring(0, split));
           if (ms == null) continue;
-          controller.add(
-            LiveActivityPress(
-              entry.substring(split + 1),
-              at: DateTime.fromMillisecondsSinceEpoch(ms),
-            ),
-          );
+          final at = DateTime.fromMillisecondsSinceEpoch(ms);
+          if (!fresh(at)) continue;
+          controller.add(LiveActivityPress(entry.substring(split + 1), at: at));
         }
       } on PlatformException catch (error) {
         Log.e('live_activity', 'Presses not taken: ${error.message}');
@@ -118,11 +130,13 @@ class LiveActivity {
           final action = arguments['action'];
           final ms = arguments['at'];
           if (action is! String || ms is! int) return;
+          final at = DateTime.fromMillisecondsSinceEpoch(ms);
+          if (!fresh(at)) return;
           final handled = Completer<void>();
           controller.add(
             LiveActivityPress(
               action,
-              at: DateTime.fromMillisecondsSinceEpoch(ms),
+              at: at,
               onHandled: () {
                 if (!handled.isCompleted) handled.complete();
               },
