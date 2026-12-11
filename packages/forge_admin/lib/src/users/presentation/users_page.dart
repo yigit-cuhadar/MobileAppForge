@@ -22,6 +22,9 @@ const _columns = [16, 10, 5, 6, 6, 4, 3];
 /// [_columns] without Premium.
 const _columnsWithoutPremium = [16, 10, 6, 6, 4, 3];
 
+/// Below this the sign-ups scroll sideways rather than squeeze.
+const _tableMinWidth = 900.0;
+
 /// Users: find one by email or user ID, over the latest sign-ups with Load
 /// more, with a Premium column when [premium]. The [UsersCubit] comes from
 /// the section's route.
@@ -138,53 +141,62 @@ class _LatestSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (users.isEmpty) const Text('Nobody has signed up yet.'),
-          if (users.isNotEmpty) ...[
-            _Row(
-              premium: premium,
-              cells: [
-                for (final title in [
-                  'Email',
-                  'User ID',
-                  if (premium) 'Premium',
-                  'Signed up',
-                  activity.columnLabel,
-                  'Platform',
-                  '',
-                ])
-                  Text(title, style: Theme.of(context).textTheme.labelMedium),
-              ],
+          if (users.isNotEmpty)
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final table = _Table(
+                  premium: premium,
+                  rows: [
+                    [
+                      for (final title in [
+                        'Email',
+                        'User ID',
+                        if (premium) 'Premium',
+                        'Signed up',
+                        activity.columnLabel,
+                        'Platform',
+                        '',
+                      ])
+                        Text(
+                          title,
+                          style: Theme.of(context).textTheme.labelMedium,
+                        ),
+                    ],
+                    for (final user in users)
+                      [
+                        Text(
+                          user.email ?? 'Guest, no email',
+                          style: user.email == null ? muted : null,
+                        ),
+                        SelectableText(user.uid, maxLines: 1),
+                        if (premium)
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: _PremiumTag(user),
+                          ),
+                        Text(userDateLabel(user.signedUp)),
+                        Text(activity.columnValue(user.data)),
+                        Text(platformLabel(user.platform)),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: ForgeButton(
+                            label: 'Open',
+                            variant: ForgeButtonVariant.text,
+                            size: ForgeButtonSize.small,
+                            onPressed: () =>
+                                context.go(UsersRoutes.user(user.uid)),
+                          ),
+                        ),
+                      ],
+                  ],
+                );
+                if (constraints.maxWidth >= _tableMinWidth) return table;
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(width: _tableMinWidth, child: table),
+                );
+              },
             ),
-            for (final user in users) ...[
-              const Divider(),
-              _Row(
-                premium: premium,
-                cells: [
-                  Text(
-                    user.email ?? 'Guest, no email',
-                    style: user.email == null ? muted : null,
-                  ),
-                  SelectableText(user.uid, maxLines: 1),
-                  if (premium)
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: _PremiumTag(user),
-                    ),
-                  Text(userDateLabel(user.signedUp)),
-                  Text(activity.columnValue(user.data)),
-                  Text(platformLabel(user.platform)),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: ForgeButton(
-                      label: 'Open',
-                      variant: ForgeButtonVariant.text,
-                      size: ForgeButtonSize.small,
-                      onPressed: () => context.go(UsersRoutes.user(user.uid)),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ],
           if (failure != null) ...[
             const SizedBox(height: Gap.sm),
             Text(userFailureText(failure)),
@@ -206,24 +218,46 @@ class _LatestSection extends StatelessWidget {
   }
 }
 
-class _Row extends StatelessWidget {
-  const _Row({required this.premium, required this.cells});
+/// [rows] of cells under a line each, the first the column names; the
+/// Premium column never narrower than its tags.
+class _Table extends StatelessWidget {
+  const _Table({required this.premium, required this.rows});
 
   final bool premium;
-  final List<Widget> cells;
+  final List<List<Widget>> rows;
 
   @override
   Widget build(BuildContext context) {
     final columns = premium ? _columns : _columnsWithoutPremium;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: Gap.xs),
-      child: Row(
-        spacing: Gap.sm,
-        children: [
-          for (final (i, cell) in cells.indexed)
-            Expanded(flex: columns[i], child: cell),
-        ],
-      ),
+    final last = columns.length - 1;
+    return Table(
+      columnWidths: {
+        for (final (i, share) in columns.indexed)
+          i: premium && i == 2
+              ? MaxColumnWidth(
+                  FlexColumnWidth(share.toDouble()),
+                  const IntrinsicColumnWidth(),
+                )
+              : FlexColumnWidth(share.toDouble()),
+      },
+      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+      border: TableBorder(horizontalInside: Divider.createBorderSide(context)),
+      children: [
+        for (final cells in rows)
+          TableRow(
+            children: [
+              for (final (i, cell) in cells.indexed)
+                Padding(
+                  padding: EdgeInsetsDirectional.only(
+                    top: Gap.xs,
+                    bottom: Gap.xs,
+                    end: i == last ? 0 : Gap.sm,
+                  ),
+                  child: cell,
+                ),
+            ],
+          ),
+      ],
     );
   }
 }

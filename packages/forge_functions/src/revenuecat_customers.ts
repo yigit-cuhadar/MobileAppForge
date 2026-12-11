@@ -37,9 +37,12 @@ export interface Customer {
 export interface PremiumGrants {
   /** Null when RevenueCat has no such customer. */
   customer(uid: string): Promise<Customer | null>;
-  /** Grants Premium until [expiresAtMillis]; a store subscription stays. */
+  /**
+   * Grants Premium until [expiresAtMillis], making the customer when
+   * RevenueCat has none; a store subscription stays.
+   */
   grant(uid: string, expiresAtMillis: number): Promise<void>;
-  /** Ends every promotional grant of Premium now. */
+  /** Ends every promotional grant of Premium now; none for no customer. */
   revoke(uid: string): Promise<void>;
 }
 
@@ -87,10 +90,12 @@ export function revenueCatGrants(
   apiKey: string,
   fetcher: typeof fetch,
 ): PremiumGrants {
+  /** Throws on a refusal other than 404 and the [tolerated] statuses. */
   const request = async (
     path: string,
     body?: object,
-  ): Promise<{ status: number; json: unknown }> => {
+    tolerated: number[] = [404],
+  ): Promise<{ status: number; json: unknown; raw: string }> => {
     const response = await fetcher(`${projectUrl(project.projectId)}${path}`, {
       method: body ? "POST" : "GET",
       headers: {
@@ -101,14 +106,18 @@ export function revenueCatGrants(
       signal: AbortSignal.timeout(30_000),
     });
     const raw = await response.text();
-    if (!response.ok && response.status !== 404) {
+    if (!response.ok && !tolerated.includes(response.status)) {
       throw new RevenueCatError(path, response.status, raw);
     }
-    return { status: response.status, json: raw ? JSON.parse(raw) : null };
+    return {
+      status: response.status,
+      json: response.ok && raw ? JSON.parse(raw) : null,
+      raw,
+    };
   };
   const ok = async (path: string, body?: object) => {
-    const { status, json } = await request(path, body);
-    if (status === 404) throw new RevenueCatError(path, status, "");
+    const { status, json, raw } = await request(path, body);
+    if (status === 404) throw new RevenueCatError(path, status, raw);
     return json;
   };
   const customerPath = (uid: string) =>
@@ -121,15 +130,26 @@ export function revenueCatGrants(
       return parseCustomer(customer.json, subscriptions, project.entitlementId);
     },
     async grant(uid, expiresAtMillis) {
-      await ok(`${customerPath(uid)}/actions/grant_entitlement`, {
+      const path = `${customerPath(uid)}/actions/grant_entitlement`;
+      const body = {
         entitlement_id: project.entitlementId,
         expires_at: expiresAtMillis,
-      });
+      };
+      if ((await request(path, body)).status !== 404) return;
+      // RevenueCat has a customer only once the app's SDK or this call
+      // made one; 409 is a race with the SDK, which made it meanwhile.
+      await request("/customers", { id: uid }, [409]);
+      await ok(path, body);
     },
     async revoke(uid) {
-      await ok(`${customerPath(uid)}/actions/revoke_granted_entitlement`, {
+      const path = `${customerPath(uid)}/actions/revoke_granted_entitlement`;
+      const answer = await request(path, {
         entitlement_id: project.entitlementId,
       });
+      if (answer.status !== 404) return;
+      // An unknown customer has nothing to revoke; any other 404 is real.
+      if ((await request(customerPath(uid))).status === 404) return;
+      throw new RevenueCatError(path, 404, answer.raw);
     },
   };
 }

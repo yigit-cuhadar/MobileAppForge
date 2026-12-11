@@ -175,7 +175,10 @@ class CallableAdminUserRepository implements AdminUserRepository {
               premium: server['premium'] == true,
               expiresAt: _date(server['expiresAtMillis']),
               productId: _text(server['productId']),
-              lastChange: _date(server['lastEventMillis']),
+              // 0 is a record no event has changed yet.
+              lastChange: server['lastEventMillis'] == 0
+                  ? null
+                  : _date(server['lastEventMillis']),
             )
           : null,
       activity: _map(data['activity']),

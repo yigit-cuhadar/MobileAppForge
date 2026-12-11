@@ -69,8 +69,16 @@ describe("parseCustomer", () => {
   });
 });
 
-/** Answers each path with [routes]' status and body; records requests. */
-function fakeFetch(routes: Record<string, [number, unknown]>) {
+type Answer = [number, unknown];
+
+/** [answers] in turn, one per request. */
+const inTurn = (...answers: Answer[]) => () => answers.shift() ?? [500, {}];
+
+/**
+ * Answers each path with [routes]' status and body (404 for any other);
+ * records requests.
+ */
+function fakeFetch(routes: Record<string, Answer | (() => Answer)>) {
   const requests: { path: string; method: string; body: unknown }[] = [];
   const fetcher = (async (url: string, init: RequestInit) => {
     const path = url.slice(projectUrl(project.projectId).length);
@@ -83,7 +91,8 @@ function fakeFetch(routes: Record<string, [number, unknown]>) {
       (init.headers as Record<string, string>).Authorization,
       "Bearer key",
     );
-    const [status, body] = routes[path] ?? [404, {}];
+    const route = routes[path] ?? [404, {}];
+    const [status, body] = typeof route === "function" ? route() : route;
     return new Response(JSON.stringify(body), { status });
   }) as typeof fetch;
   return { fetcher, requests };
@@ -122,6 +131,71 @@ describe("revenueCatGrants", () => {
       expiresAtMillis: null,
     });
     assert.equal(await grants.customer("u2"), null);
+  });
+
+  const grantPath = "/customers/u1/actions/grant_entitlement";
+  const revokePath = "/customers/u1/actions/revoke_granted_entitlement";
+  const notFound: Answer = [404, { object: "error", type: "resource_missing" }];
+
+  test("grant makes the customer RevenueCat has never seen", async () => {
+    const { fetcher, requests } = fakeFetch({
+      [grantPath]: inTurn(notFound, [201, customerBody]),
+      "/customers": [201, customerBody],
+    });
+    await revenueCatGrants(project, "key", fetcher).grant("u1", 1234);
+    assert.deepEqual(
+      requests.map((r) => [r.method, r.path, r.body]),
+      [
+        ["POST", grantPath, { entitlement_id: "entl_premium", expires_at: 1234 }],
+        ["POST", "/customers", { id: "u1" }],
+        ["POST", grantPath, { entitlement_id: "entl_premium", expires_at: 1234 }],
+      ],
+    );
+  });
+
+  test("grant takes a customer the app made meanwhile (409)", async () => {
+    const { fetcher, requests } = fakeFetch({
+      [grantPath]: inTurn(notFound, [201, customerBody]),
+      "/customers": [409, { object: "error", type: "resource_already_exists" }],
+    });
+    await revenueCatGrants(project, "key", fetcher).grant("u1", 1234);
+    assert.equal(requests.length, 3);
+  });
+
+  test("grant fails when the customer cannot be made", async () => {
+    const { fetcher } = fakeFetch({
+      [grantPath]: notFound,
+      "/customers": [400, { type: "parameter_error" }],
+    });
+    await assert.rejects(
+      revenueCatGrants(project, "key", fetcher).grant("u1", 1),
+      (error: RevenueCatError) =>
+        error.path === "/customers" && error.status === 400,
+    );
+  });
+
+  test("revoke for a customer RevenueCat has never seen does nothing", async () => {
+    const { fetcher, requests } = fakeFetch({ [revokePath]: notFound });
+    await revenueCatGrants(project, "key", fetcher).revoke("u1");
+    assert.deepEqual(
+      requests.map((r) => [r.method, r.path]),
+      [
+        ["POST", revokePath],
+        ["GET", "/customers/u1"],
+      ],
+    );
+  });
+
+  test("revoke's 404 for a known customer is a refusal", async () => {
+    const { fetcher } = fakeFetch({
+      [revokePath]: notFound,
+      "/customers/u1": [200, customerBody],
+    });
+    await assert.rejects(
+      revenueCatGrants(project, "key", fetcher).revoke("u1"),
+      (error: RevenueCatError) =>
+        error.status === 404 && error.body.includes("resource_missing"),
+    );
   });
 
   test("a refusal throws with RevenueCat's status", async () => {
