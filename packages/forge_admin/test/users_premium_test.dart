@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_admin/src/users/domain/admin_user.dart';
 import 'package:forge_admin/src/users/domain/admin_user_repository.dart';
@@ -85,8 +86,12 @@ void main() {
 
   tearDown(sl.reset);
 
-  Future<void> pump(WidgetTester tester, Widget page) async {
-    tester.view.physicalSize = const Size(1600, 1200);
+  Future<void> pump(
+    WidgetTester tester,
+    Widget page, {
+    Size size = const Size(1600, 1200),
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(theme: ForgeTheme.light(), home: page));
@@ -162,6 +167,60 @@ void main() {
       expect(find.text('Premium'), findsOneWidget);
       expect(find.text('Free'), findsOneWidget);
     });
+
+    // The sign-ups beside the panel's side menu in a narrow window, and in
+    // a wide one.
+    for (final (width, scrolls) in [(560.0, true), (1600.0, false)]) {
+      testWidgets('at $width wide shows whole tags, scrolling: $scrolls', (
+        tester,
+      ) async {
+        when(() => repository.latest()).thenAnswer(
+          (_) async => Ok((
+            users: [
+              _row,
+              UserRow(
+                uid: 'g1',
+                email: null,
+                guest: true,
+                premium: false,
+                signedUp: _signedUp,
+                platform: 'ios',
+                data: const {},
+              ),
+              UserRow(
+                uid: 'p1',
+                email: 'p1@example.com',
+                guest: false,
+                premium: true,
+                signedUp: _signedUp,
+                platform: 'android',
+                data: const {},
+              ),
+            ],
+            next: null,
+          )),
+        );
+        await pump(tester, page(premium: true), size: Size(width, 1200));
+        for (final tag in ['Free', 'Guest', 'Premium']) {
+          final text = find.descendant(
+            of: find.byType(ForgeTag),
+            matching: find.text(tag),
+          );
+          expect(
+            tester.renderObject<RenderParagraph>(text).didExceedMaxLines,
+            isFalse,
+            reason: tag,
+          );
+        }
+        final sideways = find.byWidgetPredicate(
+          (w) =>
+              w is SingleChildScrollView &&
+              w.scrollDirection == Axis.horizontal,
+        );
+        expect(sideways, scrolls ? findsOneWidget : findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('has none without RevenueCat', (tester) async {
       await pump(tester, page(premium: false));

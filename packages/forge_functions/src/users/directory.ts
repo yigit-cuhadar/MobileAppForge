@@ -83,7 +83,8 @@ export const firebaseUserDirectory = (
               premium: doc.get("premium") === true,
               expiresAtMillis: timestampMillis(doc.get("expiresAt")),
               productId: doc.get("productId") ?? null,
-              lastEventMillis: doc.get("lastEventMs") ?? null,
+              // 0 is the record's "no event yet" (a sync or a grant).
+              lastEventMillis: doc.get("lastEventMs") || null,
             },
           ]),
       );

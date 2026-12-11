@@ -229,6 +229,23 @@ void main() {
       ]);
     });
 
+    test('reads a record no event has changed as no last change', () async {
+      for (final last in [0, null]) {
+        answer('get', {
+          'uid': 'u1',
+          'signedUpMillis': _signedUp.millisecondsSinceEpoch,
+          'server': {
+            'premium': true,
+            'expiresAtMillis': 8,
+            'lastEventMillis': last,
+          },
+          'revenueCatState': 'no-customer',
+        });
+        final user = (await repository.user('u1')).valueOrNull!;
+        expect(user.server!.lastChange, isNull, reason: '$last');
+      }
+    });
+
     test('grants by duration name and returns the end', () async {
       answer('grant', {'expiresAtMillis': 1000});
       final end = await repository.grantPremium('u1', PremiumDuration.year);

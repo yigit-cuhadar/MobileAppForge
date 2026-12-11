@@ -381,6 +381,30 @@ describe("grantPremium and revokePremium", () => {
     assert.equal(stored.get("u1")?.premium, false);
   });
 
+  test("revoke for a user RevenueCat has never seen ends the record's Premium", async () => {
+    const { deps, stored } = fakeDeps([user("u1")], {
+      customer: async () => null,
+      stored: new Map([
+        [
+          "u1",
+          {
+            premium: true,
+            expiresAtMs: now + day,
+            lastEventMs: 0,
+            lastEventIds: [],
+          },
+        ],
+      ]),
+    });
+    await revokePremium(caller(), { uid: "u1" }, deps);
+    assert.deepEqual(stored.get("u1"), {
+      premium: false,
+      expiresAtMs: now,
+      lastEventMs: 0,
+      lastEventIds: [],
+    });
+  });
+
   test("a failed read after the change still succeeds", async () => {
     const { deps, stored } = fakeDeps([user("u1")], {
       customer: async () => {
