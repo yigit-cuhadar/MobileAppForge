@@ -160,24 +160,35 @@ void main() {
     await subscription.cancel();
   });
 
-  test('on iOS a trial shows only when the user is eligible', () async {
+  test('on iOS a trial is hidden only from users known to be '
+      'ineligible', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     answers['getOfferings'] = (_) => offeringsJson([
       packageJson(productId: 'pro_yearly', introPrice: appStoreWeekTrial),
     ]);
-    Object? eligibility(int status) => {
-      'pro_yearly': {'status': status, 'description': ''},
-    };
+    Future<OfferPeriod?> trialWhen(rc.IntroEligibilityStatus status) async {
+      answers['checkTrialOrIntroductoryPriceEligibility'] = (_) => {
+        'pro_yearly': {'status': status.index, 'description': ''},
+      };
+      return (await yearlyPlan()).trial;
+    }
 
-    answers['checkTrialOrIntroductoryPriceEligibility'] = (_) => eligibility(
-      rc.IntroEligibilityStatus.introEligibilityStatusEligible.index,
+    const week = OfferPeriod(1, PeriodUnit.week);
+    expect(
+      await trialWhen(rc.IntroEligibilityStatus.introEligibilityStatusEligible),
+      week,
     );
-    expect((await yearlyPlan()).trial, const OfferPeriod(1, PeriodUnit.week));
-
-    answers['checkTrialOrIntroductoryPriceEligibility'] = (_) => eligibility(
-      rc.IntroEligibilityStatus.introEligibilityStatusUnknown.index,
+    // Apple's purchase sheet offers the trial whenever the user is eligible.
+    expect(
+      await trialWhen(rc.IntroEligibilityStatus.introEligibilityStatusUnknown),
+      week,
     );
-    expect((await yearlyPlan()).trial, isNull);
+    expect(
+      await trialWhen(
+        rc.IntroEligibilityStatus.introEligibilityStatusIneligible,
+      ),
+      isNull,
+    );
   });
 
   group('on iOS', () {

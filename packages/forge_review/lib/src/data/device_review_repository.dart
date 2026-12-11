@@ -65,6 +65,10 @@ class DeviceReviewRepository implements ReviewRepository {
 
   @override
   Future<Result<void>> requestReview() => guard(() async {
-    if (await _review.isAvailable()) await _review.requestReview();
+    if (await _review.isAvailable()) return _review.requestReview();
+    // Without Google Play's in-app review (no Play Store, or not installed
+    // from it) Android opens the app's Play page, in a browser if need be.
+    // Apple's prompt is always available, so no App Store id is needed.
+    await _review.openStoreListing();
   });
 }

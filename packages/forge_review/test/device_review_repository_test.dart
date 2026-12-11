@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_review/src/data/device_review_repository.dart';
 import 'package:forge_review/forge_review.dart';
@@ -52,14 +53,29 @@ void main() {
     expect((await repository.appVersion()).valueOrNull, '1.2.0');
   });
 
-  test('asks the platform only where it has a review prompt', () async {
-    when(() => review.isAvailable()).thenAnswer((_) async => false);
-    await repository.requestReview();
-    verifyNever(() => review.requestReview());
-
+  test("asks through the platform's review prompt", () async {
     when(() => review.isAvailable()).thenAnswer((_) async => true);
     when(() => review.requestReview()).thenAnswer((_) async {});
+
     expect((await repository.requestReview()).isOk, isTrue);
     verify(() => review.requestReview()).called(1);
+    verifyNever(() => review.openStoreListing());
+  });
+
+  test('without a review prompt opens the store page instead', () async {
+    when(() => review.isAvailable()).thenAnswer((_) async => false);
+    when(() => review.openStoreListing()).thenAnswer((_) async {});
+
+    expect((await repository.requestReview()).isOk, isTrue);
+    verifyNever(() => review.requestReview());
+    verify(() => review.openStoreListing()).called(1);
+  });
+
+  test('fails when the store page cannot open either', () async {
+    when(() => review.isAvailable()).thenAnswer((_) async => false);
+    when(() => review.openStoreListing())
+        .thenThrow(PlatformException(code: 'error'));
+
+    expect((await repository.requestReview()).isOk, isFalse);
   });
 }

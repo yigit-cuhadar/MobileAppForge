@@ -15,6 +15,7 @@ abstract interface class ReviewRepository {
 
   /// The platform's own review prompt (the App Store's, or Google Play's
   /// in-app review). The platform decides whether it shows, so success
-  /// does not mean the user saw it; where there is none, nothing happens.
+  /// does not mean the user saw it. Where there is none, the app's store
+  /// page opens instead; a failure means neither could be shown.
   Future<Result<void>> requestReview();
 }
