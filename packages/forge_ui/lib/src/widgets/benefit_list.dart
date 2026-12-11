@@ -6,22 +6,17 @@ import '../spacing.dart';
 import '../theme/forge_style.dart';
 
 /// One benefit of [BenefitList.pictured]: its [picture] (any widget,
-/// decorative), a [title], a [detail] line and an optional [tag] under it
-/// ("You said: …").
-typedef PicturedBenefit = ({
-  Widget picture,
-  String title,
-  String detail,
-  String? tag,
-});
+/// decorative), a [title] and an optional [tag] under it ("You said: …").
+typedef PicturedBenefit = ({Widget picture, String title, String? tag});
 
 /// A short list of benefits, one line each. [BenefitList.numbered] marks
 /// each line with its number in an accent-soft circle (a welcome), or a
 /// danger-tinted one with [danger] (a list of mistakes), and may end a line
 /// with its own [trailing] widget (a button);
 /// [BenefitList.checked] with a success check (a card's short list);
-/// [BenefitList.pictured] gives each a 64px picture tile, a title, a muted
-/// line and an optional success-soft tag (a paywall's benefits).
+/// [BenefitList.pictured] gives each a 52px picture tile in the line
+/// colour's border, a title and an optional success-soft tag (a paywall's
+/// benefits).
 class BenefitList extends StatelessWidget {
   const BenefitList.numbered(
     this.lines, {
@@ -51,7 +46,7 @@ class BenefitList extends StatelessWidget {
   final Map<int, Widget> trailing;
   final bool _numbered;
 
-  static const double _picture = 64;
+  static const double _picture = 52;
 
   static const double _circle = 28;
 
@@ -64,7 +59,7 @@ class BenefitList extends StatelessWidget {
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Gap.md,
+        spacing: Gap.sm + Gap.xs,
         children: [
           for (final benefit in pictured)
             MergeSemantics(
@@ -79,6 +74,7 @@ class BenefitList extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: colors.ground,
                       borderRadius: BorderRadius.circular(style.radii.md),
+                      border: Border.all(color: colors.line),
                     ),
                     child: ExcludeSemantics(child: benefit.picture),
                   ),
@@ -88,12 +84,6 @@ class BenefitList extends StatelessWidget {
                       spacing: 2,
                       children: [
                         Text(benefit.title, style: text.titleMedium),
-                        Text(
-                          benefit.detail,
-                          style: text.bodyMedium!.copyWith(
-                            color: colors.inkMuted,
-                          ),
-                        ),
                         if (benefit.tag case final tag?) _tag(context, tag),
                       ],
                     ),

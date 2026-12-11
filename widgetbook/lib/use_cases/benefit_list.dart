@@ -42,27 +42,24 @@ Widget checkedBenefits(BuildContext context) => _page(
   ]),
 );
 
-/// A paywall's benefits: each a picture tile, the first tagged with the
-/// user's answer.
+/// A paywall's benefits: each a small picture tile and a title, the first
+/// tagged with the user's answer.
 @widgetbook.UseCase(name: 'Pictured', type: BenefitList)
 Widget picturedBenefits(BuildContext context) => _page(
   BenefitList.pictured([
     (
       picture: _picture(context, ForgeIcons.showChart),
       title: '[PREMIUM FEATURE ONE]',
-      detail: '[WHAT IT DOES, IN ONE LINE]',
       tag: 'You said: [ANSWER]',
     ),
     (
       picture: _picture(context, ForgeIcons.trendingUp),
       title: '[PREMIUM FEATURE TWO]',
-      detail: '[WHAT IT DOES, IN ONE LINE]',
       tag: null,
     ),
     (
       picture: _picture(context, ForgeIcons.timer),
       title: '[PREMIUM FEATURE THREE]',
-      detail: '[WHAT IT DOES, IN ONE LINE]',
       tag: null,
     ),
   ]),
