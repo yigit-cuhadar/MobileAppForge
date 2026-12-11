@@ -14,9 +14,15 @@ class WatchAuthUser {
   final AuthRepository _repository;
   final SignOutAfterReinstall? signOutAfterReinstall;
 
-  Stream<AuthUser?> call() async* {
-    await signOutAfterReinstall?.call();
-    yield* _repository.watchUser();
+  /// Without [signOutAfterReinstall], the repository's stream itself, so
+  /// its first event is not delayed past a listener's subscription.
+  Stream<AuthUser?> call() {
+    final signOut = signOutAfterReinstall;
+    if (signOut == null) return _repository.watchUser();
+    return () async* {
+      await signOut();
+      yield* _repository.watchUser();
+    }();
   }
 }
 
