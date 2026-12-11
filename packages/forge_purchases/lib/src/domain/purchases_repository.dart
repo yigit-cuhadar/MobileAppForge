@@ -60,7 +60,8 @@ abstract interface class PurchasesRepository {
   /// Presents the store setup's own subscription management (RevenueCat's
   /// Customer Center, with the retention offers configured there) and
   /// completes when it closes. False, showing nothing, where there is none
-  /// (the fake): open [managementUrl] instead. Entitlement changes made
+  /// (the fake, or `PurchasesModule.customerCenter` off): open
+  /// [managementUrl] instead. Entitlement changes made
   /// there arrive through [watchEntitlement].
   Future<Result<bool>> presentCustomerCenter();
 }

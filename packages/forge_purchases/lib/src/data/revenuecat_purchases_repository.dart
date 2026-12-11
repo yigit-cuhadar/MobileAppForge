@@ -20,6 +20,7 @@ class RevenueCatPurchasesRepository implements PurchasesRepository {
   RevenueCatPurchasesRepository({
     required this._apiKey,
     required this._entitlementId,
+    required this._customerCenter,
     required this._adServices,
     required this._preferences,
     this.attributionWait = const Duration(seconds: 5),
@@ -27,6 +28,7 @@ class RevenueCatPurchasesRepository implements PurchasesRepository {
 
   final String _apiKey;
   final String _entitlementId;
+  final bool _customerCenter;
   final AdServicesAttribution _adServices;
   final SharedPreferencesAsync _preferences;
 
@@ -145,6 +147,7 @@ class RevenueCatPurchasesRepository implements PurchasesRepository {
 
   @override
   Future<Result<bool>> presentCustomerCenter() => _guard(() async {
+    if (!_customerCenter) return false;
     await RevenueCatUI.presentCustomerCenter();
     return true;
   });

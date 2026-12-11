@@ -16,7 +16,8 @@
 /// in, `reset()` when signed out, at startup and on every change; the state
 /// stays unknown until then. For "Manage subscription", present
 /// `EntitlementCubit.presentCustomerCenter()` (RevenueCat's Customer Center)
-/// or open `EntitlementCubit.managementUrl()` where it gives false.
+/// or open `EntitlementCubit.managementUrl()` where it gives false; it shows
+/// only with `PurchasesModule(customerCenter: true)`.
 ///
 /// **RevenueCat setup.** One project, one entitlement attached to every
 /// product, products in a "current" offering as Monthly/Annual/Lifetime
@@ -29,7 +30,8 @@
 ///   Win-back offers (iOS 18+) are created in App Store Connect once the
 ///   subscription is approved; the paywall shows them as `Plan.winBack`.
 /// - Customer Center (RevenueCat Pro plan, free below its revenue threshold):
-///   enabled and themed under Project settings › Customer Center; its
+///   enabled and themed under Project settings › Customer Center, and
+///   `PurchasesModule(customerCenter: true)` in the app; its
 ///   retention offers map each product to a store promotional offer id
 ///   (Lifecycle › Retention), so the offers must exist in the store first.
 /// - Android: the `com.android.vending.BILLING` permission comes from the

@@ -40,17 +40,28 @@ final class FakeBackend extends PurchasesBackend {
 
 /// No store, e.g. a release build without store keys: nobody is entitled,
 /// and the offering, purchases, restores and management fail with
-/// [PurchaseFailureReason.storeUnavailable].
+/// [PurchaseFailureReason.storeUnavailable]; a Customer Center not set up
+/// gives false instead.
 final class UnavailableBackend extends PurchasesBackend {
   const UnavailableBackend();
 }
 
 /// Registers purchases for the app's single [entitlementId].
 class PurchasesModule implements FeatureModule {
-  const PurchasesModule({required this.entitlementId, required this.backend});
+  const PurchasesModule({
+    required this.entitlementId,
+    required this.backend,
+    this.customerCenter = false,
+  });
 
   final String entitlementId;
   final PurchasesBackend backend;
+
+  /// Whether the store setup has a Customer Center (RevenueCat's is on its
+  /// Pro plan). RevenueCat gives no sign when it cannot load one, so without
+  /// it `presentCustomerCenter` shows nothing and gives false, and the app
+  /// opens the store's manage-subscription page instead.
+  final bool customerCenter;
 
   @override
   void register(GetIt sl) {
@@ -62,6 +73,7 @@ class PurchasesModule implements FeatureModule {
                 ? googleApiKey
                 : appleApiKey,
             entitlementId: entitlementId,
+            customerCenter: customerCenter,
             adServices: AdServicesAttribution(),
             preferences: SharedPreferencesAsync(),
           ),
@@ -79,7 +91,7 @@ class PurchasesModule implements FeatureModule {
           );
       case UnavailableBackend():
         sl.registerLazySingleton<PurchasesRepository>(
-          () => const UnavailablePurchasesRepository(),
+          () => UnavailablePurchasesRepository(customerCenter: customerCenter),
         );
     }
     sl
