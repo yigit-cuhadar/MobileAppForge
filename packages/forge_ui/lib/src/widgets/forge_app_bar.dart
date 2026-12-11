@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../ground_status_bar.dart';
 import '../icons/forge_icon.dart';
 import '../icons/forge_icons.dart';
 import '../spacing.dart';
@@ -191,13 +192,8 @@ class ForgeAppBar extends StatelessWidget implements PreferredSizeWidget {
   /// [bar] on the page's ground, under the status bar.
   Widget _frame(BuildContext context, Widget bar) {
     final ground = ForgeStyle.of(context).colors.ground;
-    // Status bar icons in the contrast of the page's ground.
-    final overlay =
-        ThemeData.estimateBrightnessForColor(ground) == Brightness.dark
-        ? SystemUiOverlayStyle.light
-        : SystemUiOverlayStyle.dark;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: overlay.copyWith(statusBarColor: Colors.transparent),
+      value: GroundStatusBar.styleOn(ground),
       child: Material(
         color: ground,
         child: SafeArea(bottom: false, child: bar),

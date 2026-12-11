@@ -52,6 +52,7 @@ export 'src/app_locale.dart';
 export 'src/app_page.dart';
 export 'src/icons/forge_icon.dart';
 export 'src/icons/forge_icons.dart';
+export 'src/ground_status_bar.dart';
 export 'src/keyboard_dismissal.dart';
 export 'src/max_length_formatter.dart';
 export 'src/number_text.dart';
