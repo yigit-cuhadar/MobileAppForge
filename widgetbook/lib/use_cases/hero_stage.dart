@@ -39,6 +39,17 @@ Widget stageNotes(BuildContext context) {
                 caption: '[CAPTION]',
                 text: '[SHORT VALUE]',
               ),
+              StageNote(
+                caption: '[CAPTION]',
+                text: '[SHORT VALUE]',
+                trailing: Text(
+                  '[CHANGE]',
+                  style: TextStyle(
+                    color: colors.success,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
             ],
           ),
         ),

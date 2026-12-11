@@ -11,7 +11,7 @@ import 'progress.dart';
 import 'skeleton.dart';
 
 /// A figure in a tile: the SectionCard title row ([title], [detail],
-/// chevron; the tile opens its page) with the [figure], its [unit] and
+/// and, with [onTap], a chevron: the tile opens its page) with the [figure], its [unit] and
 /// either a [caption] or a [change] line under it, an optional [chart] at
 /// their right (a [TrendLine], [DayBars]) and an optional bar at the
 /// bottom filled to [progress], from 0 to 1. The change line is drawn as
@@ -22,7 +22,7 @@ class StatTile extends StatelessWidget {
     required String this.title,
     this.detail,
     this.subtitle,
-    required VoidCallback this.onTap,
+    this.onTap,
     required String this.figure,
     this.unit,
     this.caption,
@@ -459,7 +459,8 @@ class StatTile extends StatelessWidget {
               fontWeight: FontWeight.w400,
             ),
           ),
-        ForgeIcon(ForgeIcons.chevronRight, size: 16, color: colors.inkMuted),
+        if (onTap != null)
+          ForgeIcon(ForgeIcons.chevronRight, size: 16, color: colors.inkMuted),
       ],
     );
   }
