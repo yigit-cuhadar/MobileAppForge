@@ -368,6 +368,50 @@ void main() {
       ).called(1);
     });
 
+    test('reads the billing events, an odd row skipped', () async {
+      const setup = DashboardSetup(
+        functionsRegion: 'region',
+        collection: 'reports',
+        rangeFunction: 'range',
+        refreshFunction: 'refresh',
+        funnel: [],
+        metrics: SessionMetrics(),
+        billingFunction: 'billing',
+      );
+      when(() => functions.httpsCallable('billing')).thenReturn(callable);
+      when(() => result.data).thenReturn({
+        'events': [
+          {
+            'atMillis': 1000,
+            'uid': 'u1',
+            'productId': 'yearly',
+            'kind': 'billing-issue',
+          },
+          {'atMillis': 900, 'uid': null, 'productId': null, 'kind': 'refund'},
+          {'uid': 'u2'},
+        ],
+      });
+      final billing = await FirestoreAdminDashboardRepository(
+        firestore,
+        functions,
+        setup,
+      ).billing();
+      expect(billing.valueOrNull, [
+        BillingEvent(
+          at: DateTime.fromMillisecondsSinceEpoch(1000),
+          uid: 'u1',
+          productId: 'yearly',
+          kind: BillingKind.billingIssue,
+        ),
+        BillingEvent(
+          at: DateTime.fromMillisecondsSinceEpoch(900),
+          uid: null,
+          productId: null,
+          kind: BillingKind.refund,
+        ),
+      ]);
+    });
+
     test('maps the refusals by their reason', () async {
       Future<Failure?> failureFor(FunctionsError error) async {
         when(() => callable.call<Object?>(any())).thenThrow(error);
@@ -471,13 +515,61 @@ void main() {
       loadDashboard: LoadDashboard(repository),
       loadRangeReport: LoadRangeReport(repository),
       refreshDashboard: RefreshDashboard(repository),
+      loadBillingEvents: null,
     );
 
     blocTest<DashboardCubit, DashboardState>(
       'loads the stored reports and shows 30 days',
       build: build,
       expect: () => [DashboardState(data: data, loading: false)],
-      verify: (cubit) => expect(cubit.state.report, _report),
+      verify: (cubit) {
+        expect(cubit.state.report, _report);
+        verifyNever(() => repository.billing());
+      },
+    );
+
+    final refund = BillingEvent(
+      at: DateTime.utc(2026, 11, 20),
+      uid: 'u1',
+      productId: 'yearly',
+      kind: BillingKind.refund,
+    );
+
+    blocTest<DashboardCubit, DashboardState>(
+      'with RevenueCat loads the billing events beside the reports',
+      setUp: () =>
+          when(() => repository.billing())
+              .thenAnswer((_) async => Ok([refund])),
+      build: () => DashboardCubit(
+        loadDashboard: LoadDashboard(repository),
+        loadRangeReport: LoadRangeReport(repository),
+        refreshDashboard: RefreshDashboard(repository),
+        loadBillingEvents: LoadBillingEvents(repository),
+      ),
+      wait: Duration.zero,
+      verify: (cubit) {
+        expect(cubit.state.billing, [refund]);
+        expect(cubit.state.data, data);
+      },
+    );
+
+    blocTest<DashboardCubit, DashboardState>(
+      'a failed billing load is its own failure',
+      setUp: () =>
+          when(() => repository.billing())
+              .thenAnswer((_) async => const Err(NetworkFailure())),
+      build: () => DashboardCubit(
+        loadDashboard: LoadDashboard(repository),
+        loadRangeReport: LoadRangeReport(repository),
+        refreshDashboard: RefreshDashboard(repository),
+        loadBillingEvents: LoadBillingEvents(repository),
+      ),
+      wait: Duration.zero,
+      verify: (cubit) {
+        expect(cubit.state.billingFailure, const NetworkFailure());
+        expect(cubit.state.billing, isNull);
+        expect(cubit.state.failure, isNull);
+      },
     );
 
     blocTest<DashboardCubit, DashboardState>(

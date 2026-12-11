@@ -22,6 +22,11 @@ abstract interface class AdminUserRepository {
   /// Ends promotional Premium in RevenueCat now.
   Future<Result<void>> revokePremium(String uid);
 
+  /// Rewrites the server's Premium record (`entitlements/{uid}`) from
+  /// what RevenueCat knows of the user now. [RevenueCatFailure] when
+  /// RevenueCat refuses.
+  Future<Result<void>> syncPremium(String uid);
+
   /// [OwnAccountFailure] on the caller's own account.
   Future<Result<void>> setAdmin(String uid, {required bool admin});
 

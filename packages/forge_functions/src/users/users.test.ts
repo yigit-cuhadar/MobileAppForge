@@ -4,8 +4,16 @@ import { describe, test } from "node:test";
 import { HttpsError } from "firebase-functions/v2/https";
 
 import { AccountStore } from "../delete_account";
-import { NEVER_EXPIRES_MS } from "../revenuecat_webhook";
-import { Customer, PremiumGrants, RevenueCatError } from "./revenuecat_customers";
+import {
+  Customer,
+  PremiumGrants,
+  RevenueCatError,
+} from "../revenuecat_customers";
+import {
+  EntitlementStore,
+  NEVER_EXPIRES_MS,
+  StoredEntitlement,
+} from "../revenuecat_webhook";
 import {
   AuthUser,
   DeviceDoc,
@@ -23,6 +31,7 @@ import {
   listUsers,
   revokePremium,
   setAdmin,
+  syncPremium,
 } from "./users";
 
 const now = Date.UTC(2026, 10, 21, 12);
@@ -65,6 +74,8 @@ function fakeDeps(
     platforms?: Map<string, string>;
     customer?: () => Promise<Customer | null>;
     grantError?: Error;
+    /** `entitlements` by uid. */
+    stored?: Map<string, StoredEntitlement>;
     /** An app without RevenueCat. */
     noRevenueCat?: boolean;
   } = {},
@@ -120,14 +131,26 @@ function fakeDeps(
       ),
     detail: async () => ({ activity: { sessions: 3 } }),
   };
+  const stored = options.stored ?? new Map<string, StoredEntitlement>();
+  const entitlements: EntitlementStore = {
+    userExists: async (uid) => byUid.has(uid),
+    async apply(uids, decide) {
+      const plan = decide(new Map(uids.map((uid) => [uid, stored.get(uid)])));
+      for (const [uid, entitlement] of plan.writes) stored.set(uid, entitlement);
+      return plan;
+    },
+    delete: async (uid) => void stored.delete(uid),
+    record: async () => {},
+  };
   const deps: UsersDeps = {
     directory,
     extras,
     grants: options.noRevenueCat ? null : grants,
+    entitlements,
     account,
     nowMillis: now,
   };
-  return { deps, changes };
+  return { deps, changes, stored };
 }
 
 /** The `details.reason` [work] is refused with. */
@@ -149,6 +172,7 @@ describe("every function", () => {
     (auth: Auth) => getUser(auth, { uid: "u1" }, deps),
     (auth: Auth) => grantPremium(auth, { uid: "u1", duration: "week" }, deps),
     (auth: Auth) => revokePremium(auth, { uid: "u1" }, deps),
+    (auth: Auth) => syncPremium(auth, { uid: "u1" }, deps),
     (auth: Auth) => setAdmin(auth, { uid: "u1", admin: true }, deps),
     (auth: Auth) => deleteUser(auth, { uid: "u1" }, deps),
   ];
@@ -340,6 +364,33 @@ describe("grantPremium and revokePremium", () => {
     ]);
   });
 
+  test("write the server's record from RevenueCat at once", async () => {
+    let premium: Customer["premium"] = { expiresAtMillis: now + 30 * day };
+    const { deps, stored } = fakeDeps([user("u1")], {
+      customer: async () => ({ premium, subscriptions: [] }),
+    });
+    await grantPremium(caller(), { uid: "u1", duration: "month" }, deps);
+    assert.deepEqual(stored.get("u1"), {
+      premium: true,
+      expiresAtMs: now + 30 * day,
+      lastEventMs: 0,
+      lastEventIds: [],
+    });
+    premium = null;
+    await revokePremium(caller(), { uid: "u1" }, deps);
+    assert.equal(stored.get("u1")?.premium, false);
+  });
+
+  test("a failed read after the change still succeeds", async () => {
+    const { deps, stored } = fakeDeps([user("u1")], {
+      customer: async () => {
+        throw new RevenueCatError("/customers/u1", 500, "");
+      },
+    });
+    await grantPremium(caller(), { uid: "u1", duration: "week" }, deps);
+    assert.equal(stored.size, 0);
+  });
+
   test("refuse another duration or an unknown user", async () => {
     const { deps, changes } = fakeDeps([user("u1")]);
     assert.equal(
@@ -366,6 +417,7 @@ describe("grantPremium and revokePremium", () => {
     for (const work of [
       grantPremium(caller(), { uid: "u1", duration: "week" }, deps),
       revokePremium(caller(), { uid: "u1" }, deps),
+      syncPremium(caller(), { uid: "u1" }, deps),
     ]) {
       await assert.rejects(work, (error: HttpsError) => {
         assert.equal(error.code, "failed-precondition");
@@ -393,6 +445,74 @@ describe("grantPremium and revokePremium", () => {
         return true;
       });
     }
+  });
+});
+
+describe("syncPremium", () => {
+  test("rewrites the record from RevenueCat, keeping the event order", async () => {
+    const { deps, stored } = fakeDeps([user("u1")], {
+      stored: new Map([
+        [
+          "u1",
+          {
+            premium: false,
+            expiresAtMs: now - day,
+            productId: "monthly",
+            lastEventMs: now - day,
+            lastEventIds: ["e1"],
+          },
+        ],
+      ]),
+      customer: async () => ({
+        premium: { expiresAtMillis: now + day },
+        subscriptions: [
+          {
+            store: "play_store",
+            status: "active",
+            givesAccess: true,
+            productId: "yearly",
+            periodEndsAtMillis: now + day,
+            autoRenewal: "will_renew",
+          },
+        ],
+      }),
+    });
+    assert.deepEqual(await syncPremium(caller(), { uid: "u1" }, deps), {
+      server: {
+        premium: true,
+        expiresAtMillis: now + day,
+        productId: "yearly",
+        lastEventMillis: now - day,
+      },
+    });
+    assert.deepEqual(stored.get("u1")?.lastEventIds, ["e1"]);
+  });
+
+  test("no Premium anywhere writes nothing", async () => {
+    const { deps, stored } = fakeDeps([user("u1")], {
+      customer: async () => null,
+    });
+    assert.deepEqual(await syncPremium(caller(), { uid: "u1" }, deps), {
+      server: null,
+    });
+    assert.equal(stored.size, 0);
+  });
+
+  test("refuses an unknown user; RevenueCat failing writes nothing", async () => {
+    const { deps, stored } = fakeDeps([user("u1")], {
+      customer: async () => {
+        throw new RevenueCatError("/customers/u1", 403, "{}");
+      },
+    });
+    assert.equal(
+      await reasonOf(syncPremium(caller(), { uid: "u2" }, deps)),
+      Reason.userNotFound,
+    );
+    assert.equal(
+      await reasonOf(syncPremium(caller(), { uid: "u1" }, deps)),
+      Reason.revenueCatFailed,
+    );
+    assert.equal(stored.size, 0);
   });
 });
 

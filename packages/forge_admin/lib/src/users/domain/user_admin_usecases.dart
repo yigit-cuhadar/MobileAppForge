@@ -52,6 +52,14 @@ class RevokePromotionalPremium implements UseCase<void, String> {
   Future<Result<void>> call(String params) => _repository.revokePremium(params);
 }
 
+class SyncPremiumFromRevenueCat implements UseCase<void, String> {
+  const SyncPremiumFromRevenueCat(this._repository);
+  final AdminUserRepository _repository;
+
+  @override
+  Future<Result<void>> call(String params) => _repository.syncPremium(params);
+}
+
 class SetUserAdmin implements UseCase<void, ({String uid, bool admin})> {
   const SetUserAdmin(this._repository);
   final AdminUserRepository _repository;

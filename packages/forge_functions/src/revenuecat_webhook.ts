@@ -11,7 +11,13 @@ import { logger } from "firebase-functions/v2";
 import { defineSecret } from "firebase-functions/params";
 import { onRequest } from "firebase-functions/v2/https";
 
-import { PremiumData, RevenueCatProject, projectUrl } from "./revenuecat";
+import { PremiumData, RevenueCatProject } from "./revenuecat";
+import {
+  Customer,
+  PremiumGrants,
+  RevenueCatError,
+  revenueCatGrants,
+} from "./revenuecat_customers";
 
 /** The prefix of the ids RevenueCat makes up before a user is identified. */
 const ANONYMOUS_PREFIX = "$RCAnonymousID:";
@@ -27,6 +33,9 @@ export const TEMPORARY_GRANT_MS = 24 * 60 * 60 * 1000;
 
 /** The one `cancel_reason` that means a refund. */
 const REFUND = "CUSTOMER_SUPPORT";
+
+/** The `store` of a promotional (granted) entitlement's events. */
+const PROMOTIONAL = "PROMOTIONAL";
 
 /**
  * How many ids of events applied at the latest event time are kept, to
@@ -76,6 +85,11 @@ export const Reason = {
   stale: "stale",
   /** An event already applied, delivered again. */
   duplicate: "duplicate",
+  /**
+   * RevenueCat grants no Premium and none was stored: nothing written, so
+   * a guest without Premium stays one the guest cleanup deletes.
+   */
+  noPremium: "no-premium",
   /** A transfer with nothing known to move. */
   nothingToTransfer: "nothing-to-transfer",
   /** Firestore or Auth failed; RevenueCat retries. */
@@ -111,6 +125,9 @@ export interface RevenueCatEvent {
   priceUsd: number | null;
 }
 
+/** A refund or a failed charge, as the Dashboard lists them. */
+export type BillingProblem = "refund" | "billing-issue";
+
 /** `revenueEvents/{id}`, one per event received, for the Dashboard. */
 export interface RevenueEventRecord {
   type: string;
@@ -123,6 +140,8 @@ export interface RevenueEventRecord {
   environment: string | null;
   atMillis: number;
   priceUsd: number | null;
+  /** Only on a refund or a billing issue. */
+  billingProblem?: BillingProblem;
 }
 
 /** `entitlements/{uid}`, with `expiresAt` in milliseconds. */
@@ -268,6 +287,18 @@ export function parseEvent(body: unknown): RevenueCatEvent | null {
   };
 }
 
+const isRefund = (event: RevenueCatEvent) =>
+  event.type === "CANCELLATION" && event.cancelReason === REFUND;
+
+const billingProblemOf = (
+  event: RevenueCatEvent,
+): BillingProblem | undefined =>
+  isRefund(event)
+    ? "refund"
+    : event.type === "BILLING_ISSUE"
+      ? "billing-issue"
+      : undefined;
+
 /** What `revenueEvents/{id}` holds for [event]. */
 export const revenueEventRecord = (
   event: RevenueCatEvent,
@@ -283,6 +314,7 @@ export const revenueEventRecord = (
   environment: event.environment ?? null,
   atMillis: event.timestampMs,
   priceUsd: event.priceUsd,
+  ...(billingProblemOf(event) ? { billingProblem: billingProblemOf(event) } : {}),
 });
 
 /**
@@ -330,22 +362,23 @@ const premiumUntil = (stored: StoredEntitlement | undefined) =>
  * when it has no expiry to grant. Grants never shorten Premium already
  * known: only EXPIRATION and a refund end it, and not when they are about
  * another product than the one Premium runs on and that is still running
- * (a plan switch, a temporary grant expiring next to a subscription).
+ * (a plan switch, a promotional grant ending next to a subscription).
+ * A promotional event never sets the product, so the stored product is
+ * always a store's and a promotional grant ending cannot end its Premium.
  */
 export function outcomeOf(
   event: RevenueCatEvent,
   stored: StoredEntitlement | undefined,
 ): Outcome | null {
-  const { type, timestampMs, expirationMs, productId } = event;
+  const { type, timestampMs, expirationMs } = event;
+  const productId = event.store === PROMOTIONAL ? undefined : event.productId;
   const until = premiumUntil(stored);
-  const revokes =
-    type === "EXPIRATION" ||
-    (type === "CANCELLATION" && event.cancelReason === REFUND);
+  const revokes = type === "EXPIRATION" || isRefund(event);
   if (revokes) {
     const otherProduct =
       stored?.productId !== undefined &&
-      productId !== undefined &&
-      stored.productId !== productId &&
+      event.productId !== undefined &&
+      stored.productId !== event.productId &&
       until > timestampMs;
     if (stored && otherProduct) {
       const { premium, expiresAtMs } = stored;
@@ -455,26 +488,81 @@ export function planUpdate(
 }
 
 /**
- * Whether RevenueCat grants a customer Premium now, and until when
- * ([NEVER_EXPIRES_MS] for a lifetime grant); null when it does not.
+ * The Premium RevenueCat's [customer] has, read at [atMs]. The product is
+ * the store subscription giving access that runs longest; none for
+ * promotional Premium alone.
  */
-export interface PremiumSource {
-  activePremium(uid: string): Promise<{ expiresAtMs: number } | null>;
+export function customerPremium(
+  customer: Customer | null,
+  atMs: number,
+): Omit<Outcome, "grant"> {
+  const paid = (customer?.subscriptions ?? [])
+    .filter((s) => s.store !== "promotional" && s.givesAccess)
+    .sort(
+      (a, b) =>
+        (b.periodEndsAtMillis ?? Infinity) - (a.periodEndsAtMillis ?? Infinity),
+    )[0];
+  const product = optionalProduct(paid?.productId ?? undefined);
+  const premium = customer?.premium;
+  return premium
+    ? {
+        premium: true,
+        expiresAtMs: premium.expiresAtMillis ?? NEVER_EXPIRES_MS,
+        ...product,
+      }
+    : { premium: false, expiresAtMs: atMs, ...product };
 }
 
 /**
- * What a TRANSFER writes: TRANSFER carries no entitlement, so Premium
- * known for the [from] uids moves to the [to] uids, and a [to] uid that
- * RevenueCat says has Premium ([live]) gets it even when nothing was known
- * for the [from] uids (a deleted account, an anonymous one); the [from]
- * uids lose it now.
+ * What RevenueCat's [customers], read at [atMs], write by uid: each
+ * customer's Premium as it is ([customerPremium]), whatever was stored or
+ * the event says; nothing for a customer without Premium and without a
+ * record. [event], when one led to the read, is noted as applied.
+ */
+export function planSync(
+  customers: Map<string, Customer | null>,
+  stored: Map<string, StoredEntitlement | undefined>,
+  atMs: number,
+  event?: RevenueCatEvent,
+): Plan {
+  const writes = new Map<string, StoredEntitlement>();
+  for (const [uid, customer] of customers) {
+    const before = stored.get(uid);
+    const state = customerPremium(customer, atMs);
+    if (!state.premium) {
+      if (!before) continue;
+      state.expiresAtMs = Math.min(before.expiresAtMs, atMs);
+    }
+    let order = {
+      lastEventMs: before?.lastEventMs ?? 0,
+      lastEventIds: before?.lastEventIds ?? [],
+    };
+    if (event && event.timestampMs > order.lastEventMs) {
+      order = { lastEventMs: event.timestampMs, lastEventIds: [event.id] };
+    } else if (
+      event?.timestampMs === order.lastEventMs &&
+      !order.lastEventIds.includes(event.id)
+    ) {
+      order = {
+        ...order,
+        lastEventIds: [...order.lastEventIds, event.id].slice(-KEPT_EVENT_IDS),
+      };
+    }
+    writes.set(uid, { ...state, ...order });
+  }
+  return { writes, reason: writes.size > 0 ? Reason.applied : Reason.noPremium };
+}
+
+/**
+ * What a TRANSFER writes when RevenueCat cannot be read: TRANSFER carries
+ * no entitlement, so Premium known for the [from] uids moves to the [to]
+ * uids, and the [from] uids lose it now.
  */
 export function planTransfer(
   event: RevenueCatEvent,
   from: string[],
   to: string[],
   stored: Map<string, StoredEntitlement | undefined>,
-  live: Map<string, { expiresAtMs: number } | null> = new Map(),
 ): Plan {
   const writes = new Map<string, StoredEntitlement>();
   let skipped: ReasonValue | undefined;
@@ -503,25 +591,20 @@ export function planTransfer(
       grant: false,
     });
   }
-  for (const uid of to) {
-    const entitlement = stored.get(uid);
-    const candidates = [
-      ...(source ? [source] : []),
-      ...(premiumUntil(entitlement) > 0 && entitlement ? [entitlement] : []),
-    ];
-    const kept = candidates.reduce<StoredEntitlement | undefined>(
-      (best, c) => (best && best.expiresAtMs >= c.expiresAtMs ? best : c),
-      undefined,
-    );
-    const liveUntil = live.get(uid)?.expiresAtMs ?? 0;
-    const until = Math.max(kept?.expiresAtMs ?? 0, liveUntil);
-    if (until === 0 || (!source && liveUntil === 0)) continue;
-    put(uid, {
-      premium: true,
-      expiresAtMs: until,
-      ...optionalProduct(kept?.productId),
-      grant: true,
-    });
+  if (source) {
+    for (const uid of to) {
+      const entitlement = stored.get(uid);
+      const kept =
+        premiumUntil(entitlement) > source.expiresAtMs && entitlement
+          ? entitlement
+          : source;
+      put(uid, {
+        premium: true,
+        expiresAtMs: kept.expiresAtMs,
+        ...optionalProduct(kept.productId),
+        grant: true,
+      });
+    }
   }
   const reason =
     writes.size > 0 ? Reason.applied : (skipped ?? Reason.nothingToTransfer);
@@ -545,17 +628,39 @@ async function existing(
   return uids.filter((_, i) => exists[i]);
 }
 
+/** Reads RevenueCat's customers of [uids]; throws when any read fails. */
+const readCustomers = async (
+  revenueCat: CustomerSource,
+  uids: string[],
+): Promise<Map<string, Customer | null>> =>
+  new Map(
+    await Promise.all(
+      uids.map(async (uid) => [uid, await revenueCat.customer(uid)] as const),
+    ),
+  );
+
+/** RevenueCat's customers by uid, read through the API. */
+export type CustomerSource = Pick<PremiumGrants, "customer">;
+
 /**
  * Applies [event] to `entitlements/{uid}`; the response says why when
- * nothing was written.
+ * nothing was written. With [revenueCat] the uids' records are rewritten
+ * from RevenueCat's customers, so they hold the customer's whole state
+ * (every subscription and promotional grant), whatever the event's
+ * payload says or the order events arrive in. When RevenueCat cannot be
+ * read, an event other than TRANSFER is applied from its payload, and a
+ * TRANSFER, whose payload names no entitlement, fails to be retried.
  */
 async function applyEvent(
   event: RevenueCatEvent,
   entitlement: string,
   store: EntitlementStore,
-  revenueCat: PremiumSource | undefined,
+  revenueCat: CustomerSource | undefined,
 ): Promise<WebhookResponse> {
-  let plan: Plan;
+  let uids: string[];
+  let fromPayload: (
+    stored: Map<string, StoredEntitlement | undefined>,
+  ) => Plan;
   if (event.type === "TRANSFER") {
     const toIds = event.transferredTo.filter(isUid);
     const fromIds = event.transferredFrom.filter(
@@ -571,17 +676,8 @@ async function applyEvent(
     if (from.length === 0 && to.length === 0) {
       return respond(200, Reason.deletedUser);
     }
-    const live = new Map(
-      await Promise.all(
-        to.map(
-          async (uid) =>
-            [uid, (await revenueCat?.activePremium(uid)) ?? null] as const,
-        ),
-      ),
-    );
-    plan = await store.apply([...from, ...to], (stored) =>
-      planTransfer(event, from, to, stored, live),
-    );
+    uids = [...from, ...to];
+    fromPayload = (stored) => planTransfer(event, from, to, stored);
   } else {
     if (!isPremiumEvent(event, entitlement)) return respond(200, Reason.notPremium);
     const uid = targetUid(event);
@@ -589,10 +685,28 @@ async function applyEvent(
     if ((await existing(store, [uid])).length === 0) {
       return respond(200, Reason.deletedUser);
     }
-    plan = await store.apply([uid], (stored) =>
-      planUpdate(event, uid, stored.get(uid)),
-    );
+    uids = [uid];
+    fromPayload = (stored) => planUpdate(event, uid, stored.get(uid));
   }
+  let customers: Map<string, Customer | null> | undefined;
+  if (revenueCat) {
+    try {
+      customers = await readCustomers(revenueCat, uids);
+    } catch (error) {
+      if (event.type === "TRANSFER") throw error;
+      logger.error("revenuecat customer not read; applying the payload", {
+        id: event.id,
+        ...(error instanceof RevenueCatError
+          ? { path: error.path, status: error.status, body: error.body }
+          : { error: String(error) }),
+      });
+    }
+  }
+  const plan = await store.apply(uids, (stored) =>
+    customers
+      ? planSync(customers, stored, event.timestampMs, event)
+      : fromPayload(stored),
+  );
   // An account deleted while this was written: `deleteAccount` deletes
   // the entitlement again after the auth user, and this catches the rest.
   await existing(store, [...plan.writes.keys()]);
@@ -602,6 +716,7 @@ async function applyEvent(
     environment: event.environment,
     uids: [...plan.writes.keys()],
     reason: plan.reason,
+    synced: customers !== undefined,
   });
   return respond(200, plan.reason);
 }
@@ -622,7 +737,8 @@ export async function revenueCatWebhookOf(
     /** The lookup key of the Premium entitlement. */
     entitlement: string;
     store: EntitlementStore;
-    revenueCat?: PremiumSource;
+    /** Absent only in tests of the payload alone. */
+    revenueCat?: CustomerSource;
   },
 ): Promise<WebhookResponse> {
   // Never log the header or the body: either may hold the secret.
@@ -725,36 +841,6 @@ export const firebaseEntitlementStore = (
   };
 };
 
-/**
- * [PremiumSource] on [project]'s API v2 with [apiKey]. An unknown customer
- * has no Premium; any other failure throws, so RevenueCat retries.
- */
-export const revenueCatPremiumSource = (
-  project: Pick<RevenueCatProject, "projectId" | "entitlementId">,
-  apiKey: string,
-  fetcher: typeof fetch = fetch,
-): PremiumSource => ({
-  async activePremium(uid) {
-    const response = await fetcher(
-      `${projectUrl(project.projectId)}` +
-        `/customers/${encodeURIComponent(uid)}/active_entitlements`,
-      { headers: { Authorization: `Bearer ${apiKey}` } },
-    );
-    if (response.status === 404) return null;
-    if (!response.ok) {
-      throw new Error(`revenuecat api ${response.status}`);
-    }
-    const body = (await response.json()) as {
-      items?: { entitlement_id?: string; expires_at?: number | null }[];
-    };
-    const premium = body.items?.find(
-      (item) => item.entitlement_id === project.entitlementId,
-    );
-    if (premium === undefined) return null;
-    return { expiresAtMs: premium.expires_at ?? NEVER_EXPIRES_MS };
-  },
-});
-
 export interface RevenueCatWebhookConfig {
   region: string;
   revenueCat: RevenueCatProject;
@@ -769,8 +855,8 @@ export interface RevenueCatWebhookConfig {
 
 /**
  * RevenueCat's webhook; public, as RevenueCat calls it without Google
- * auth. The API key reads a customer's entitlements when an event does not
- * carry them (TRANSFER).
+ * auth. The API key reads the customer each event is about, as RevenueCat
+ * recommends, so the record holds the customer's whole state.
  */
 export function revenueCatWebhookFunction(config: RevenueCatWebhookConfig) {
   const { region, revenueCat, data } = config;
@@ -795,7 +881,7 @@ export function revenueCatWebhookFunction(config: RevenueCatWebhookConfig) {
           authorization: authorization.value(),
           entitlement: revenueCat.entitlement,
           store: firebaseEntitlementStore(getFirestore(), getAuth(), data),
-          revenueCat: revenueCatPremiumSource(revenueCat, apiKey.value()),
+          revenueCat: revenueCatGrants(revenueCat, apiKey.value(), fetch),
         },
       );
       res.status(response.status).json(response.body);

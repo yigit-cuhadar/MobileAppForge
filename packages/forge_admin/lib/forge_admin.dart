@@ -17,11 +17,14 @@
 /// repository, use cases and cubits:
 ///
 /// - [DashboardAdminModule] with [DashboardSetup], for [DashboardPage].
+///   With RevenueCat the setup names the billing function, and the page
+///   lists the latest refunds and billing issues.
 /// - [AnnouncementAdminModule] with [AnnouncementsSetup], for
 ///   [AnnouncementsPage].
 /// - [UserAdminModule] with [UsersSetup]; [usersSection] is the whole
 ///   section, the list and a user's page. Without RevenueCat the setup
-///   leaves out both Premium functions, and the pages show no Premium.
+///   leaves out the three Premium functions, and the pages show no
+///   Premium.
 /// - [SupportInboxAdminModule] with [SupportInboxSetup];
 ///   [supportInboxSection] is the whole section, with the menu's count of
 ///   New threads.
@@ -49,10 +52,11 @@
 ///   setup's `...Function` fields give: `sendAnnouncementFunction` and
 ///   `cancelAnnouncementFunction`, the `admin...UserFunction`s,
 ///   `adminSetAdminFunction` and, with RevenueCat,
-///   `adminGrantPremiumFunction` and `adminRevokePremiumFunction`,
-///   `appSettingsGetFunction`, `appSettingsPublishFunction` and
-///   `appSettingsHistoryFunction`, `dashboardRangeFunction` and
-///   `dashboardRefreshFunction`, and `sendSupportReplyFunction` (its
+///   `adminGrantPremiumFunction`, `adminRevokePremiumFunction` and
+///   `adminSyncPremiumFunction`, `appSettingsGetFunction`,
+///   `appSettingsPublishFunction` and `appSettingsHistoryFunction`,
+///   `dashboardRangeFunction`, `dashboardRefreshFunction` and, with
+///   RevenueCat, `dashboardBillingFunction`, and `sendSupportReplyFunction` (its
 ///   `from` and `subject` are [SupportInboxSetup.replyFrom] and
 ///   [SupportInboxSetup.replySubject]). They refuse a caller without the
 ///   claim. Without RevenueCat the users' and dashboard's configs leave

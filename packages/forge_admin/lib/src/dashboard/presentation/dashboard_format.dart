@@ -8,6 +8,7 @@ import '../domain/dashboard.dart';
 const unknownLabel = '—';
 
 final _day = DateFormat('yyyy-MM-dd');
+final _time = DateFormat('yyyy-MM-dd HH:mm');
 final _shortDay = DateFormat('MMM d');
 final _count = NumberFormat('#,##0.#');
 final _share = NumberFormat('0.#');
@@ -15,6 +16,15 @@ final _share = NumberFormat('0.#');
 String dayLabel(DateTime day) => _day.format(day);
 
 String shortDayLabel(DateTime day) => _shortDay.format(day);
+
+/// A moment in the admin's zone, to the minute.
+String timeLabel(DateTime at) => _time.format(at.toLocal());
+
+String billingKindLabel(BillingKind kind) => switch (kind) {
+  BillingKind.refund => 'Refund',
+  BillingKind.billingIssue => 'Billing issue',
+  BillingKind.unknown => unknownLabel,
+};
 
 String countLabel(num? value) =>
     value == null ? unknownLabel : _count.format(value);

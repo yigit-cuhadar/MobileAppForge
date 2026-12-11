@@ -31,6 +31,7 @@ class UserAdminModule implements FeatureModule {
       ..registerFactory(() => GetAdminUser(sl()))
       ..registerFactory(() => GrantPromotionalPremium(sl()))
       ..registerFactory(() => RevokePromotionalPremium(sl()))
+      ..registerFactory(() => SyncPremiumFromRevenueCat(sl()))
       ..registerFactory(() => SetUserAdmin(sl()))
       ..registerFactory(() => DeleteUserAccount(sl()))
       ..registerFactory(() => UsersCubit(listLatestUsers: sl(), findUser: sl()))
@@ -40,6 +41,7 @@ class UserAdminModule implements FeatureModule {
           getAdminUser: sl(),
           grantPremium: sl(),
           revokePremium: sl(),
+          syncPremium: sl(),
           sendPasswordReset: sl(),
           setUserAdmin: sl(),
           deleteUserAccount: sl(),

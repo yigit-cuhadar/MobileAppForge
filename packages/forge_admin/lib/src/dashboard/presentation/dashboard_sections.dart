@@ -308,6 +308,68 @@ class RevenueSection extends StatelessWidget {
   }
 }
 
+/// The latest refunds and billing issues, newest first, each opening its
+/// user's page through [onUser].
+class BillingSection extends StatelessWidget {
+  const BillingSection({
+    super.key,
+    required this.events,
+    required this.failure,
+    required this.onUser,
+  });
+
+  /// Null until loaded.
+  final List<BillingEvent>? events;
+  final Failure? failure;
+  final ValueChanged<String> onUser;
+
+  @override
+  Widget build(BuildContext context) {
+    final events = this.events;
+    final failure = this.failure;
+    return SectionCard.plain(
+      title: 'Refunds and billing issues',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Gap.sm,
+        children: [
+          if (failure != null)
+            Text("Couldn't load: ${dashboardFailureText(failure)}")
+          else if (events == null)
+            const LoadingView(),
+          if (events != null && events.isEmpty)
+            const Text('None so far.')
+          else
+            for (final event in events ?? const <BillingEvent>[])
+              Row(
+                spacing: Gap.md,
+                children: [
+                  Expanded(
+                    child: Text(
+                      [
+                        timeLabel(event.at),
+                        billingKindLabel(event.kind),
+                        event.productId ?? unknownLabel,
+                      ].join(' · '),
+                    ),
+                  ),
+                  if (event.uid case final uid?)
+                    ForgeButton(
+                      label: uid,
+                      variant: ForgeButtonVariant.text,
+                      size: ForgeButtonSize.small,
+                      onPressed: () => onUser(uid),
+                    )
+                  else
+                    const Text('Deleted account'),
+                ],
+              ),
+        ],
+      ),
+    );
+  }
+}
+
 /// The paywall A/B test's arms in the period, one row each.
 class PaywallTestSection extends StatelessWidget {
   const PaywallTestSection({

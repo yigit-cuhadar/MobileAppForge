@@ -289,6 +289,30 @@ class RevenueSnapshot extends Equatable {
   ];
 }
 
+/// What went wrong with a payment: a refund, or a charge that failed
+/// ([unknown] for a kind this panel does not know).
+enum BillingKind { refund, billingIssue, unknown }
+
+/// A refund or a failed charge RevenueCat reported.
+class BillingEvent extends Equatable {
+  const BillingEvent({
+    required this.at,
+    required this.uid,
+    required this.productId,
+    required this.kind,
+  });
+
+  final DateTime at;
+
+  /// Null once the account is deleted.
+  final String? uid;
+  final String? productId;
+  final BillingKind kind;
+
+  @override
+  List<Object?> get props => [at, uid, productId, kind];
+}
+
 /// How the last refresh went; [unknown] for a state this panel does not
 /// know.
 enum RefreshState { ok, noData, error, unknown }

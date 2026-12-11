@@ -8,15 +8,17 @@ import {
   RevenueEventRecord,
   StoredEntitlement,
   TEMPORARY_GRANT_MS,
-  PremiumSource,
+  CustomerSource,
   WebhookRequest,
+  customerPremium,
   isUid,
   parseEvent,
-  revenueCatPremiumSource,
+  planSync,
   revenueCatWebhookOf,
   sameSecret,
   targetUid,
 } from "./revenuecat_webhook";
+import { Customer, Subscription } from "./revenuecat_customers";
 import { samples, webhookBody } from "./revenuecat_webhook.samples";
 
 const secret = "Bearer s3cret-value";
@@ -709,119 +711,327 @@ describe("TRANSFER", () => {
     await expect200(fake, transfer, Reason.duplicate);
   });
 
-  describe("with RevenueCat's own view of the new owner", () => {
-    const premiumFor = (
-      grants: Record<string, number>,
-    ): PremiumSource & { asked: string[] } => {
-      const asked: string[] = [];
-      return {
-        asked,
-        async activePremium(uid) {
-          asked.push(uid);
-          const until = grants[uid];
-          return until === undefined ? null : { expiresAtMs: until };
-        },
-      };
-    };
-    const deliverWith = (fake: Fake, revenueCat: PremiumSource) =>
-      revenueCatWebhookOf(post(webhookBody(transfer)), {
-        authorization: secret,
-        entitlement: "premium",
-        store: fake.store,
-        revenueCat,
-      });
+  test("without RevenueCat, nothing known for the old owner moves nothing", async () => {
+    const fake = fakeStore({ users: ["u2"] });
+    await expect200(fake, transfer, Reason.nothingToTransfer);
+    assert.equal(fake.docs.size, 0);
+  });
+});
 
-    test("a deleted old owner: the new one gets Premium RevenueCat grants", async () => {
-      const fake = fakeStore({ users: ["u2"] });
-      const until = transfer.event_timestamp_ms + 30 * day;
-      const revenueCat = premiumFor({ u2: until });
-      const response = await deliverWith(fake, revenueCat);
-      assert.deepEqual(response, {
-        status: 200,
-        body: { reason: Reason.applied },
-      });
-      assert.deepEqual(revenueCat.asked, ["u2"]);
-      assert.deepEqual(doc(fake, "u2"), {
-        premium: true,
-        expiresAtMs: until,
-        lastEventMs: transfer.event_timestamp_ms,
-        lastEventIds: [transfer.id],
-      });
+/** A store subscription, as RevenueCat's API lists it. */
+const subscription = (
+  productId: string,
+  periodEndsAtMillis: number,
+  changes: Partial<Subscription> = {},
+): Subscription => ({
+  store: "app_store",
+  status: "active",
+  givesAccess: true,
+  productId,
+  periodEndsAtMillis,
+  autoRenewal: "will_renew",
+  ...changes,
+});
+
+const promotionalGrant = (periodEndsAtMillis: number): Subscription => ({
+  store: "promotional",
+  status: "active",
+  givesAccess: true,
+  productId: null,
+  periodEndsAtMillis,
+  autoRenewal: "will_not_renew",
+});
+
+/**
+ * A promotional grant's events, built on the docs' samples: RevenueCat
+ * sends NON_RENEWING_PURCHASE, CANCELLATION and EXPIRATION for the
+ * PROMOTIONAL store. The product id is made up.
+ */
+const promo = {
+  store: "PROMOTIONAL",
+  product_id: "rc_promo_premium_monthly",
+  app_id: undefined,
+};
+
+describe("a promotional grant next to a store subscription", () => {
+  const purchase = samples.INITIAL_PURCHASE;
+  const subscriptionEnds = purchase.expiration_at_ms;
+  const grantedAt = purchase.event_timestamp_ms + hour;
+  const grant = event(samples.NON_RENEWING_PURCHASE, {
+    ...promo,
+    id: "promo-grant",
+    event_timestamp_ms: grantedAt,
+    expiration_at_ms: grantedAt + 3 * day,
+  });
+  const promoExpiration = event(samples.EXPIRATION, {
+    ...promo,
+    id: "promo-expiration",
+    event_timestamp_ms: grantedAt + 3 * day + 1000,
+    expiration_at_ms: grantedAt + 3 * day,
+  });
+
+  test("from the payload: the grant keeps the store product, its end keeps Premium", async () => {
+    const fake = fakeStore();
+    await expect200(fake, purchase, Reason.applied);
+    await expect200(fake, grant, Reason.applied);
+    assert.equal(doc(fake)?.productId, purchase.product_id);
+    await expect200(fake, promoExpiration, Reason.applied);
+    assert.deepEqual(doc(fake), {
+      premium: true,
+      expiresAtMs: subscriptionEnds,
+      productId: purchase.product_id,
+      lastEventMs: promoExpiration.event_timestamp_ms,
+      lastEventIds: [promoExpiration.id],
     });
+  });
 
-    test("the later of what moves and what RevenueCat grants is kept", async () => {
-      const fake = fakeStore();
-      await expect200(fake, purchase, Reason.applied);
-      const later = purchase.expiration_at_ms + 7 * day;
-      await deliverWith(fake, premiumFor({ u2: later }));
-      assert.equal(doc(fake, "u2")?.expiresAtMs, later);
-      assert.equal(doc(fake, "u2")?.productId, purchase.product_id);
-      assert.equal(doc(fake, "u1")?.premium, false);
+  test("from the payload: a revoked grant longer than the subscription keeps Premium", async () => {
+    const fake = fakeStore();
+    await expect200(fake, purchase, Reason.applied);
+    const long = event(grant, { expiration_at_ms: subscriptionEnds + 30 * day });
+    await expect200(fake, long, Reason.applied);
+    await expect200(
+      fake,
+      event(samples.CANCELLATION, {
+        ...promo,
+        id: "promo-revoke",
+        event_timestamp_ms: grantedAt + day,
+        cancel_reason: "DEVELOPER_INITIATED",
+      }),
+      Reason.applied,
+    );
+    await expect200(
+      fake,
+      event(promoExpiration, { event_timestamp_ms: grantedAt + day + 1 }),
+      Reason.applied,
+    );
+    assert.equal(doc(fake)?.premium, true);
+    assert.equal(doc(fake)?.productId, purchase.product_id);
+  });
+
+  test("from the payload: a grant alone ends with its expiration", async () => {
+    const fake = fakeStore();
+    await expect200(fake, grant, Reason.applied);
+    assert.equal(doc(fake)?.productId, undefined);
+    await expect200(fake, promoExpiration, Reason.applied);
+    assert.equal(doc(fake)?.premium, false);
+  });
+
+  test("from RevenueCat: the grant's end leaves the subscription's Premium", async () => {
+    const fake = fakeStore();
+    const revenueCat = customersOf({
+      u1: {
+        premium: { expiresAtMillis: subscriptionEnds },
+        subscriptions: [
+          subscription(purchase.product_id, subscriptionEnds),
+          promotionalGrant(grantedAt + 3 * day),
+        ],
+      },
     });
-
-    test("nothing known and nothing granted still writes nothing", async () => {
-      const fake = fakeStore({ users: ["u2"] });
-      const response = await deliverWith(fake, premiumFor({}));
-      assert.deepEqual(response, {
-        status: 200,
-        body: { reason: Reason.nothingToTransfer },
-      });
-      assert.equal(fake.docs.size, 0);
-    });
-
-    test("RevenueCat failing is retried", async () => {
-      const fake = fakeStore({ users: ["u2"] });
-      const response = await deliverWith(fake, {
-        async activePremium() {
-          throw new Error("down");
-        },
-      });
-      assert.equal(response.status, 500);
+    await expect200With(fake, revenueCat, promoExpiration, Reason.applied);
+    assert.deepEqual(doc(fake), {
+      premium: true,
+      expiresAtMs: subscriptionEnds,
+      productId: purchase.product_id,
+      lastEventMs: promoExpiration.event_timestamp_ms,
+      lastEventIds: [promoExpiration.id],
     });
   });
 });
 
-describe("revenueCatPremiumSource", () => {
-  const project = { projectId: "proj1", entitlementId: "entl1" };
-  const reply = (status: number, body: unknown = {}) =>
-    (async () =>
-      new Response(JSON.stringify(body), { status })) as typeof fetch;
+/** RevenueCat's customers by uid; unknown uids are none. Records reads. */
+const customersOf = (
+  customers: Record<string, Customer>,
+): CustomerSource & { asked: string[] } => {
+  const asked: string[] = [];
+  return {
+    asked,
+    async customer(uid) {
+      asked.push(uid);
+      return customers[uid] ?? null;
+    },
+  };
+};
 
-  test("reads Premium's expiry, a lifetime grant as never expiring", async () => {
-    const items = (expires_at: number | null) => ({
-      items: [
-        { entitlement_id: "other", expires_at: 1 },
-        { entitlement_id: project.entitlementId, expires_at },
-      ],
-    });
-    const premium = (body: unknown) =>
-      revenueCatPremiumSource(project, "k", reply(200, body)).activePremium(
-        "u1",
-      );
-    assert.deepEqual(await premium(items(42)), { expiresAtMs: 42 });
-    assert.deepEqual(await premium(items(null)), {
-      expiresAtMs: NEVER_EXPIRES_MS,
+const failingCustomers: CustomerSource = {
+  async customer() {
+    throw new Error("down");
+  },
+};
+
+const deliverWith = (fake: Fake, revenueCat: CustomerSource, payload: Event) =>
+  revenueCatWebhookOf(post(webhookBody(payload)), {
+    authorization: secret,
+    entitlement: "premium",
+    store: fake.store,
+    revenueCat,
+  });
+
+async function expect200With(
+  fake: Fake,
+  revenueCat: CustomerSource,
+  payload: Event,
+  reason: string,
+) {
+  const response = await deliverWith(fake, revenueCat, payload);
+  assert.deepEqual(response, { status: 200, body: { reason } });
+}
+
+describe("with RevenueCat's customer", () => {
+  const purchase = samples.INITIAL_PURCHASE;
+  const until = purchase.expiration_at_ms + 30 * day;
+  const premiumCustomer: Customer = {
+    premium: { expiresAtMillis: until },
+    subscriptions: [subscription("com.subscription.yearly", until)],
+  };
+
+  test("the record is the customer's, not the payload's", async () => {
+    const fake = fakeStore();
+    const revenueCat = customersOf({ u1: premiumCustomer });
+    await expect200With(fake, revenueCat, purchase, Reason.applied);
+    assert.deepEqual(revenueCat.asked, ["u1"]);
+    assert.deepEqual(doc(fake), {
+      premium: true,
+      expiresAtMs: until,
+      productId: "com.subscription.yearly",
+      lastEventMs: purchase.event_timestamp_ms,
+      lastEventIds: [purchase.id],
     });
   });
 
-  test("no Premium or an unknown customer is none; other errors throw", async () => {
-    assert.equal(
-      await revenueCatPremiumSource(
-        project,
-        "k",
-        reply(200, { items: [] }),
-      ).activePremium("u1"),
-      null,
+  test("a late event still writes the customer's state, keeping the latest event", async () => {
+    const fake = fakeStore();
+    const revenueCat = customersOf({ u1: premiumCustomer });
+    await expect200With(fake, revenueCat, samples.RENEWAL, Reason.applied);
+    const late = event(purchase, {
+      event_timestamp_ms: samples.RENEWAL.event_timestamp_ms - day,
+    });
+    await expect200With(fake, customersOf({}), late, Reason.applied);
+    assert.deepEqual(doc(fake), {
+      premium: false,
+      expiresAtMs: late.event_timestamp_ms,
+      lastEventMs: samples.RENEWAL.event_timestamp_ms,
+      lastEventIds: [samples.RENEWAL.id],
+    });
+  });
+
+  test("no Premium and no record writes nothing", async () => {
+    const fake = fakeStore();
+    await expect200With(
+      fake,
+      customersOf({}),
+      samples.EXPIRATION,
+      Reason.noPremium,
     );
-    assert.equal(
-      await revenueCatPremiumSource(project, "k", reply(404)).activePremium(
-        "u1",
+    assert.equal(fake.docs.size, 0);
+  });
+
+  test("RevenueCat failing applies the payload", async () => {
+    const fake = fakeStore();
+    await expect200With(fake, failingCustomers, purchase, Reason.applied);
+    assert.equal(doc(fake)?.expiresAtMs, purchase.expiration_at_ms);
+  });
+
+  test("TRANSFER rewrites both owners from RevenueCat", async () => {
+    const fake = fakeStore({ users: ["u2"] });
+    const revenueCat = customersOf({ u2: premiumCustomer });
+    await expect200With(fake, revenueCat, samples.TRANSFER, Reason.applied);
+    assert.deepEqual(revenueCat.asked, ["u2"]);
+    assert.equal(doc(fake, "u2")?.premium, true);
+    assert.equal(doc(fake, "u2")?.expiresAtMs, until);
+  });
+
+  test("TRANSFER: the old owner loses Premium RevenueCat moved away", async () => {
+    const fake = fakeStore();
+    await expect200(fake, purchase, Reason.applied);
+    const revenueCat = customersOf({ u2: premiumCustomer });
+    await expect200With(fake, revenueCat, samples.TRANSFER, Reason.applied);
+    assert.equal(doc(fake, "u1")?.premium, false);
+    assert.equal(doc(fake, "u2")?.premium, true);
+  });
+
+  test("TRANSFER with RevenueCat failing is retried", async () => {
+    const fake = fakeStore({ users: ["u2"] });
+    const response = await deliverWith(fake, failingCustomers, samples.TRANSFER);
+    assert.equal(response.status, 500);
+  });
+});
+
+describe("customerPremium", () => {
+  const at = Date.UTC(2026, 0, 1);
+
+  test("a lifetime entitlement never expires; the longest store subscription names the product", () => {
+    assert.deepEqual(
+      customerPremium(
+        {
+          premium: { expiresAtMillis: null },
+          subscriptions: [
+            subscription("monthly", at + day),
+            subscription("yearly", at + 300 * day),
+            subscription("old", at + 900 * day, { givesAccess: false }),
+            promotionalGrant(at + 999 * day),
+          ],
+        },
+        at,
       ),
-      null,
+      { premium: true, expiresAtMs: NEVER_EXPIRES_MS, productId: "yearly" },
     );
-    await assert.rejects(
-      revenueCatPremiumSource(project, "k", reply(500)).activePremium("u1"),
+  });
+
+  test("promotional Premium alone has no product; no customer has no Premium", () => {
+    assert.deepEqual(
+      customerPremium(
+        {
+          premium: { expiresAtMillis: at + day },
+          subscriptions: [promotionalGrant(at + day)],
+        },
+        at,
+      ),
+      { premium: true, expiresAtMs: at + day },
     );
+    assert.deepEqual(customerPremium(null, at), {
+      premium: false,
+      expiresAtMs: at,
+    });
+  });
+});
+
+describe("planSync", () => {
+  const at = Date.UTC(2026, 0, 1);
+  const stored: StoredEntitlement = {
+    premium: true,
+    expiresAtMs: at + day,
+    productId: "monthly",
+    lastEventMs: at - day,
+    lastEventIds: ["e1"],
+  };
+
+  test("without an event the stored order stays; ended Premium keeps its earlier end", () => {
+    const plan = planSync(
+      new Map([["u1", null]]),
+      new Map([["u1", { ...stored, expiresAtMs: at - hour }]]),
+      at,
+    );
+    assert.deepEqual(plan.writes.get("u1"), {
+      premium: false,
+      expiresAtMs: at - hour,
+      lastEventMs: at - day,
+      lastEventIds: ["e1"],
+    });
+  });
+
+  test("a first sync without an event has no event time", () => {
+    const plan = planSync(
+      new Map([["u1", { premium: { expiresAtMillis: at + day }, subscriptions: [] }]]),
+      new Map(),
+      at,
+    );
+    assert.deepEqual(plan.writes.get("u1"), {
+      premium: true,
+      expiresAtMs: at + day,
+      lastEventMs: 0,
+      lastEventIds: [],
+    });
   });
 });
 
@@ -882,6 +1092,25 @@ describe("revenueEvents", () => {
     );
     const record = fake.records.get(samples.INITIAL_PURCHASE.id);
     assert.ok(record && !("isTrialConversion" in record));
+  });
+
+  test("a refund and a billing issue are marked; a cancellation is not", async () => {
+    const fake = fakeStore();
+    // Recorded whatever they change; the two samples share an id.
+    for (const sample of [
+      event(samples.REFUND, { id: "refund" }),
+      samples.BILLING_ISSUE,
+      samples.CANCELLATION,
+    ]) {
+      await deliver(fake, post(webhookBody(sample)));
+    }
+    assert.equal(fake.records.get("refund")?.billingProblem, "refund");
+    assert.equal(
+      fake.records.get(samples.BILLING_ISSUE.id)?.billingProblem,
+      "billing-issue",
+    );
+    const cancellation = fake.records.get(samples.CANCELLATION.id);
+    assert.ok(cancellation && !("billingProblem" in cancellation));
   });
 
   test("the uid comes from the aliases when app_user_id is anonymous", async () => {

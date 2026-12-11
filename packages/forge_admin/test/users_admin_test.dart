@@ -46,6 +46,7 @@ const _setup = UsersSetup(
   getFunction: 'get',
   grantPremiumFunction: 'grant',
   revokePremiumFunction: 'revoke',
+  syncPremiumFunction: 'sync',
   setAdminFunction: 'setAdmin',
   deleteFunction: 'delete',
   activity: NoActivity(),
@@ -239,6 +240,12 @@ void main() {
           .called(1);
     });
 
+    test('syncs the record by uid', () async {
+      answer('sync', {'server': null});
+      expect((await repository.syncPremium('u1')).isOk, isTrue);
+      verify(() => callable.call<Object?>({'uid': 'u1'})).called(1);
+    });
+
     Future<Failure?> failureFor(FunctionsError error) async {
       when(() => functions.httpsCallable(any())).thenReturn(callable);
       when(() => callable.call<Object?>(any())).thenThrow(error);
@@ -365,6 +372,32 @@ void main() {
         UsersState(users: [_row('b')]),
       ],
     );
+
+    blocTest<UsersCubit, UsersState>(
+      "shows a user's server Premium in their row; unchanged emits nothing",
+      build: build,
+      seed: () => UsersState(users: [_row('a'), _row('b')]),
+      act: (cubit) => cubit
+        ..serverPremium('a', premium: true)
+        ..serverPremium('a', premium: true)
+        ..serverPremium('c', premium: true),
+      expect: () => [
+        UsersState(
+          users: [
+            UserRow(
+              uid: 'a',
+              email: 'a@example.com',
+              guest: false,
+              premium: true,
+              signedUp: _signedUp,
+              platform: null,
+              data: const {},
+            ),
+            _row('b'),
+          ],
+        ),
+      ],
+    );
   });
 
   group('UserCubit', () {
@@ -376,6 +409,7 @@ void main() {
       getAdminUser: GetAdminUser(repository),
       grantPremium: GrantPromotionalPremium(repository),
       revokePremium: RevokePromotionalPremium(repository),
+      syncPremium: SyncPremiumFromRevenueCat(repository),
       sendPasswordReset: SendPasswordReset(auth),
       setUserAdmin: SetUserAdmin(repository),
       deleteUserAccount: DeleteUserAccount(repository),
@@ -399,6 +433,21 @@ void main() {
         UserState(user: _detail(), running: UserAction.grantPremium),
         // Read again: the same user, so no further state.
         UserState(user: _detail(), done: UserAction.grantPremium),
+      ],
+      verify: (_) => verify(() => repository.user('u1')).called(1),
+    );
+
+    blocTest<UserCubit, UserState>(
+      'syncs Premium from RevenueCat, then reads the user again',
+      setUp: () =>
+          when(() => repository.syncPremium('u1'))
+              .thenAnswer((_) async => const Ok(null)),
+      build: build,
+      seed: () => UserState(user: _detail()),
+      act: (cubit) => cubit.syncPremium(),
+      expect: () => [
+        UserState(user: _detail(), running: UserAction.syncPremium),
+        UserState(user: _detail(), done: UserAction.syncPremium),
       ],
       verify: (_) => verify(() => repository.user('u1')).called(1),
     );

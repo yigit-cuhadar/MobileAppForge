@@ -31,6 +31,15 @@ class LoadRangeReport implements UseCase<Report, DayRange> {
   }
 }
 
+class LoadBillingEvents implements UseCase<List<BillingEvent>, NoParams> {
+  const LoadBillingEvents(this._repository);
+  final AdminDashboardRepository _repository;
+
+  @override
+  Future<Result<List<BillingEvent>>> call(NoParams params) =>
+      _repository.billing();
+}
+
 class RefreshDashboard implements UseCase<DashboardStatus, NoParams> {
   const RefreshDashboard(this._repository);
   final AdminDashboardRepository _repository;

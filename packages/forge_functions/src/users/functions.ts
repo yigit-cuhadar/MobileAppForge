@@ -3,7 +3,7 @@ import { CallableRequest, onCall } from "firebase-functions/v2/https";
 
 import { RevenueCatProject } from "../revenuecat";
 import { UsersData, liveUsersDeps } from "./directory";
-import { revenueCatGrants } from "./revenuecat_customers";
+import { revenueCatGrants } from "../revenuecat_customers";
 import {
   UsersDeps,
   deleteUser,
@@ -13,14 +13,16 @@ import {
   listUsers,
   revokePremium,
   setAdmin,
+  syncPremium,
 } from "./users";
 
 export interface AdminUsersConfig extends UsersData {
   region: string;
   /**
    * The app's RevenueCat project. Without it no secret is needed, a user's
-   * page has no RevenueCat customer, and the app exports neither
-   * adminGrantPremiumFunction nor adminRevokePremiumFunction, which refuse.
+   * page has no RevenueCat customer, and the app exports none of
+   * adminGrantPremiumFunction, adminRevokePremiumFunction and
+   * adminSyncPremiumFunction, which refuse.
    */
   revenueCat?: RevenueCatProject;
 }
@@ -68,6 +70,10 @@ export const adminGrantPremiumFunction = (config: AdminUsersConfig) =>
 /** Ends promotional Premium in RevenueCat. Admins only. */
 export const adminRevokePremiumFunction = (config: AdminUsersConfig) =>
   usersCallable(config, revokePremium);
+
+/** Rewrites a user's `entitlements` record from RevenueCat. Admins only. */
+export const adminSyncPremiumFunction = (config: AdminUsersConfig) =>
+  usersCallable(config, syncPremium);
 
 /** Grants or revokes the `admin` claim. Admins only. */
 export const adminSetAdminFunction = (config: AdminUsersConfig) =>

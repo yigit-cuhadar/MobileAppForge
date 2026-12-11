@@ -12,6 +12,7 @@ class DashboardSetup {
     required this.funnel,
     required this.metrics,
     this.paywallTest,
+    this.billingFunction,
   });
 
   /// Where the callables are deployed.
@@ -32,6 +33,10 @@ class DashboardSetup {
 
   /// The paywall A/B test the functions count, if any.
   final PaywallTestSetup? paywallTest;
+
+  /// Lists the latest refunds and billing issues; null in an app without
+  /// RevenueCat, whose page shows none.
+  final String? billingFunction;
 
   /// Every tile, in page order, as `buildReport` orders them.
   List<DashboardTile> get tiles => [

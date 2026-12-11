@@ -2,10 +2,13 @@ import { logger } from "firebase-functions/v2";
 import { defineSecret } from "firebase-functions/params";
 import { onCall } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
+import { getFirestore } from "firebase-admin/firestore";
 
 import { requireAdmin } from "../admin";
+import { billingEventsOf, firestoreBillingEvents } from "./billing";
 import { rangeReportOf } from "./dashboard_range";
 import { DashboardConfig, liveDeps, refreshDashboard } from "./run";
+import { projectConfig } from "./warehouse";
 
 /** The RevenueCat key's secret; none when the app has no RevenueCat. */
 const revenueCatKey = (config: DashboardConfig) =>
@@ -59,3 +62,19 @@ export function dashboardRefreshFunction(config: DashboardConfig) {
     },
   );
 }
+
+/**
+ * The latest refunds and billing issues in `revenueEvents`, of the
+ * project's environments, read now; none without `revenueEvents`.
+ */
+export const dashboardBillingFunction = (config: DashboardConfig) =>
+  onCall({ region: config.region }, (request) => {
+    requireAdmin(request.auth);
+    const collection = config.revenueEvents;
+    return billingEventsOf(
+      projectConfig(config.projects).environments,
+      collection === undefined
+        ? async () => []
+        : firestoreBillingEvents(getFirestore(), collection),
+    );
+  });

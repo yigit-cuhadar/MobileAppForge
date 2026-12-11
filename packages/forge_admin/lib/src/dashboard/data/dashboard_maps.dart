@@ -94,6 +94,22 @@ class DashboardMaps {
     currency: _string(data['currency']),
   );
 
+  /// A `dashboardBilling` answer's `events`, newest first as given.
+  static List<BillingEvent> billing(Map<Object?, Object?> data) => [
+    for (final row in _list(data['events']).map(_map))
+      if (row['atMillis'] case final num millis)
+        BillingEvent(
+          at: DateTime.fromMillisecondsSinceEpoch(millis.toInt()),
+          uid: _string(row['uid']),
+          productId: _string(row['productId']),
+          kind: switch (row['kind']) {
+            'refund' => BillingKind.refund,
+            'billing-issue' => BillingKind.billingIssue,
+            _ => BillingKind.unknown,
+          },
+        ),
+  ];
+
   static DashboardStatus status(Map<Object?, Object?> data) => DashboardStatus(
     state: switch (data['state']) {
       'ok' => RefreshState.ok,

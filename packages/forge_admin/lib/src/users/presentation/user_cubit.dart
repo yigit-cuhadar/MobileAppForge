@@ -9,6 +9,7 @@ import '../domain/user_admin_usecases.dart';
 enum UserAction {
   grantPremium,
   revokePremium,
+  syncPremium,
   sendPasswordReset,
   makeAdmin,
   removeAdmin,
@@ -53,6 +54,7 @@ class UserCubit extends Cubit<UserState> {
     required this._getAdminUser,
     required this._grantPremium,
     required this._revokePremium,
+    required this._syncPremium,
     required this._sendPasswordReset,
     required this._setUserAdmin,
     required this._deleteUserAccount,
@@ -62,6 +64,7 @@ class UserCubit extends Cubit<UserState> {
   final GetAdminUser _getAdminUser;
   final GrantPromotionalPremium _grantPremium;
   final RevokePromotionalPremium _revokePremium;
+  final SyncPremiumFromRevenueCat _syncPremium;
   final SendPasswordReset _sendPasswordReset;
   final SetUserAdmin _setUserAdmin;
   final DeleteUserAccount _deleteUserAccount;
@@ -94,6 +97,10 @@ class UserCubit extends Cubit<UserState> {
 
   Future<void> revokePremium() =>
       _run(UserAction.revokePremium, () => _revokePremium(uid));
+
+  /// Rewrites the server's Premium record from RevenueCat.
+  Future<void> syncPremium() =>
+      _run(UserAction.syncPremium, () => _syncPremium(uid));
 
   /// Sends Firebase's password reset email to the user's address.
   Future<void> sendPasswordReset() async {

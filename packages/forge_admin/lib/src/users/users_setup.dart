@@ -8,12 +8,14 @@ class UsersSetup {
     required this.getFunction,
     this.grantPremiumFunction,
     this.revokePremiumFunction,
+    this.syncPremiumFunction,
     required this.setAdminFunction,
     required this.deleteFunction,
     required this.activity,
   }) : assert(
-         (grantPremiumFunction == null) == (revokePremiumFunction == null),
-         'Both Premium functions or neither',
+         (grantPremiumFunction == null) == (revokePremiumFunction == null) &&
+             (grantPremiumFunction == null) == (syncPremiumFunction == null),
+         'All three Premium functions or none',
        );
 
   /// Where the callables are deployed.
@@ -35,6 +37,10 @@ class UsersSetup {
   /// Ends promotional Premium now; null exactly when
   /// [grantPremiumFunction] is.
   final String? revokePremiumFunction;
+
+  /// Rewrites the server's Premium record from RevenueCat; null exactly
+  /// when [grantPremiumFunction] is.
+  final String? syncPremiumFunction;
 
   /// Grants or removes the admin claim.
   final String setAdminFunction;

@@ -85,6 +85,12 @@ class CallableAdminUserRepository implements AdminUserRepository {
   );
 
   @override
+  Future<Result<void>> syncPremium(String uid) => guard(
+    () => _call(_setup.syncPremiumFunction!, {'uid': uid}),
+    mapper: _mapError,
+  );
+
+  @override
   Future<Result<void>> setAdmin(String uid, {required bool admin}) => guard(
     () => _call(_setup.setAdminFunction, {'uid': uid, 'admin': admin}),
     mapper: _mapError,
