@@ -39,4 +39,14 @@ void main() {
     await tester.tap(find.text('104'));
     expect(opened, 1);
   });
+
+  testWidgets('a tile without onTap has no chevron and no ink', (tester) async {
+    await pump(
+      tester,
+      const StatTile(title: 'Metric A', figure: '104', caption: 'Sample'),
+    );
+
+    expect(find.byType(ForgeIcon), findsNothing);
+    expect(find.byType(InkWell), findsNothing);
+  });
 }
