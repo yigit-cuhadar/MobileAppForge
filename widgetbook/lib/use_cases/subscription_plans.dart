@@ -127,24 +127,43 @@ SubscriptionPlans _paywall(
   bool closable = true,
   bool winBack = false,
   bool timeline = false,
+  bool hero = false,
+  bool comparison = false,
 }) {
   final single = layout == SubscriptionLayout.single;
   return SubscriptionPlans(
     onClose: closable ? () {} : null,
     title: '[APP NAME] Premium',
     lead: '[FREE FEATURES] stay free.',
-    benefits: const [
-      (
-        icon: ForgeIcons.star,
-        title: '[PREMIUM FEATURE ONE]',
-        detail: '[WHAT IT DOES, IN ONE LINE]',
-      ),
-      (
-        icon: ForgeIcons.description,
-        title: '[PREMIUM FEATURE TWO]',
-        detail: '[WHAT IT DOES, IN ONE LINE]',
-      ),
-    ],
+    hero: hero ? const _Hero() : null,
+    benefits: comparison
+        ? const PlanComparison(
+            first: '[FREE]',
+            second: '[PREMIUM]',
+            features: [
+              (label: '[FEATURE ONE]', first: true, second: true),
+              (label: '[FEATURE TWO]', first: false, second: true),
+              (label: '[FEATURE THREE]', first: false, second: true),
+            ],
+            yesLabel: 'yes',
+            noLabel: 'no',
+          )
+        : BenefitList.pictured([
+            for (final (icon, n) in [
+              (ForgeIcons.showChart, 'ONE'),
+              (ForgeIcons.trendingUp, 'TWO'),
+            ])
+              (
+                picture: ForgeIcon(
+                  icon,
+                  size: 28,
+                  color: ForgeStyle.of(context).colors.accent,
+                ),
+                title: '[PREMIUM FEATURE $n]',
+                detail: '[WHAT IT DOES, IN ONE LINE]',
+                tag: n == 'ONE' ? 'You said: [ANSWER]' : null,
+              ),
+          ]),
     timeline: timeline ? trialSteps : null,
     layout: layout,
     plans: loading || noPlans ? const [] : _plans(layout, winBack: winBack),
@@ -186,7 +205,7 @@ Widget tilesPaywall(BuildContext context) =>
 Widget singlePaywall(BuildContext context) =>
     _paywall(context, layout: SubscriptionLayout.single);
 
-/// A plan with a trial chosen: its timeline in place of the benefits.
+/// A plan with a trial chosen: its timeline under the benefits.
 @widgetbook.UseCase(name: 'Trial timeline', type: SubscriptionPlans)
 Widget timelinePaywall(BuildContext context) => _paywall(
   context,
@@ -194,6 +213,53 @@ Widget timelinePaywall(BuildContext context) => _paywall(
   timeline: true,
   purchaseLabel: 'Try for [ZERO PRICE]',
 );
+
+/// The hero on a stage at the top, close on it; the benefits as pictured
+/// rows or as a comparison table.
+@widgetbook.UseCase(name: 'Hero and trial', type: SubscriptionPlans)
+Widget heroPaywall(BuildContext context) => _paywall(
+  context,
+  layout: _layout(context),
+  hero: true,
+  timeline: true,
+  comparison: context.knobs.boolean(label: 'Comparison table'),
+  purchaseLabel: 'Try for [ZERO PRICE]',
+);
+
+/// A stand-in for the app's hero: a card with a note floating by it.
+class _Hero extends StatelessWidget {
+  const _Hero();
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      const Positioned(
+        left: Gap.sm,
+        right: Gap.sm,
+        top: 0,
+        child: SurfaceCard(
+          child: Padding(
+            padding: EdgeInsets.all(Gap.md),
+            child: Text('[A REAL PART OF THE APP]'),
+          ),
+        ),
+      ),
+      Positioned(
+        right: 0,
+        bottom: 0,
+        child: StageNote(
+          leading: ForgeIcon(
+            ForgeIcons.check,
+            size: 16,
+            color: ForgeStyle.of(context).colors.success,
+          ),
+          caption: '[CAPTION]',
+          text: '[SHORT VALUE]',
+        ),
+      ),
+    ],
+  );
+}
 
 /// A paywall the store setup marks as not dismissible: no close button.
 @widgetbook.UseCase(name: 'Not dismissible', type: SubscriptionPlans)

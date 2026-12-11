@@ -3,6 +3,8 @@ import 'package:forge_ui/forge_ui.dart';
 import 'package:widgetbook/widgetbook.dart';
 import 'package:widgetbook_annotation/widgetbook_annotation.dart' as widgetbook;
 
+import 'intro_carousel.dart';
+
 OnboardingQuestion _question({
   required int step,
   required int count,
@@ -21,6 +23,35 @@ OnboardingQuestion _question({
 
 @widgetbook.UseCase(name: 'Choice question', type: OnboardingQuestion)
 Widget choiceOnboardingQuestion(BuildContext context) => const _Choice();
+
+/// A page between questions: the top part on the stage, the user's answer
+/// in a chip, then the body or numbered steps.
+@widgetbook.UseCase(name: 'Info page', type: OnboardingQuestion)
+Widget stagedOnboardingQuestion(BuildContext context) {
+  final steps = context.knobs.boolean(label: 'Steps');
+  return OnboardingQuestion.staged(
+    step: 1,
+    count: 9,
+    onBack: () {},
+    backLabel: 'Back',
+    counterLabel: '2 / 9',
+    slide: IntroSlide(
+      visual: const StageVisual(),
+      answer: 'You said: [ANSWER]',
+      title: '[WHAT CHANGES FOR THE USER]',
+      body: steps ? null : '[HOW THE APP DOES IT, IN ONE OR TWO SENTENCES.]',
+      steps: steps
+          ? const [
+              (title: '[STEP ONE]', detail: '[WHAT THE USER DOES]'),
+              (title: '[STEP TWO]', detail: '[WHAT THE APP DOES]'),
+              (title: '[STEP THREE]', detail: '[WHAT THE USER SEES]'),
+            ]
+          : null,
+    ),
+    actionLabel: 'Continue',
+    onAction: () {},
+  );
+}
 
 @widgetbook.UseCase(name: 'Number question', type: OnboardingQuestion)
 Widget numberOnboardingQuestion(BuildContext context) => const _Number();
@@ -103,6 +134,12 @@ class _ChoiceState extends State<_Choice> {
         selected: _picked,
         title: (i) => 'Option $i',
         subtitle: (_) => '[HINT]',
+        icon: (i) => const [
+          ForgeIcons.trendingUp,
+          ForgeIcons.star,
+          ForgeIcons.timer,
+          ForgeIcons.person,
+        ][i - 1],
         onChanged: (i) => setState(() => _picked = i),
       ),
     ),

@@ -6,12 +6,24 @@ import 'package:widgetbook_annotation/widgetbook_annotation.dart' as widgetbook;
 ProgressChecklist _checklist({Key? key, Duration duration = _duration}) =>
     ProgressChecklist(
       key: key,
-      title: 'Preparing your [THING]',
+      eyebrow: (percent) => 'Preparing your [THING] · $percent%',
+      title: 'Matching [ITEMS] to your answers',
+      visual: (context, progress) => Center(
+        // A stand-in for the app's visual, filling as the work goes on.
+        child: Opacity(
+          opacity: 0.2 + 0.8 * progress,
+          child: ForgeIcon(
+            ForgeIcons.person,
+            size: 120,
+            color: ForgeStyle.of(context).colors.onFeatured,
+          ),
+        ),
+      ),
       items: const [
-        '[FIRST ANSWER] noted',
-        '[SECOND ANSWER] noted',
-        '[THIRD ANSWER] noted',
-        'Choosing your [THING]',
+        (caption: '[FIRST ANSWER]', title: '[WHAT FOLLOWS FROM IT]'),
+        (caption: '[SECOND ANSWER]', title: '[WHAT FOLLOWS FROM IT]'),
+        (caption: '[THIRD ANSWER]', title: '[WHAT FOLLOWS FROM IT]'),
+        (caption: '[FOURTH ANSWER]', title: '[WHAT FOLLOWS FROM IT]'),
       ],
       duration: duration,
       onDone: () {},
@@ -28,9 +40,11 @@ Widget preparingChecklist(BuildContext context) {
     min: 1,
     max: 10,
   );
-  return _checklist(
-    key: ValueKey(seconds),
-    duration: Duration(seconds: seconds),
+  return Scaffold(
+    body: _checklist(
+      key: ValueKey(seconds),
+      duration: Duration(seconds: seconds),
+    ),
   );
 }
 
@@ -38,5 +52,5 @@ Widget preparingChecklist(BuildContext context) {
 @widgetbook.UseCase(name: 'Reduced motion', type: ProgressChecklist)
 Widget reducedMotionChecklist(BuildContext context) => MediaQuery(
   data: MediaQuery.of(context).copyWith(disableAnimations: true),
-  child: _checklist(),
+  child: Scaffold(body: _checklist()),
 );

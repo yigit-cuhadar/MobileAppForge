@@ -3,21 +3,16 @@ import 'package:forge_ui/forge_ui.dart';
 import 'package:widgetbook_annotation/widgetbook_annotation.dart' as widgetbook;
 
 const trialSteps = [
+  TrialStep(icon: ForgeIcons.lock, title: 'Today', detail: 'Full access'),
   TrialStep(
-    marker: '1',
-    title: 'Today',
-    detail: 'Every Premium feature unlocks.',
-    done: true,
+    icon: ForgeIcons.notifications,
+    title: '[REMINDER DATE]',
+    detail: 'We remind you',
   ),
   TrialStep(
-    marker: '5',
-    title: 'Day 5',
-    detail: 'A reminder before the trial ends.',
-  ),
-  TrialStep(
-    marker: '7',
-    title: 'Day 7',
-    detail: '[PRICE] is charged. Cancel anytime before.',
+    icon: ForgeIcons.star,
+    title: '[BILLING DATE]',
+    detail: '[PRICE] / year',
   ),
 ];
 

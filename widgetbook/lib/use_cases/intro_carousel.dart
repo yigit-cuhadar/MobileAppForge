@@ -1,48 +1,83 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:forge_ui/forge_ui.dart';
-import 'package:widgetbook/widgetbook.dart';
 import 'package:widgetbook_annotation/widgetbook_annotation.dart' as widgetbook;
 
-IntroSlide _slide(BuildContext context, ForgeIconData icon, String n) =>
-    IntroSlide(
-      visual: Padding(
-        padding: const EdgeInsets.all(Gap.xl),
-        child: ForgeIcon(
-          icon,
-          size: 96,
-          color: ForgeStyle.of(context).colors.ink,
+/// A stand-in for the app's visual on the stage.
+class StageVisual extends StatelessWidget {
+  const StageVisual({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Stack(
+    children: [
+      Positioned(
+        left: Gap.xs,
+        right: Gap.xs,
+        top: Gap.md,
+        child: SurfaceCard(
+          child: Padding(
+            padding: EdgeInsets.all(Gap.md),
+            child: Text('[A REAL PART OF THE APP]'),
+          ),
         ),
       ),
-      title: '[FEATURE $n]',
-      body: '[WHAT IT DOES FOR THE USER, IN ONE OR TWO SENTENCES.]',
-    );
+      Positioned(
+        left: Gap.md,
+        bottom: Gap.lg,
+        child: StageNote(caption: '[CAPTION]', text: '[SHORT VALUE]'),
+      ),
+    ],
+  );
+}
+
+IntroSlide _slide(String n) => IntroSlide(
+  visual: const StageVisual(),
+  title: '[FEATURE $n]',
+  body: '[WHAT IT DOES FOR THE USER, IN ONE OR TWO SENTENCES.]',
+);
 
 @widgetbook.UseCase(name: 'Three slides', type: IntroCarousel)
-Widget introCarousel(BuildContext context) => IntroCarousel(
-  top: context.knobs.boolean(label: 'Step progress', initialValue: true)
-      ? const StepProgress(count: 9, current: 7)
-      : null,
-  slides: [
-    _slide(context, ForgeIcons.star, 'ONE'),
-    _slide(context, ForgeIcons.description, 'TWO'),
-    _slide(context, ForgeIcons.timer, 'THREE'),
-  ],
-  nextLabel: 'Next',
-  doneLabel: 'Continue',
-  onDone: () {},
+Widget introCarousel(BuildContext context) => Scaffold(
+  body: IntroCarousel(
+    slides: [_slide('ONE'), _slide('TWO'), _slide('THREE')],
+    nextLabel: 'Next',
+    doneLabel: 'Continue',
+    onDone: () {},
+  ),
 );
 
 /// One slide: no page dots, and the button is done at once.
 @widgetbook.UseCase(name: 'One slide', type: IntroCarousel)
-Widget introCarouselSingle(BuildContext context) => IntroCarousel(
-  slides: [_slide(context, ForgeIcons.star, 'ONE')],
-  nextLabel: 'Next',
-  doneLabel: 'Continue',
-  onDone: () {},
+Widget introCarouselSingle(BuildContext context) => Scaffold(
+  body: IntroCarousel(
+    slides: [_slide('ONE')],
+    nextLabel: 'Next',
+    doneLabel: 'Continue',
+    onDone: () {},
+  ),
 );
 
-/// A slide on its own, as a page between questions: text at the leading
-/// edge.
-@widgetbook.UseCase(name: 'On its own', type: IntroSlide)
-Widget introSlideAlone(BuildContext context) =>
-    _slide(context, ForgeIcons.star, 'ONE');
+/// A slide answering the user: their answer in a chip, then the body.
+@widgetbook.UseCase(name: 'Answer and body', type: IntroSlide)
+Widget introSlideAnswer(BuildContext context) => const Scaffold(
+  body: IntroSlide(
+    visual: StageVisual(),
+    answer: 'You said: [ANSWER]',
+    title: '[WHAT CHANGES FOR THE USER]',
+    body: '[HOW THE APP DOES IT, IN ONE OR TWO SENTENCES.]',
+  ),
+);
+
+/// How it works, in numbered steps.
+@widgetbook.UseCase(name: 'Answer and steps', type: IntroSlide)
+Widget introSlideSteps(BuildContext context) => const Scaffold(
+  body: IntroSlide(
+    visual: StageVisual(),
+    answer: 'You said: [ANSWER]',
+    title: '[HOW IT WORKS]',
+    steps: [
+      (title: '[STEP ONE]', detail: '[WHAT THE USER DOES]'),
+      (title: '[STEP TWO]', detail: '[WHAT THE APP DOES]'),
+      (title: '[STEP THREE]', detail: '[WHAT THE USER SEES]'),
+    ],
+  ),
+);

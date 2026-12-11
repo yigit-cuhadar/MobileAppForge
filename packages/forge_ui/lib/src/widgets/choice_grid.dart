@@ -2,6 +2,7 @@ import 'dart:ui' show SemanticsRole;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../icons/forge_icon.dart';
 import '../icons/forge_icons.dart';
 import '../spacing.dart';
 import '../theme/forge_style.dart';
@@ -22,6 +23,7 @@ class ChoiceOption {
     this.onInfo,
     this.infoLabel,
     this.picture,
+    this.icon,
   }) : assert(
          (onInfo == null) == (infoLabel == null),
          'Give the info button a label and an action together.',
@@ -54,6 +56,10 @@ class ChoiceOption {
   /// an image, a live view, any widget. The tile sets its size; screen
   /// readers hear the label instead.
   final Widget? picture;
+
+  /// A 44px tile at the start of an [ChoiceListForm.outlined] row: the icon
+  /// in accent on the ground colour, on-accent on the accent once chosen.
+  final ForgeIconData? icon;
 }
 
 /// How the rows of a [ChoiceGrid.list] are drawn.
@@ -63,6 +69,12 @@ enum ChoiceListForm {
 
   /// Rows at least 60px tall, the hint on a second line.
   stacked,
+
+  /// Rows at least 68px tall on surface in a line border, 8px apart: an
+  /// optional icon tile, the label with the hint on a second line, and a
+  /// round mark at the end. The chosen row has a 2px accent border and
+  /// its mark filled in accent with a check.
+  outlined,
 }
 
 /// A question on a card: the [title], its [detail], and a single column of
@@ -140,7 +152,8 @@ class ChoiceGrid extends StatelessWidget {
             o.picture != null &&
             o.tag == null &&
             o.trailing == null &&
-            o.onInfo == null,
+            o.onInfo == null &&
+            o.icon == null,
       ),
       'Picture tiles need a picture and show no tag, trailing widget or info button.',
     );
@@ -180,6 +193,10 @@ class ChoiceGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (_pictures) return _tiles();
+    assert(
+      form == ChoiceListForm.outlined || options.every((o) => o.icon == null),
+      'Only outlined rows show an icon.',
+    );
     final rows = Semantics(
       container: true,
       role: SemanticsRole.radioGroup,
@@ -189,15 +206,23 @@ class ChoiceGrid extends StatelessWidget {
           null => Gap.xs,
           ChoiceListForm.inline => 2,
           ChoiceListForm.stacked => 6,
+          ChoiceListForm.outlined => Gap.sm,
         },
         children: [
           for (var i = 0; i < options.length; i++)
-            _ChoiceRow(
-              option: options[i],
-              form: form,
-              selected: i == selected,
-              onTap: options[i].enabled ? () => onSelected(i) : null,
-            ),
+            if (form == ChoiceListForm.outlined)
+              _OutlinedRow(
+                option: options[i],
+                selected: i == selected,
+                onTap: options[i].enabled ? () => onSelected(i) : null,
+              )
+            else
+              _ChoiceRow(
+                option: options[i],
+                form: form,
+                selected: i == selected,
+                onTap: options[i].enabled ? () => onSelected(i) : null,
+              ),
         ],
       ),
     );
@@ -348,7 +373,7 @@ class _ChoiceRow extends StatelessWidget {
     final start = switch (form) {
       null => Gap.md,
       ChoiceListForm.inline => 10.0,
-      ChoiceListForm.stacked => 14.0,
+      ChoiceListForm.stacked || ChoiceListForm.outlined => 14.0,
     };
     return _Choice(
       selected: selected,
@@ -357,7 +382,7 @@ class _ChoiceRow extends StatelessWidget {
         height: switch (form) {
           null => 56,
           ChoiceListForm.inline => 44,
-          ChoiceListForm.stacked => null,
+          ChoiceListForm.stacked || ChoiceListForm.outlined => null,
         },
         constraints: form == ChoiceListForm.stacked
             ? const BoxConstraints(minHeight: 60)
@@ -396,6 +421,130 @@ class _ChoiceRow extends StatelessWidget {
               },
             ),
             ?option.trailing,
+            if (info != null)
+              ForgeIconButton(
+                icon: ForgeIcons.info,
+                label: option.infoLabel!,
+                onPressed: info,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A row of [ChoiceListForm.outlined].
+class _OutlinedRow extends StatelessWidget {
+  const _OutlinedRow({
+    required this.option,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final ChoiceOption option;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  static const double _tile = 44;
+  static const double _mark = 22;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = ForgeStyle.of(context);
+    final colors = style.colors;
+    final text = Theme.of(context).textTheme;
+    final radius = BorderRadius.circular(style.radii.lg);
+    final icon = option.icon;
+    final hint = option.hint;
+    final tag = option.tag;
+    final info = option.onInfo;
+    final label = Text(option.label, style: text.titleMedium);
+    return _Choice(
+      selected: selected,
+      onTap: onTap,
+      builder: (focused) => Container(
+        constraints: const BoxConstraints(minHeight: 68),
+        padding: EdgeInsetsDirectional.only(
+          start: 14,
+          end: info == null ? 14 : Gap.xs,
+          top: 12,
+          bottom: 12,
+        ),
+        decoration: BoxDecoration(color: colors.surface, borderRadius: radius),
+        // Over the row, so the chosen row's wider border moves nothing.
+        foregroundDecoration: BoxDecoration(
+          borderRadius: radius,
+          border: focused
+              ? _focusRing(style)
+              : selected
+              ? Border.all(color: colors.accent, width: 2)
+              : Border.all(color: colors.line),
+        ),
+        child: Row(
+          spacing: 14,
+          children: [
+            if (icon != null)
+              Container(
+                width: _tile,
+                height: _tile,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: selected ? colors.accent : colors.ground,
+                  borderRadius: BorderRadius.circular(style.radii.md),
+                ),
+                child: ForgeIcon(
+                  icon,
+                  size: 22,
+                  color: selected ? colors.onAccent : colors.accent,
+                ),
+              ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                spacing: 2,
+                children: [
+                  if (tag == null)
+                    label
+                  else
+                    Wrap(
+                      spacing: Gap.sm,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [label, tag],
+                    ),
+                  if (hint != null)
+                    Text(
+                      hint,
+                      style: text.labelMedium!.copyWith(
+                        fontWeight: FontWeight.w400,
+                        color: colors.inkMuted,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            ?option.trailing,
+            Container(
+              width: _mark,
+              height: _mark,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: selected ? colors.accent : null,
+                border: selected
+                    ? null
+                    : Border.all(color: colors.lineStrong, width: 1.6),
+              ),
+              child: selected
+                  ? ForgeIcon(
+                      ForgeIcons.check,
+                      size: 14,
+                      color: colors.onAccent,
+                    )
+                  : null,
+            ),
             if (info != null)
               ForgeIconButton(
                 icon: ForgeIcons.info,

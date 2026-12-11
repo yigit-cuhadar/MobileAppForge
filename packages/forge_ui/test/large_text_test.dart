@@ -434,15 +434,58 @@ void main() {
           const TrialTimeline(
             steps: [
               TrialStep(
-                marker: '1',
+                icon: ForgeIcons.lock,
                 title: 'Today',
                 detail: '[WHAT UNLOCKS]',
-                done: true,
               ),
-              TrialStep(marker: '12', title: 'Day 12', detail: '[REMINDER]'),
-              TrialStep(marker: '14', title: 'Day 14', detail: '[BILLING]'),
+              TrialStep(
+                icon: ForgeIcons.notifications,
+                title: '[DATE]',
+                detail: '[REMINDER]',
+              ),
+              TrialStep(
+                icon: ForgeIcons.star,
+                title: '[DATE]',
+                detail: '[BILLING]',
+              ),
             ],
           ),
+        );
+      });
+    }
+  });
+
+  group('PlanComparison', () {
+    for (final scale in scales) {
+      testWidgets('lays out at ${scale}x', (tester) async {
+        await pump(
+          tester,
+          scale,
+          const PlanComparison(
+            first: '[FREE]',
+            second: '[PREMIUM]',
+            features: [
+              (label: '[FEATURE ONE]', first: true, second: true),
+              (label: '[A LONGER FEATURE TWO]', first: false, second: true),
+            ],
+            yesLabel: 'yes',
+            noLabel: 'no',
+          ),
+        );
+      });
+    }
+  });
+
+  group('NumberedSteps', () {
+    for (final scale in scales) {
+      testWidgets('lays out at ${scale}x', (tester) async {
+        await pump(
+          tester,
+          scale,
+          const NumberedSteps([
+            (title: '[STEP ONE]', detail: '[WHAT HAPPENS]'),
+            (title: '[STEP TWO]', detail: '[WHAT HAPPENS NEXT]'),
+          ]),
         );
       });
     }

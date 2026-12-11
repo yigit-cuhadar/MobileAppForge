@@ -63,58 +63,30 @@ void main() {
     expect(find.text('1'), findsNothing);
   });
 
-  testWidgets('described gives each an icon tile, a title and a line', (
+  testWidgets('pictured gives each a picture, a title, a line and a tag', (
     tester,
   ) async {
+    final semantics = tester.ensureSemantics();
     await pump(
       tester,
-      const BenefitList.described([
-        (icon: ForgeIcons.star, title: 'One', detail: 'Does one thing'),
-        (icon: ForgeIcons.check, title: 'Two', detail: 'Does another'),
+      const BenefitList.pictured([
+        (
+          picture: Text('[PICTURE]'),
+          title: 'One',
+          detail: 'Does one thing',
+          tag: 'You said: [ANSWER]',
+        ),
+        (picture: SizedBox(), title: 'Two', detail: 'Does another', tag: null),
       ]),
     );
 
-    expect(find.byType(ForgeIcon), findsNWidgets(2));
-    expect(find.text('One'), findsOneWidget);
     expect(find.text('Does another'), findsOneWidget);
-  });
-
-  testWidgets('described without a line is one compact row', (tester) async {
-    await pump(
-      tester,
-      const BenefitList.described([
-        (icon: ForgeIcons.star, title: 'One', detail: null),
-        (icon: ForgeIcons.check, title: 'Two', detail: 'Does another'),
-      ]),
-    );
-
-    final compact = tester.getSize(
-      find.ancestor(of: find.text('One'), matching: find.byType(Row)).first,
-    );
-    final full = tester.getSize(
-      find.ancestor(of: find.text('Two'), matching: find.byType(Row)).first,
-    );
-    expect(compact.height, lessThan(full.height));
+    expect(find.text('You said: [ANSWER]'), findsOneWidget);
+    // The picture is decorative: the row reads as its text alone.
     expect(
-      tester.getCenter(find.text('One')).dy,
-      tester.getCenter(find.byType(ForgeIcon).first).dy,
+      tester.getSemantics(find.text('One')),
+      matchesSemantics(label: 'One\nDoes one thing\nYou said: [ANSWER]'),
     );
-    expect(find.byType(ForgeIcon), findsNWidgets(2));
-  });
-
-  testWidgets('compact rows are 28 tall and 4 apart', (tester) async {
-    await pump(
-      tester,
-      const BenefitList.described([
-        (icon: ForgeIcons.star, title: 'One', detail: null),
-        (icon: ForgeIcons.check, title: 'Two', detail: null),
-      ]),
-    );
-
-    final rows = find.byType(Row);
-    final first = tester.getRect(rows.at(0));
-    final second = tester.getRect(rows.at(1));
-    expect(first.height, 28);
-    expect(second.top - first.bottom, 4);
+    semantics.dispose();
   });
 }

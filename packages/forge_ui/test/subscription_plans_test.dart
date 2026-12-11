@@ -40,17 +40,20 @@ void main() {
     SubscriptionMessage? message,
     bool closable = true,
     List<TrialStep>? timeline,
+    Widget? hero,
   }) => SubscriptionPlans(
+    hero: hero,
     onClose: closable ? () => taps.add('close') : null,
     title: '[APP NAME] Premium',
     lead: '[FREE FEATURES] stay free.',
-    benefits: const [
+    benefits: const BenefitList.pictured([
       (
-        icon: ForgeIcons.star,
+        picture: SizedBox(),
         title: '[PREMIUM FEATURE ONE]',
         detail: '[WHAT IT DOES]',
+        tag: null,
       ),
-    ],
+    ]),
     timeline: timeline,
     layout: layout,
     plans: plans,
@@ -112,7 +115,7 @@ void main() {
   });
 
   for (final layout in SubscriptionLayout.values) {
-    testWidgets('${layout.name}: a timeline replaces the benefits', (
+    testWidgets('${layout.name}: a timeline follows the benefits', (
       tester,
     ) async {
       await pump(tester, paywall([], layout: layout));
@@ -126,20 +129,51 @@ void main() {
           layout: layout,
           timeline: const [
             TrialStep(
-              marker: '1',
+              icon: ForgeIcons.lock,
               title: 'Today',
               detail: '[WHAT UNLOCKS]',
-              done: true,
             ),
-            TrialStep(marker: '7', title: 'Day 7', detail: '[WHEN BILLED]'),
+            TrialStep(
+              icon: ForgeIcons.star,
+              title: '[DATE]',
+              detail: '[WHEN BILLED]',
+            ),
           ],
         ),
       );
-      expect(find.text('[PREMIUM FEATURE ONE]'), findsNothing);
-      expect(find.text('Day 7'), findsOneWidget);
       expect(find.text('[FREE FEATURES] stay free.'), findsOneWidget);
+      expect(
+        tester.getRect(find.text('[PREMIUM FEATURE ONE]')).bottom,
+        lessThan(tester.getRect(find.text('[DATE]')).top),
+      );
     });
   }
+
+  testWidgets('a hero puts close on the stage, above the title', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final taps = <String>[];
+    await pump(
+      tester,
+      paywall(taps, hero: const Text('[HERO]', key: ValueKey('hero'))),
+    );
+
+    final stage = find.byType(HeroStage);
+    expect(stage, findsOneWidget);
+    expect(
+      find.descendant(of: stage, matching: find.bySemanticsLabel('Close')),
+      findsOneWidget,
+    );
+    expect(find.bySemanticsLabel('[HERO]'), findsNothing);
+    expect(
+      tester.getRect(stage).bottom,
+      lessThanOrEqualTo(tester.getRect(find.text('[APP NAME] Premium')).top),
+    );
+    await tester.tap(find.bySemanticsLabel('Close'));
+    expect(taps, ['close']);
+    semantics.dispose();
+  });
 
   testWidgets('without onClose there is no close button', (tester) async {
     await pump(tester, paywall([], closable: false));

@@ -75,6 +75,7 @@ void main() {
         selected: 'first',
         title: (value) => value.toUpperCase(),
         subtitle: (value) => value == 'first' ? 'A line under it' : null,
+        icon: (value) => value == 'first' ? ForgeIcons.star : null,
         enabled: (value) => value != 'locked',
         onChanged: picked.add,
       ),
@@ -82,9 +83,14 @@ void main() {
 
     expect(find.text('A line under it'), findsOneWidget);
     final grid = tester.widget<ChoiceGrid>(find.byType(ChoiceGrid));
-    expect(grid.form, ChoiceListForm.stacked);
+    expect(grid.form, ChoiceListForm.outlined);
     expect(grid.selected, 0);
     expect(grid.options.map((option) => option.enabled), [true, true, false]);
+    expect(grid.options.map((option) => option.icon), [
+      ForgeIcons.star,
+      null,
+      null,
+    ]);
     await tester.tap(find.text('SECOND'));
     await tester.tap(find.text('LOCKED'));
     expect(picked, ['second']);
@@ -112,5 +118,103 @@ void main() {
       ),
     );
     expect(tester.widget<ChoiceGrid>(find.byType(ChoiceGrid)).selected, isNull);
+  });
+
+  testWidgets('a short answer sits right under the title', (tester) async {
+    await pumpComponent(
+      tester,
+      const OnboardingQuestionBody(
+        title: 'Q',
+        answer: SizedBox(height: 40, key: ValueKey('answer')),
+      ),
+    );
+    final title = tester.getRect(find.text('Q'));
+    final answer = tester.getRect(find.byKey(const ValueKey('answer')));
+    expect(answer.top - title.bottom, lessThanOrEqualTo(Gap.md));
+  });
+
+  testWidgets('without scrolling the answer sits at the bottom', (
+    tester,
+  ) async {
+    await pumpComponent(
+      tester,
+      const OnboardingQuestionBody(
+        title: 'Q',
+        scrolls: false,
+        answer: SizedBox(height: 40, key: ValueKey('answer')),
+      ),
+    );
+    final answer = tester.getRect(find.byKey(const ValueKey('answer')));
+    expect(answer.bottom, tester.getSize(find.byType(Scaffold)).height);
+  });
+
+  testWidgets('staged: the top part sits on the stage and still works', (
+    tester,
+  ) async {
+    var back = 0;
+    var next = 0;
+    await pumpPage(
+      tester,
+      OnboardingQuestion.staged(
+        step: 1,
+        count: 9,
+        onBack: () => back++,
+        backLabel: 'Back',
+        counterLabel: '2 / 9',
+        slide: const IntroSlide(
+          visual: SizedBox(),
+          answer: 'You said: [ANSWER]',
+          title: '[TITLE]',
+          body: '[BODY]',
+        ),
+        actionLabel: 'Continue',
+        onAction: () => next++,
+      ),
+    );
+
+    final stage = find.byType(HeroStage);
+    for (final part in [find.byType(StepProgress), find.text('2 / 9')]) {
+      expect(find.descendant(of: stage, matching: part), findsOneWidget);
+    }
+    expect(
+      tester.widget<StepProgress>(find.byType(StepProgress)).onFeatured,
+      isTrue,
+    );
+    expect(find.text('[TITLE]'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.tap(find.text('Continue'));
+    expect((back, next), (1, 1));
+  });
+
+  testWidgets('staged lays out at 3x text', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ForgeTheme.light(),
+        builder: (context, page) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(3)),
+          child: page!,
+        ),
+        home: OnboardingQuestion.staged(
+          step: 1,
+          count: 9,
+          onBack: () {},
+          backLabel: 'Back',
+          counterLabel: '2 / 9',
+          slide: const IntroSlide(
+            visual: SizedBox(),
+            answer: 'You said: [A LONG ANSWER THE USER GAVE]',
+            title: '[A TITLE THAT WRAPS]',
+            steps: [
+              (title: '[STEP ONE]', detail: '[WHAT HAPPENS]'),
+              (title: '[STEP TWO]', detail: '[WHAT HAPPENS NEXT]'),
+            ],
+          ),
+          actionLabel: 'Continue',
+          onAction: () {},
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
   });
 }
