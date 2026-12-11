@@ -6,7 +6,8 @@ abstract interface class TopicRepository {
   /// language's topics. With a [segment] also that segment's, leaving the
   /// language's other segments; without one the segment topics stay as they
   /// are. The first call turns on push tokens and starts showing and
-  /// reporting messages. Without a push token (iOS without APNs) it does
-  /// nothing and succeeds.
-  Future<Result<void>> follow(String language, {String? segment});
+  /// reporting messages. True when the topics were followed; false
+  /// without a push token yet (iOS before APNs gives one): nothing
+  /// changed, and the app calls again later, such as on resume.
+  Future<Result<bool>> follow(String language, {String? segment});
 }

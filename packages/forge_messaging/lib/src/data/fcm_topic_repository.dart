@@ -9,14 +9,15 @@ import '../domain/topic_repository.dart';
 
 /// [TopicRepository] over FCM topics. Messages arrive as notification
 /// messages: the system shows them while the app is in the background; in
-/// front, this shows them as local notification [notificationId], a newer
-/// one replacing it. Taps on either add the message's payload to [_taps]:
-/// its `data.link` when it has one, else [tapPayload].
+/// front, this shows them as local notification [notificationId] on
+/// [channel], a newer one replacing it. Taps on either add the message's
+/// payload to [_taps]: its `data.link` when it has one, else [tapPayload].
 class FcmTopicRepository implements TopicRepository {
   FcmTopicRepository(
     this._messaging,
     this._topics, {
     required this.notificationId,
+    required this.channel,
     required this.tapPayload,
     required this._onMessage,
     required Stream<RemoteMessage> onMessageOpenedApp,
@@ -27,6 +28,7 @@ class FcmTopicRepository implements TopicRepository {
   final FirebaseMessaging _messaging;
   final LanguageTopics _topics;
   final int notificationId;
+  final NotificationChannel channel;
   final String tapPayload;
   final Stream<RemoteMessage> _onMessage;
   final Stream<RemoteMessage> _onOpened;
@@ -35,13 +37,13 @@ class FcmTopicRepository implements TopicRepository {
   var _listening = false;
 
   @override
-  Future<Result<void>> follow(String language, {String? segment}) =>
+  Future<Result<bool>> follow(String language, {String? segment}) =>
       guard(() async {
         await _listen();
         // Off in the native config, so devices that never allow
         // notifications get no push token.
         await _messaging.setAutoInitEnabled(true);
-        if (!await _hasToken()) return;
+        if (!await _hasToken()) return false;
         for (final other in _topics.languages) {
           if (other == language) continue;
           await _messaging.unsubscribeFromTopic(_topics.topic(other));
@@ -52,7 +54,7 @@ class FcmTopicRepository implements TopicRepository {
           }
         }
         await _messaging.subscribeToTopic(_topics.topic(language));
-        if (segment == null) return;
+        if (segment == null) return true;
         for (final other in _topics.segments) {
           if (other == segment) continue;
           await _messaging.unsubscribeFromTopic(
@@ -62,6 +64,7 @@ class FcmTopicRepository implements TopicRepository {
         await _messaging.subscribeToTopic(
           _topics.topic(language, segment: segment),
         );
+        return true;
       }, mapper: mapFirebaseError);
 
   Future<void> _listen() async {
@@ -99,6 +102,7 @@ class FcmTopicRepository implements TopicRepository {
       title: title ?? '',
       body: body ?? '',
       payload: _payloadOf(message),
+      channel: channel,
     );
     if (result.failureOrNull case final failure?) {
       Log.e('messaging', 'not shown: ${failure.message}');
