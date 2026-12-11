@@ -7,9 +7,12 @@ import '../theme/forge_preset.dart';
 import '../theme/forge_style.dart';
 import '../theme/forge_theme.dart';
 import 'benefit_list.dart';
+import 'hero_stage.dart';
+import 'plan_comparison.dart';
 import 'card_frame.dart';
 import 'forge_app_bar.dart';
 import 'forge_button.dart';
+import 'forge_icon_button.dart';
 import 'forge_tag.dart';
 import 'radio_mark.dart';
 import 'skeleton.dart';
@@ -105,10 +108,13 @@ class SubscriptionMessage {
   final _MessageKind _kind;
 }
 
+/// With a [hero], the bar and the hero sit on a [HeroStage] at the very
+/// top, under the status bar, the close button in light colours; the
+/// stage scrolls with the page.
+///
 /// The paywall page: close (unless [onClose] is null) on the left of an
-/// untitled bar, the [title] and
-/// a checked [BenefitList] of [benefits] (or, given, the [timeline] in its
-/// place), the [plans] in the given [layout]
+/// untitled bar, then the [title], the [lead], the [benefits], and, given,
+/// a divider and the trial [timeline]; the [plans] in the given [layout]
 /// at the bottom of the scrolling part, then the footer: the main button,
 /// the chosen plan's terms, Restore and the Terms and Privacy links. The
 /// footer is pinned while it takes at most half the page; taller (large
@@ -123,6 +129,7 @@ class SubscriptionPlans extends StatelessWidget {
     super.key,
     this.onClose,
     required this.title,
+    this.hero,
     this.lead,
     required this.benefits,
     this.timeline,
@@ -154,14 +161,18 @@ class SubscriptionPlans extends StatelessWidget {
   final VoidCallback? onClose;
   final String title;
 
+  /// What Premium looks like, on the stage (decorative): about 28% of the
+  /// screen's height, inset by Gap.md.
+  final Widget? hero;
+
   /// A muted line under the [title] ("Logging and charts stay free.").
   final String? lead;
 
-  /// The benefits as [BenefitList.described].
-  final List<DescribedBenefit> benefits;
+  /// What the plans give: a [BenefitList.pictured] or a [PlanComparison].
+  final Widget benefits;
 
-  /// A free trial's steps, drawn in place of the [benefits] in every
-  /// layout; the app passes them while a plan with a trial is chosen.
+  /// A free trial's steps, under the [benefits] in every layout; the app
+  /// passes them while a plan with a trial is chosen.
   final List<TrialStep>? timeline;
   final SubscriptionLayout layout;
 
@@ -199,6 +210,9 @@ class SubscriptionPlans extends StatelessWidget {
   // Plan boxes drawn while prices load, before the app knows its plans.
   static const _skeletonPlans = 2;
 
+  /// The hero's share of the screen's height.
+  static const double _heroShare = 0.28;
+
   bool get _busy => purchasing != null || restoring != null;
 
   SubscriptionPlan? get _chosen =>
@@ -208,47 +222,83 @@ class SubscriptionPlans extends StatelessWidget {
   Widget build(BuildContext context) {
     final message = this.message;
     final failed = message?._kind == _MessageKind.failed;
+    final hero = this.hero;
+    final page = _PinOrScroll(
+      stage: hero == null
+          ? null
+          : HeroStage(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(height: MediaQuery.paddingOf(context).top),
+                  _bar(context, onStage: true),
+                  SizedBox(
+                    height: MediaQuery.sizeOf(context).height * _heroShare,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        Gap.md,
+                        0,
+                        Gap.md,
+                        Gap.md,
+                      ),
+                      child: ExcludeSemantics(child: hero),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+      top: [
+        if (hero != null) const SizedBox(height: Gap.md),
+        if (loading) const _HeaderSkeleton() else _header(context),
+        if (failed) ...[const SizedBox(height: Gap.md), _MessageCard(message!)],
+      ],
+      bottom: message != null && !failed
+          ? _MessageCard(message)
+          : failed
+          ? null
+          : _plans(),
+      footer: _footer(),
+    );
     return Scaffold(
       body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height: ForgeAppBar.height,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Gap.xs),
-                child: onClose == null
-                    ? null
-                    : Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: ForgeAppBarAction.icon(
-                          icon: ForgeIcons.close,
-                          label: MaterialLocalizations.of(context)
-                              .closeButtonTooltip,
-                          onPressed: onClose,
-                        ),
+        top: hero == null,
+        child: hero != null
+            ? page
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _bar(context, onStage: false),
+                  Expanded(child: page),
+                ],
+              ),
+      ),
+    );
+  }
+
+  /// The untitled bar: close at the start, unless [onClose] is null.
+  Widget _bar(BuildContext context, {required bool onStage}) {
+    final label = MaterialLocalizations.of(context).closeButtonTooltip;
+    return SizedBox(
+      height: ForgeAppBar.height,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Gap.xs),
+        child: onClose == null
+            ? null
+            : Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: onStage
+                    ? ForgeIconButton(
+                        icon: ForgeIcons.close,
+                        label: label,
+                        onPressed: onClose,
+                        variant: ForgeIconButtonVariant.onFeatured,
+                      )
+                    : ForgeAppBarAction.icon(
+                        icon: ForgeIcons.close,
+                        label: label,
+                        onPressed: onClose,
                       ),
               ),
-            ),
-            Expanded(
-              child: _PinOrScroll(
-                top: [
-                  if (loading) const _HeaderSkeleton() else _header(context),
-                  if (failed) ...[
-                    const SizedBox(height: Gap.md),
-                    _MessageCard(message!),
-                  ],
-                ],
-                bottom: message != null && !failed
-                    ? _MessageCard(message)
-                    : failed
-                    ? null
-                    : _plans(),
-                footer: _footer(),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -270,11 +320,14 @@ class SubscriptionPlans extends StatelessWidget {
             style: Theme.of(context).textTheme.bodyMedium!
                 .copyWith(color: ForgeStyle.of(context).colors.inkMuted),
           ),
-        const SizedBox(height: Gap.xs),
-        if (timeline case final timeline?)
-          TrialTimeline(steps: timeline)
-        else
-          BenefitList.described(benefits),
+        const SizedBox(height: Gap.sm + Gap.xs),
+        benefits,
+        if (timeline case final timeline?) ...[
+          const SizedBox(height: Gap.sm),
+          Container(height: 1, color: ForgeStyle.of(context).colors.line),
+          const SizedBox(height: Gap.sm),
+          TrialTimeline(steps: timeline),
+        ],
       ],
     ),
   );
@@ -404,11 +457,14 @@ class SubscriptionPlans extends StatelessWidget {
 /// nothing is left under the footer.
 class _PinOrScroll extends StatefulWidget {
   const _PinOrScroll({
+    required this.stage,
     required this.top,
     required this.bottom,
     required this.footer,
   });
 
+  /// Edge to edge above [top].
+  final Widget? stage;
   final List<Widget> top;
   final Widget? bottom;
   final Widget footer;
@@ -460,12 +516,18 @@ class _PinOrScrollState extends State<_PinOrScroll> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: Gap.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: widget.top,
-                  ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ?widget.stage,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: Gap.md),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: widget.top,
+                      ),
+                    ),
+                  ],
                 ),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

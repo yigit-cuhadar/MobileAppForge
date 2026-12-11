@@ -31,10 +31,12 @@
 /// - States: [LoadingView] (skeletons, never a spinner), [ErrorView],
 ///   [EmptyView], [WorkingView].
 /// - Data: [Chart], [MultiSeriesChart], [Sparkline], [TrendLine],
-///   [StatTile], [Progress].
+///   [StatTile], [Progress], [NumberedSteps], [TrialTimeline],
+///   [PlanComparison].
 /// - Whole screens: [SignInPage], [SplashScreen], [OnboardingQuestion],
 ///   [SubscriptionPlans], [PermissionPrompt]; page bodies [IntroCarousel]
-///   (of [IntroSlide]s) and [ProgressChecklist].
+///   (of [IntroSlide]s) and [ProgressChecklist], staged on a [HeroStage]
+///   with [StageNote]s floating on it.
 /// - Icons: [ForgeIcon] draws a [ForgeIcons] entry.
 ///
 /// ## Spacing and navigation
@@ -87,7 +89,8 @@ export 'src/widgets/forge_snackbar.dart';
 export 'src/widgets/forge_switch.dart' hide CheckboxMark;
 export 'src/widgets/forge_tag.dart';
 export 'src/widgets/forge_text_field.dart';
-export 'src/widgets/intro_carousel.dart';
+export 'src/widgets/hero_stage.dart';
+export 'src/widgets/intro_carousel.dart' hide StagedPage;
 export 'src/widgets/link_account_sheet.dart';
 export 'src/widgets/locked_content.dart';
 export 'src/widgets/list_row.dart' hide ListRowFlush;
@@ -97,12 +100,14 @@ export 'src/widgets/multi_series_chart.dart';
 export 'src/widgets/notice_banner.dart';
 export 'src/widgets/number_picker.dart';
 export 'src/widgets/number_sheet.dart';
+export 'src/widgets/numbered_steps.dart';
 export 'src/widgets/onboarding_question.dart';
 export 'src/widgets/or_divider.dart';
 export 'src/widgets/period_selector.dart';
 export 'src/widgets/permission_prompt.dart';
 export 'src/widgets/photo_tile.dart' show PhotoTile;
 export 'src/widgets/plan_card.dart';
+export 'src/widgets/plan_comparison.dart';
 export 'src/widgets/profile_header.dart';
 export 'src/widgets/progress.dart';
 export 'src/widgets/progress_checklist.dart';

@@ -42,31 +42,32 @@ Widget checkedBenefits(BuildContext context) => _page(
   ]),
 );
 
-@widgetbook.UseCase(name: 'Described', type: BenefitList)
-Widget describedBenefits(BuildContext context) => _page(
-  const BenefitList.described([
+/// A paywall's benefits: each a picture tile, the first tagged with the
+/// user's answer.
+@widgetbook.UseCase(name: 'Pictured', type: BenefitList)
+Widget picturedBenefits(BuildContext context) => _page(
+  BenefitList.pictured([
     (
-      icon: ForgeIcons.star,
+      picture: _picture(context, ForgeIcons.showChart),
       title: '[PREMIUM FEATURE ONE]',
       detail: '[WHAT IT DOES, IN ONE LINE]',
+      tag: 'You said: [ANSWER]',
     ),
     (
-      icon: ForgeIcons.description,
+      picture: _picture(context, ForgeIcons.trendingUp),
       title: '[PREMIUM FEATURE TWO]',
       detail: '[WHAT IT DOES, IN ONE LINE]',
+      tag: null,
+    ),
+    (
+      picture: _picture(context, ForgeIcons.timer),
+      title: '[PREMIUM FEATURE THREE]',
+      detail: '[WHAT IT DOES, IN ONE LINE]',
+      tag: null,
     ),
   ]),
 );
 
-@widgetbook.UseCase(name: 'Described, title only', type: BenefitList)
-Widget describedTitleOnlyBenefits(BuildContext context) => _page(
-  const BenefitList.described([
-    (icon: ForgeIcons.star, title: '[PREMIUM FEATURE ONE]', detail: null),
-    (
-      icon: ForgeIcons.description,
-      title: '[PREMIUM FEATURE TWO]',
-      detail: null,
-    ),
-    (icon: ForgeIcons.check, title: '[PREMIUM FEATURE THREE]', detail: null),
-  ]),
-);
+/// A stand-in for the app's picture.
+Widget _picture(BuildContext context, ForgeIconData icon) =>
+    ForgeIcon(icon, size: 28, color: ForgeStyle.of(context).colors.accent);

@@ -3,11 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_ui/forge_ui.dart';
 
 void main() {
-  IntroSlide slide(String title) => IntroSlide(
-    visual: const SizedBox(height: 40),
-    title: title,
-    body: 'Body',
-  );
+  IntroSlide slide(String title) =>
+      IntroSlide(visual: const SizedBox(), title: title, body: 'Body');
 
   Future<List<String>> pump(
     WidgetTester tester,
@@ -69,5 +66,65 @@ void main() {
     expect(dots(), findsNothing);
     await tester.tap(find.text('Done'));
     expect(taps, ['done']);
+  });
+
+  testWidgets('a slide stages its visual, answer chip and steps', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ForgeTheme.light(),
+        home: const Scaffold(
+          body: IntroSlide(
+            visual: Text('[VISUAL]'),
+            answer: 'You said: [ANSWER]',
+            title: 'Title',
+            steps: [
+              (title: 'First', detail: 'One'),
+              (title: 'Second', detail: 'Two'),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    expect(
+      find.descendant(
+        of: find.byType(HeroStage),
+        matching: find.text('[VISUAL]'),
+      ),
+      findsOneWidget,
+    );
+    // Decorative without a label.
+    expect(find.bySemanticsLabel('[VISUAL]'), findsNothing);
+    expect(find.text('You said: [ANSWER]'), findsOneWidget);
+    expect(
+      tester.getRect(find.text('First')).top,
+      lessThan(tester.getRect(find.text('Second')).top),
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('a visual label makes the visual an image', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ForgeTheme.light(),
+        home: const Scaffold(
+          body: IntroSlide(
+            visual: SizedBox.expand(),
+            visualLabel: '[WHAT IT SHOWS]',
+            title: 'Title',
+            body: 'Body',
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('[WHAT IT SHOWS]')),
+      matchesSemantics(label: '[WHAT IT SHOWS]', isImage: true),
+    );
+    semantics.dispose();
   });
 }

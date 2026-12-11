@@ -5,17 +5,23 @@ import '../icons/forge_icons.dart';
 import '../spacing.dart';
 import '../theme/forge_style.dart';
 
-/// One benefit of [BenefitList.described]: its [icon], a [title] and an
-/// optional [detail] line. Without a [detail] it draws as one compact row.
-typedef DescribedBenefit = ({ForgeIconData icon, String title, String? detail});
+/// One benefit of [BenefitList.pictured]: its [picture] (any widget,
+/// decorative), a [title], a [detail] line and an optional [tag] under it
+/// ("You said: …").
+typedef PicturedBenefit = ({
+  Widget picture,
+  String title,
+  String detail,
+  String? tag,
+});
 
 /// A short list of benefits, one line each. [BenefitList.numbered] marks
 /// each line with its number in an accent-soft circle (a welcome), or a
 /// danger-tinted one with [danger] (a list of mistakes), and may end a line
 /// with its own [trailing] widget (a button);
 /// [BenefitList.checked] with a success check (a card's short list);
-/// [BenefitList.described] gives each an icon tile, a title and a muted
-/// line (a paywall header with few benefits).
+/// [BenefitList.pictured] gives each a 64px picture tile, a title, a muted
+/// line and an optional success-soft tag (a paywall's benefits).
 class BenefitList extends StatelessWidget {
   const BenefitList.numbered(
     this.lines, {
@@ -23,31 +29,29 @@ class BenefitList extends StatelessWidget {
     this.danger = false,
     this.trailing = const {},
   }) : _numbered = true,
-       described = const [];
+       pictured = const [];
 
   const BenefitList.checked(this.lines, {super.key})
     : _numbered = false,
       danger = false,
       trailing = const {},
-      described = const [];
+      pictured = const [];
 
-  const BenefitList.described(this.described, {super.key})
+  const BenefitList.pictured(this.pictured, {super.key})
     : lines = const [],
       danger = false,
       trailing = const {},
       _numbered = false;
 
   final List<String> lines;
-  final List<DescribedBenefit> described;
+  final List<PicturedBenefit> pictured;
   final bool danger;
 
   /// The widget ending a line, by the line's index.
   final Map<int, Widget> trailing;
   final bool _numbered;
 
-  static const double _tile = 44;
-
-  static const double _compactTile = 28;
+  static const double _picture = 64;
 
   static const double _circle = 28;
 
@@ -56,19 +60,28 @@ class BenefitList extends StatelessWidget {
     final style = ForgeStyle.of(context);
     final colors = style.colors;
     final text = Theme.of(context).textTheme;
-    if (described.isNotEmpty) {
+    if (pictured.isNotEmpty) {
       return Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: described.any((b) => b.detail != null) ? Gap.md : Gap.xs,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Gap.md,
         children: [
-          for (final benefit in described)
-            if (benefit.detail case final detail?)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: Gap.md,
+          for (final benefit in pictured)
+            MergeSemantics(
+              child: Row(
+                spacing: 12,
                 children: [
-                  _iconTile(style, benefit.icon, _tile, 22),
+                  Container(
+                    width: _picture,
+                    height: _picture,
+                    clipBehavior: Clip.antiAlias,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: colors.ground,
+                      borderRadius: BorderRadius.circular(style.radii.md),
+                    ),
+                    child: ExcludeSemantics(child: benefit.picture),
+                  ),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -76,24 +89,18 @@ class BenefitList extends StatelessWidget {
                       children: [
                         Text(benefit.title, style: text.titleMedium),
                         Text(
-                          detail,
+                          benefit.detail,
                           style: text.bodyMedium!.copyWith(
                             color: colors.inkMuted,
                           ),
                         ),
+                        if (benefit.tag case final tag?) _tag(context, tag),
                       ],
                     ),
                   ),
                 ],
-              )
-            else
-              Row(
-                spacing: Gap.md,
-                children: [
-                  _iconTile(style, benefit.icon, _compactTile, 16),
-                  Expanded(child: Text(benefit.title, style: text.titleMedium)),
-                ],
               ),
+            ),
         ],
       );
     }
@@ -141,19 +148,27 @@ class BenefitList extends StatelessWidget {
     );
   }
 
-  static Widget _iconTile(
-    ForgeStyle style,
-    ForgeIconData icon,
-    double size,
-    double iconSize,
-  ) => Container(
-    width: size,
-    height: size,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      color: style.colors.surfaceSunken,
-      borderRadius: BorderRadius.circular(style.radii.md),
-    ),
-    child: ForgeIcon(icon, size: iconSize, color: style.colors.ink),
-  );
+  /// A success-soft tag that wraps rather than cuts its text.
+  static Widget _tag(BuildContext context, String label) {
+    final colors = ForgeStyle.of(context).colors;
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Color.lerp(colors.surface, colors.success, 0.16),
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall!.copyWith(
+              fontWeight: FontWeight.w600,
+              color: Color.lerp(colors.ink, colors.success, 0.7),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

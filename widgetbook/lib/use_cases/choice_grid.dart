@@ -90,6 +90,35 @@ Widget choiceListStacked(BuildContext context) => ListView(
   children: const [_LiveList(form: ChoiceListForm.stacked)],
 );
 
+/// Outlined rows, each with an icon tile; the chosen row's tile and mark
+/// fill with the accent.
+@widgetbook.UseCase(name: 'List, outlined with icons', type: ChoiceGrid)
+Widget choiceListOutlined(BuildContext context) => ListView(
+  padding: const EdgeInsets.all(Gap.md),
+  children: const [
+    _LiveList(
+      form: ChoiceListForm.outlined,
+      options: [
+        ChoiceOption(
+          label: 'Option one',
+          hint: '[HINT]',
+          icon: ForgeIcons.trendingUp,
+        ),
+        ChoiceOption(
+          label: 'Option two',
+          hint: '[HINT]',
+          icon: ForgeIcons.star,
+        ),
+        ChoiceOption(
+          label: 'Option three',
+          hint: '[HINT]',
+          icon: ForgeIcons.timer,
+        ),
+      ],
+    ),
+  ],
+);
+
 ChoiceListForm _formKnob(BuildContext context) => context.knobs.object.dropdown(
   label: 'Form',
   options: ChoiceListForm.values,

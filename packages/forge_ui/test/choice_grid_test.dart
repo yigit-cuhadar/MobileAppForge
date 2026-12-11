@@ -141,6 +141,55 @@ void main() {
       );
     });
 
+    testWidgets('outlined rows start with the icon tile; a tap picks one', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ForgeTheme.light(),
+          home: Scaffold(
+            body: ChoiceGrid.list(
+              form: ChoiceListForm.outlined,
+              options: const [
+                ChoiceOption(
+                  label: 'Option one',
+                  hint: '[HINT]',
+                  icon: ForgeIcons.star,
+                ),
+                ChoiceOption(label: 'Option two', icon: ForgeIcons.timer),
+              ],
+              selected: 0,
+              onSelected: picks.add,
+            ),
+          ),
+        ),
+      );
+
+      final colors = ForgeStyle.of(tester.element(find.byType(ChoiceGrid)))
+          .colors;
+      final icons = tester
+          .widgetList<ForgeIcon>(find.byType(ForgeIcon))
+          .toList();
+      // Star (chosen, on accent), its filled check, then the timer.
+      expect(icons.map((i) => i.icon), [
+        ForgeIcons.star,
+        ForgeIcons.check,
+        ForgeIcons.timer,
+      ]);
+      expect(icons[0].color, colors.onAccent);
+      expect(icons[2].color, colors.accent);
+      expect(
+        tester.getCenter(find.byType(ForgeIcon).first).dx,
+        lessThan(tester.getTopLeft(find.text('Option one')).dx),
+      );
+      expect(
+        tester.getRect(find.byType(ChoiceGrid)).height,
+        greaterThanOrEqualTo(68 * 2 + Gap.sm),
+      );
+      await tester.tap(find.text('Option two'));
+      expect(picks, [1]);
+    });
+
     testWidgets('reads as a radio group with the chosen row checked', (
       tester,
     ) async {
