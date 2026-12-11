@@ -16,12 +16,14 @@ void main() {
   late AppGateRules fetched;
   late Result<void> refreshResult;
   late Completer<void> refreshing;
+  late DateTime now;
 
   AppGateCubit build() => AppGateCubit(
     check: CheckAppGate(repository),
     refresh: RefreshAppGate(repository),
     dismissUpdate: DismissUpdate(repository),
     openStore: OpenStore(repository),
+    now: () => now,
   );
 
   setUpAll(() => registerFallbackValue(v15));
@@ -32,6 +34,7 @@ void main() {
     fetched = const AppGateRules();
     refreshResult = const Ok(null);
     refreshing = Completer()..complete();
+    now = DateTime(2026, 12, 11, 9);
     when(() => repository.installedVersion())
         .thenAnswer((_) async => Ok(Version.tryParse('1.4')!));
     when(() => repository.rules()).thenAnswer((_) => rules);
@@ -104,6 +107,97 @@ void main() {
     act: (cubit) => cubit.resumed(),
     expect: () => const [AppGateState(status: Maintenance(''))],
   );
+
+  group('fetches', () {
+    const gap = AppGateCubit.resumeFetchGap;
+    const late = Duration(seconds: 1);
+
+    blocTest<AppGateCubit, AppGateState>(
+      'not on a resume within the gap of the last fetch',
+      build: build,
+      act: (cubit) async {
+        await cubit.resumed();
+        now = now.add(gap - late);
+        fetched = const AppGateRules(maintenance: true);
+        await cubit.resumed();
+      },
+      expect: () => const [AppGateState()],
+      verify: (_) => verify(() => repository.refresh()).called(1),
+    );
+
+    blocTest<AppGateCubit, AppGateState>(
+      'again on a resume after the gap, even after a failed fetch',
+      setUp: () => refreshResult = const Err(NetworkFailure()),
+      build: build,
+      act: (cubit) async {
+        await cubit.resumed();
+        now = now.add(gap);
+        refreshResult = const Ok(null);
+        fetched = const AppGateRules(maintenance: true);
+        await cubit.resumed();
+      },
+      expect: () => const [
+        AppGateState(),
+        AppGateState(status: Maintenance('')),
+      ],
+      verify: (_) => verify(() => repository.refresh()).called(2),
+    );
+
+    blocTest<AppGateCubit, AppGateState>(
+      'always on Retry',
+      seed: () => const AppGateState(status: Maintenance('')),
+      setUp: () => rules = const AppGateRules(maintenance: true),
+      build: build,
+      act: (cubit) async {
+        await cubit.resumed();
+        await cubit.retry();
+      },
+      verify: (_) => verify(() => repository.refresh()).called(2),
+    );
+
+    blocTest<AppGateCubit, AppGateState>(
+      'one at a time: Retry during a resume waits for its fetch',
+      setUp: () {
+        rules = const AppGateRules(maintenance: true);
+        refreshing = Completer();
+      },
+      seed: () => const AppGateState(status: Maintenance('')),
+      build: build,
+      act: (cubit) async {
+        final resumed = cubit.resumed();
+        final retried = cubit.retry();
+        await pumpEventQueue();
+        verify(() => repository.refresh()).called(1);
+        refreshing.complete();
+        await Future.wait([resumed, retried]);
+      },
+      expect: () => const [
+        AppGateState(status: Maintenance(''), retrying: true),
+        AppGateState(retrying: true),
+        AppGateState(),
+      ],
+      verify: (_) => verifyNever(() => repository.refresh()),
+    );
+
+    blocTest<AppGateCubit, AppGateState>(
+      'a resume during a fetch waits for it and checks its rules',
+      setUp: () {
+        refreshing = Completer();
+        fetched = const AppGateRules(maintenance: true);
+      },
+      build: build,
+      act: (cubit) async {
+        final first = cubit.resumed();
+        await pumpEventQueue();
+        now = now.add(late);
+        final second = cubit.resumed();
+        refreshing.complete();
+        await Future.wait([first, second]);
+      },
+      expect: () => const [AppGateState(status: Maintenance(''))],
+      verify: (_) => verify(() => repository.refresh()).called(1),
+    );
+  });
 
   group('retry', () {
     blocTest<AppGateCubit, AppGateState>(
@@ -194,6 +288,7 @@ void main() {
       act: (cubit) async {
         await cubit.resumed();
         await cubit.openStore();
+        now = now.add(AppGateCubit.resumeFetchGap);
         await cubit.resumed();
       },
       expect: () => [
@@ -209,6 +304,7 @@ void main() {
       build: build,
       act: (cubit) async {
         await cubit.resumed();
+        now = now.add(AppGateCubit.resumeFetchGap);
         await cubit.resumed();
       },
       expect: () => [AppGateState(status: UpdateRecommended(v15))],
@@ -222,6 +318,7 @@ void main() {
         await cubit.resumed();
         await cubit.dismissUpdate();
         fetched = AppGateRules(minimum: v15);
+        now = now.add(AppGateCubit.resumeFetchGap);
         await cubit.resumed();
       },
       expect: () => [

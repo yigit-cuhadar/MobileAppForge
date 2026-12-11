@@ -8,8 +8,10 @@
 /// initialized, await `sl<AppGateCubit>().start()` before `runApp`. Put
 /// [AppGate] in `MaterialApp.builder` with the cubit provided above it.
 /// The rules are checked from what the last launch fetched, so offline the
-/// app opens as before, then fetched again at start, on every resume and
-/// on Retry. A rule that is not a version asks nothing.
+/// app opens as before, then fetched again at start, on a resume at most
+/// every `AppGateCubit.resumeFetchGap`, and on Retry. A rule that is not a
+/// version asks nothing. The app can draw the pages and the sheet itself,
+/// and hold the gate back while it must not be interrupted (see [AppGate]).
 library;
 
 export 'src/app_gate_module.dart';

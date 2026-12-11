@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,18 +30,33 @@ void main() {
 
   tearDown(() => states.close());
 
-  Future<void> pump(WidgetTester tester, AppGateStatus status) async {
+  Future<void> pump(
+    WidgetTester tester,
+    AppGateStatus status, {
+    bool retrying = false,
+    ValueListenable<bool>? hold,
+    UpdateRequiredBuilder? updateRequiredBuilder,
+    MaintenanceBuilder? maintenanceBuilder,
+    UpdateSheetBuilder? updateSheetBuilder,
+  }) async {
     whenListen(
       cubit,
       states.stream,
-      initialState: AppGateState(status: status),
+      initialState: AppGateState(status: status, retrying: retrying),
     );
     await tester.pumpWidget(
       BlocProvider<AppGateCubit>.value(
         value: cubit,
         child: MaterialApp(
           theme: ForgeTheme.light(),
-          builder: (context, child) => AppGate(strings: strings, child: child!),
+          builder: (context, child) => AppGate(
+            strings: strings,
+            hold: hold,
+            updateRequiredBuilder: updateRequiredBuilder,
+            maintenanceBuilder: maintenanceBuilder,
+            updateSheetBuilder: updateSheetBuilder,
+            child: child!,
+          ),
           home: const Scaffold(body: Text('App')),
         ),
       ),
@@ -170,5 +186,109 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
 
     verify(() => cubit.resumed()).called(1);
+  });
+
+  group("the app's own", () {
+    testWidgets('update required page', (tester) async {
+      await pump(
+        tester,
+        const UpdateRequired(),
+        updateRequiredBuilder: (context, onUpdate) =>
+            TextButton(onPressed: onUpdate, child: const Text('Own update')),
+      );
+
+      expect(find.text('App'), findsNothing);
+      expect(find.text(strings.updateRequiredTitle), findsNothing);
+      await tester.tap(find.text('Own update'));
+      verify(() => cubit.openStore()).called(1);
+    });
+
+    testWidgets('maintenance page', (tester) async {
+      await pump(
+        tester,
+        const Maintenance(''),
+        retrying: true,
+        maintenanceBuilder: (context, message, retrying, onRetry) => TextButton(
+          onPressed: onRetry,
+          child: Text('$message ${retrying ? 'busy' : 'idle'}'),
+        ),
+      );
+
+      expect(find.text('App'), findsNothing);
+      expect(find.text(strings.maintenanceTitle), findsNothing);
+      await tester.tap(find.text('${strings.maintenanceMessage} busy'));
+      verify(() => cubit.retry()).called(1);
+    });
+
+    testWidgets('sheet content', (tester) async {
+      await pump(
+        tester,
+        UpdateRecommended(v15),
+        updateSheetBuilder: (context, onUpdate, onLater) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextButton(onPressed: onUpdate, child: const Text('Own update')),
+            TextButton(onPressed: onLater, child: const Text('Own later')),
+          ],
+        ),
+      );
+
+      expect(find.text(strings.updateAvailableTitle), findsNothing);
+      await tester.tap(find.text('Own update'));
+      await tester.tap(find.text('Own later'));
+      verify(() => cubit.openStore()).called(1);
+      verify(() => cubit.dismissUpdate()).called(1);
+    });
+  });
+
+  group('hold', () {
+    testWidgets('keeps a page away until released', (tester) async {
+      final hold = ValueNotifier(true);
+      addTearDown(hold.dispose);
+      await pump(tester, const Maintenance(''), hold: hold);
+
+      expect(find.text('App'), findsOneWidget);
+      expect(find.text(strings.maintenanceTitle), findsNothing);
+      expect(await tester.binding.handlePopRoute(), isFalse);
+
+      states.add(const AppGateState(status: UpdateRequired()));
+      await tester.pumpAndSettle();
+      expect(find.text(strings.updateRequiredTitle), findsNothing);
+
+      hold.value = false;
+      await tester.pump();
+      expect(find.text('App'), findsNothing);
+      expect(find.text(strings.updateRequiredTitle), findsOneWidget);
+    });
+
+    testWidgets('keeps the offer away until released', (tester) async {
+      final hold = ValueNotifier(true);
+      addTearDown(hold.dispose);
+      await pump(tester, UpdateRecommended(v15), hold: hold);
+
+      expect(find.text(strings.updateAvailableTitle), findsNothing);
+      await tester.tapAt(const Offset(20, 20));
+      verifyNever(() => cubit.dismissUpdate());
+
+      hold.value = false;
+      await tester.pumpAndSettle();
+      expect(find.text(strings.updateAvailableTitle), findsOneWidget);
+      expect(
+        tester.getBottomLeft(find.byType(BottomSheet)).dy,
+        tester.view.physicalSize.height / tester.view.devicePixelRatio,
+      );
+    });
+
+    testWidgets('holds again when set again', (tester) async {
+      final hold = ValueNotifier(false);
+      addTearDown(hold.dispose);
+      await pump(tester, const UpdateRequired(), hold: hold);
+      expect(find.text(strings.updateRequiredTitle), findsOneWidget);
+
+      hold.value = true;
+      await tester.pump();
+      expect(find.text('App'), findsOneWidget);
+      expect(find.text(strings.updateRequiredTitle), findsNothing);
+    });
   });
 }

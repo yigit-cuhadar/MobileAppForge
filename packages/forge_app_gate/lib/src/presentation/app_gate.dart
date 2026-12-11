@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -16,10 +17,37 @@ import 'app_gate_strings.dart';
 ///
 /// Put it in `MaterialApp.builder`, around the router's navigator: the app
 /// stays mounted, hidden, while a page is up, and comes back as it was.
+///
+/// The pages and the sheet's content are forge_ui's unless the app draws
+/// them with [updateRequiredBuilder], [maintenanceBuilder] and
+/// [updateSheetBuilder].
 class AppGate extends StatefulWidget {
-  const AppGate({super.key, required this.strings, required this.child});
+  const AppGate({
+    super.key,
+    required this.strings,
+    this.updateRequiredBuilder,
+    this.maintenanceBuilder,
+    this.updateSheetBuilder,
+    this.hold,
+    required this.child,
+  });
 
   final AppGateStrings strings;
+
+  /// In place of [UpdateRequiredPage].
+  final UpdateRequiredBuilder? updateRequiredBuilder;
+
+  /// In place of [MaintenancePage].
+  final MaintenanceBuilder? maintenanceBuilder;
+
+  /// In place of [UpdateAvailableSheet], inside the sheet.
+  final UpdateSheetBuilder? updateSheetBuilder;
+
+  /// While true the gate shows nothing over [child], whatever the status
+  /// (e.g. during a moment that must not be interrupted); once false the
+  /// status applies at once.
+  final ValueListenable<bool>? hold;
+
   final Widget child;
 
   @override
@@ -35,6 +63,8 @@ class _AppGateState extends State<AppGate>
 
   AppGateCubit get _cubit => context.read<AppGateCubit>();
 
+  bool get _held => widget.hold?.value ?? false;
+
   @override
   void initState() {
     super.initState();
@@ -44,11 +74,29 @@ class _AppGateState extends State<AppGate>
     _lifecycle = AppLifecycleListener(
       onResume: () => unawaited(_cubit.resumed()),
     );
+    widget.hold?.addListener(_holdChanged);
     if (_cubit.state.status is UpdateRecommended) unawaited(_sheet.forward());
   }
 
   @override
+  void didUpdateWidget(AppGate oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.hold != widget.hold) {
+      oldWidget.hold?.removeListener(_holdChanged);
+      widget.hold?.addListener(_holdChanged);
+    }
+  }
+
+  void _holdChanged() {
+    setState(() {});
+    if (!_held && _cubit.state.status is UpdateRecommended) {
+      unawaited(_sheet.forward(from: 0));
+    }
+  }
+
+  @override
   Future<bool> didPopRoute() async {
+    if (_held) return false;
     switch (_cubit.state.status) {
       case UpdateRequired() || Maintenance():
         return true;
@@ -63,6 +111,7 @@ class _AppGateState extends State<AppGate>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.hold?.removeListener(_holdChanged);
     _lifecycle.dispose();
     _sheet.dispose();
     super.dispose();
@@ -77,17 +126,31 @@ class _AppGateState extends State<AppGate>
           current.status is UpdateRecommended,
       listener: (context, state) => unawaited(_sheet.forward(from: 0)),
       builder: (context, state) {
-        final page = switch (state.status) {
-          UpdateRequired() => UpdateRequiredPage(
-            strings: strings,
-            onUpdate: () => unawaited(_cubit.openStore()),
-          ),
-          Maintenance(:final message) => MaintenancePage(
-            strings: strings,
-            message: message.isEmpty ? strings.maintenanceMessage : message,
-            retrying: state.retrying,
-            onRetry: () => unawaited(_cubit.retry()),
-          ),
+        void openStore() => unawaited(_cubit.openStore());
+        void dismiss() => unawaited(_cubit.dismissUpdate());
+        void retry() => unawaited(_cubit.retry());
+        final status = _held ? const AppOpen() : state.status;
+        final message = switch (status) {
+          Maintenance(:final message) when message.isNotEmpty => message,
+          _ => strings.maintenanceMessage,
+        };
+        final page = switch (status) {
+          UpdateRequired() =>
+            widget.updateRequiredBuilder?.call(context, openStore) ??
+                UpdateRequiredPage(strings: strings, onUpdate: openStore),
+          Maintenance() =>
+            widget.maintenanceBuilder?.call(
+                  context,
+                  message,
+                  state.retrying,
+                  retry,
+                ) ??
+                MaintenancePage(
+                  strings: strings,
+                  message: message,
+                  retrying: state.retrying,
+                  onRetry: retry,
+                ),
           AppOpen() || UpdateRecommended() => null,
         };
         final hidden = page != null;
@@ -101,10 +164,10 @@ class _AppGateState extends State<AppGate>
                 child: Offstage(offstage: hidden, child: widget.child),
               ),
             ),
-            if (state.status is UpdateRecommended) ...[
+            if (status is UpdateRecommended) ...[
               ModalBarrier(
                 color: Theme.of(context).bottomSheetTheme.modalBarrierColor,
-                onDismiss: () => unawaited(_cubit.dismissUpdate()),
+                onDismiss: dismiss,
               ),
               Align(
                 alignment: Alignment.bottomCenter,
@@ -117,12 +180,18 @@ class _AppGateState extends State<AppGate>
                   ),
                   child: BottomSheet(
                     animationController: _sheet,
-                    onClosing: () => unawaited(_cubit.dismissUpdate()),
-                    builder: (context) => UpdateAvailableSheet(
-                      strings: strings,
-                      onUpdate: () => unawaited(_cubit.openStore()),
-                      onLater: () => unawaited(_cubit.dismissUpdate()),
-                    ),
+                    onClosing: dismiss,
+                    builder: (context) =>
+                        widget.updateSheetBuilder?.call(
+                          context,
+                          openStore,
+                          dismiss,
+                        ) ??
+                        UpdateAvailableSheet(
+                          strings: strings,
+                          onUpdate: openStore,
+                          onLater: dismiss,
+                        ),
                   ),
                 ),
               ),
