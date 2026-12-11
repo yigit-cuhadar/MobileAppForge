@@ -24,7 +24,7 @@ enum SubscriptionLayout {
   /// Rows one under another, each with a radio.
   rows,
 
-  /// Tiles side by side, no radio.
+  /// Tiles side by side, no radio. The default arm.
   tiles,
 
   /// The selected plan alone, with a link to the other one.
@@ -46,18 +46,22 @@ class SubscriptionPlan {
   /// ("Yearly · 7 days free").
   final String name;
 
-  /// "$59.99 / year" in rows and single, "$59.99" in tiles.
+  /// "$59.99 / year" in rows (at the row's end) and single, "$59.99" in
+  /// tiles.
   final String price;
 
   /// The full renewal terms under the main button while this plan is
   /// chosen.
   final String terms;
 
-  /// The line under the price: in tiles "7 days free", in single "That is
-  /// $5.00 a month.", in rows "$3.33 a month".
+  /// The muted line under the name in rows ("$3.33 a month") and under
+  /// the price in single ("That is $5.00 a month.") and tiles, where it may
+  /// run on two lines ("$3.33 a month\n7 days free").
   final String? detail;
 
-  /// A record tag at the end of a row ("Best value"); rows only.
+  /// What sets the plan apart ("Save 58%"): a record tag beside the name
+  /// in rows, a success badge on the tile's top edge in tiles; not in
+  /// single.
   final String? tag;
 
   /// An offer this user gets, as a record tag under the plan's lines in
@@ -113,12 +117,13 @@ class SubscriptionMessage {
 /// stage scrolls with the page.
 ///
 /// The paywall page: close (unless [onClose] is null) on the left of an
-/// untitled bar, then the [title], the [lead], the [benefits], and, given,
-/// a divider and the trial [timeline]; the [plans] in the given [layout]
-/// at the bottom of the scrolling part, then the footer: the main button,
-/// the chosen plan's terms, Restore and the Terms and Privacy links. The
+/// untitled bar, then the [title] and the [benefits]; the [plans] in the
+/// given [layout] at the bottom of the scrolling part with the trial
+/// [timeline], given, under them; then the footer: the main button, the
+/// chosen plan's terms, and Restore, Terms and Privacy in one row. The
 /// footer is pinned while it takes at most half the page; taller (large
-/// text) it scrolls with the page, last.
+/// text) it scrolls with the page, last. Kept short, so that on a phone
+/// the plans, their prices and the button show without scrolling.
 ///
 /// While prices are [loading] the header, plans and main button are a
 /// skeleton. [purchasing] and [restoring] name the work running, shown
@@ -130,7 +135,6 @@ class SubscriptionPlans extends StatelessWidget {
     this.onClose,
     required this.title,
     this.hero,
-    this.lead,
     required this.benefits,
     this.timeline,
     required this.layout,
@@ -161,18 +165,16 @@ class SubscriptionPlans extends StatelessWidget {
   final VoidCallback? onClose;
   final String title;
 
-  /// What Premium looks like, on the stage (decorative): about 28% of the
-  /// screen's height, inset by Gap.md.
+  /// What Premium looks like, on the stage (decorative), at its own
+  /// height, inset by Gap.md; keep it short (one card).
   final Widget? hero;
-
-  /// A muted line under the [title] ("Logging and charts stay free.").
-  final String? lead;
 
   /// What the plans give: a [BenefitList.pictured] or a [PlanComparison].
   final Widget benefits;
 
-  /// A free trial's steps, under the [benefits] in every layout; the app
-  /// passes them while a plan with a trial is chosen.
+  /// A free trial's steps, as a strip under the plans in every layout; the
+  /// app passes them while a plan with a trial is chosen. Not shown while
+  /// a [message] replaces the plans.
   final List<TrialStep>? timeline;
   final SubscriptionLayout layout;
 
@@ -210,9 +212,6 @@ class SubscriptionPlans extends StatelessWidget {
   // Plan boxes drawn while prices load, before the app knows its plans.
   static const _skeletonPlans = 2;
 
-  /// The hero's share of the screen's height.
-  static const double _heroShare = 0.28;
-
   bool get _busy => purchasing != null || restoring != null;
 
   SubscriptionPlan? get _chosen =>
@@ -232,23 +231,20 @@ class SubscriptionPlans extends StatelessWidget {
                 children: [
                   SizedBox(height: MediaQuery.paddingOf(context).top),
                   _bar(context, onStage: true),
-                  SizedBox(
-                    height: MediaQuery.sizeOf(context).height * _heroShare,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        Gap.md,
-                        0,
-                        Gap.md,
-                        Gap.md,
-                      ),
-                      child: ExcludeSemantics(child: hero),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      Gap.md,
+                      0,
+                      Gap.md,
+                      Gap.md,
                     ),
+                    child: ExcludeSemantics(child: hero),
                   ),
                 ],
               ),
             ),
       top: [
-        if (hero != null) const SizedBox(height: Gap.md),
+        if (hero != null) const SizedBox(height: Gap.sm),
         if (loading) const _HeaderSkeleton() else _header(context),
         if (failed) ...[const SizedBox(height: Gap.md), _MessageCard(message!)],
       ],
@@ -256,7 +252,7 @@ class SubscriptionPlans extends StatelessWidget {
           ? _MessageCard(message)
           : failed
           ? null
-          : _plans(),
+          : _plans(context),
       footer: _footer(),
     );
     return Scaffold(
@@ -314,25 +310,27 @@ class SubscriptionPlans extends StatelessWidget {
           style: Theme.of(context).textTheme.headlineMedium!
               .copyWith(fontSize: 26, height: 30 / 26, letterSpacing: -0.52),
         ),
-        if (lead case final lead?)
-          Text(
-            lead,
-            style: Theme.of(context).textTheme.bodyMedium!
-                .copyWith(color: ForgeStyle.of(context).colors.inkMuted),
-          ),
-        const SizedBox(height: Gap.sm + Gap.xs),
+        const SizedBox(height: Gap.xs),
         benefits,
-        if (timeline case final timeline?) ...[
-          const SizedBox(height: Gap.sm),
-          Container(height: 1, color: ForgeStyle.of(context).colors.line),
-          const SizedBox(height: Gap.sm),
-          TrialTimeline(steps: timeline),
-        ],
       ],
     ),
   );
 
-  Widget _plans() {
+  /// The plans, and the trial's strip under them while one is given.
+  Widget _plans(BuildContext context) {
+    final timeline = this.timeline;
+    if (timeline == null || loading) return _choice();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Gap.sm,
+      children: [
+        _choice(),
+        TrialTimeline(steps: timeline),
+      ],
+    );
+  }
+
+  Widget _choice() {
     if (loading) {
       return _arrange(
         layout == SubscriptionLayout.single ? 1 : _skeletonPlans,
@@ -344,7 +342,7 @@ class SubscriptionPlans extends StatelessWidget {
       final plan = _chosen;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Gap.sm,
+        spacing: Gap.xs,
         children: [
           if (plan != null) _SinglePlan(plan),
           if (alternativeLabel != null)
@@ -394,11 +392,11 @@ class SubscriptionPlans extends StatelessWidget {
         ? null
         : _chosen?.terms;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Gap.md, 0, Gap.md, Gap.md),
+      padding: const EdgeInsets.fromLTRB(Gap.md, 0, Gap.md, Gap.xs),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Gap.xs,
+        spacing: Gap.sm,
         children: [
           if (loading)
             const SkeletonBar(
@@ -416,20 +414,21 @@ class SubscriptionPlans extends StatelessWidget {
               size: ForgeButtonSize.large,
             ),
           if (terms != null) _Terms(terms),
-          IgnorePointer(
-            ignoring: purchasing != null,
-            child: ForgeButton(
-              label: restoring ?? restoreLabel,
-              onPressed: onRestore,
-              loading: restoring != null,
-              variant: ForgeButtonVariant.text,
-            ),
-          ),
           // Large text wraps the links instead of cutting them.
           Wrap(
             alignment: WrapAlignment.center,
-            spacing: Gap.md,
+            spacing: Gap.sm,
             children: [
+              IgnorePointer(
+                ignoring: purchasing != null,
+                child: ForgeButton(
+                  label: restoring ?? restoreLabel,
+                  onPressed: onRestore,
+                  loading: restoring != null,
+                  variant: ForgeButtonVariant.text,
+                  size: ForgeButtonSize.small,
+                ),
+              ),
               ForgeButton(
                 label: termsLabel,
                 onPressed: onTerms,
@@ -533,7 +532,12 @@ class _PinOrScrollState extends State<_PinOrScroll> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.all(Gap.md),
+                      padding: const EdgeInsets.fromLTRB(
+                        Gap.md,
+                        Gap.sm + Gap.xs,
+                        Gap.md,
+                        Gap.sm,
+                      ),
                       child: widget.bottom,
                     ),
                     if (!_pinned) footer,
@@ -586,8 +590,9 @@ class _HeaderSkeleton extends StatelessWidget {
   );
 }
 
-/// The box of a row or a tile: surface in the card border, or accent-soft
-/// in a 1.5px accent border while [chosen].
+/// The box of a row or a tile: surface in the card border, or a lighter
+/// ground in a 2px accent border while [chosen]. A tile carries its tag as
+/// a badge on its top edge.
 class _PlanBox extends StatelessWidget {
   const _PlanBox({
     required this.plan,
@@ -606,17 +611,91 @@ class _PlanBox extends StatelessWidget {
     final style = ForgeStyle.of(context);
     final colors = style.colors;
     final text = Theme.of(context).textTheme;
-    final price = Text(
-      plan.price,
-      style: style.data.copyWith(
-        fontSize: 13,
-        height: 18 / 13,
-        color: colors.ink,
-      ),
+    final muted = text.labelMedium!.copyWith(
+      fontWeight: FontWeight.w400,
+      color: colors.inkMuted,
     );
     final detail = plan.detail;
     final tag = plan.tag;
     final offer = plan.offer;
+    final box = Container(
+      padding: const EdgeInsets.all(Gap.sm + Gap.xs),
+      decoration: BoxDecoration(
+        color: chosen
+            ? Color.lerp(colors.surface, colors.ground, 0.5)
+            : colors.surface,
+        borderRadius: BorderRadius.circular(style.radii.lg),
+        border: chosen
+            ? Border.all(color: colors.accent, width: 2)
+            : style.cardBorder == 0
+            ? null
+            : Border.all(color: colors.line, width: style.cardBorder),
+      ),
+      child: tile
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                Text(plan.name, style: text.titleMedium),
+                Text(
+                  plan.price,
+                  style: text.titleLarge!.copyWith(
+                    fontSize: 19,
+                    height: 24 / 19,
+                    color: colors.inkMuted,
+                  ),
+                ),
+                if (detail != null) Text(detail, style: muted),
+                if (offer != null) ...[
+                  const SizedBox(height: 2),
+                  ForgeTag(offer, kind: ForgeTagKind.record),
+                ],
+              ],
+            )
+          : Row(
+              spacing: Gap.sm + Gap.xs,
+              children: [
+                RadioMark(selected: chosen),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 2,
+                    children: [
+                      // Large text wraps the tag under the name.
+                      Wrap(
+                        spacing: Gap.sm,
+                        runSpacing: 2,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(plan.name, style: text.titleMedium),
+                          if (tag != null)
+                            ForgeTag(tag, kind: ForgeTagKind.record),
+                        ],
+                      ),
+                      if (detail != null) Text(detail, style: muted),
+                      if (offer != null) ...[
+                        const SizedBox(height: 2),
+                        ForgeTag(offer, kind: ForgeTagKind.record),
+                      ],
+                    ],
+                  ),
+                ),
+                // At the row's end; large text wraps the price before the
+                // plan's name.
+                Flexible(
+                  child: Text(
+                    plan.price,
+                    textAlign: TextAlign.end,
+                    style: style.data.copyWith(
+                      fontSize: 13,
+                      height: 18 / 13,
+                      color: colors.ink,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+    );
     return MergeSemantics(
       child: Semantics(
         button: onTap != null,
@@ -625,80 +704,48 @@ class _PlanBox extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.all(Gap.md),
-            decoration: BoxDecoration(
-              color: chosen ? colors.accentSoft : colors.surface,
-              borderRadius: BorderRadius.circular(style.radii.lg),
-              border: chosen
-                  ? Border.all(color: colors.accent, width: 1.5)
-                  : style.cardBorder == 0
-                  ? null
-                  : Border.all(color: colors.line, width: style.cardBorder),
-            ),
-            child: tile
-                ? Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    spacing: Gap.xs,
-                    children: [
-                      Text(
-                        plan.name,
-                        textAlign: TextAlign.center,
-                        style: text.titleMedium,
-                      ),
-                      price,
-                      if (detail != null)
-                        Text(
-                          detail,
-                          textAlign: TextAlign.center,
-                          style: text.labelSmall!.copyWith(
-                            fontWeight: FontWeight.w400,
-                            color: colors.inkMuted,
-                          ),
-                        ),
-                      if (offer != null)
-                        ForgeTag(offer, kind: ForgeTagKind.record),
-                    ],
-                  )
-                : Row(
-                    spacing: Gap.sm + Gap.xs,
-                    children: [
-                      RadioMark(selected: chosen),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 2,
-                          children: [
-                            Text(plan.name, style: text.titleMedium),
-                            price,
-                            if (detail != null)
-                              Text(
-                                detail,
-                                style: text.labelSmall!.copyWith(
-                                  fontWeight: FontWeight.w400,
-                                  color: colors.inkMuted,
-                                ),
-                              ),
-                            if (offer != null) ...[
-                              const SizedBox(height: Gap.xs),
-                              ForgeTag(offer, kind: ForgeTagKind.record),
-                            ],
-                          ],
-                        ),
-                      ),
-                      // At the row's end; large text shortens the tag
-                      // before the plan's name.
-                      if (tag != null)
-                        Flexible(
-                          child: Align(
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: ForgeTag(tag, kind: ForgeTagKind.record),
-                          ),
-                        ),
-                    ],
-                  ),
-          ),
+          child: tile && tag != null
+              ? Stack(
+                  fit: StackFit.passthrough,
+                  clipBehavior: Clip.none,
+                  children: [
+                    box,
+                    PositionedDirectional(
+                      top: -_Badge.height / 2,
+                      end: Gap.sm + 2,
+                      child: _Badge(tag),
+                    ),
+                  ],
+                )
+              : box,
         ),
+      ),
+    );
+  }
+}
+
+/// A tile's tag: white on success, straddling the tile's top edge.
+class _Badge extends StatelessWidget {
+  const _Badge(this.label);
+
+  final String label;
+
+  static const double height = 20;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = ForgeStyle.of(context).colors;
+    return Container(
+      constraints: const BoxConstraints(minHeight: height),
+      padding: const EdgeInsets.symmetric(horizontal: Gap.sm, vertical: 3),
+      decoration: BoxDecoration(
+        color: colors.success,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall!
+            .copyWith(fontWeight: FontWeight.w600, color: colors.onAccent),
       ),
     );
   }
@@ -719,7 +766,7 @@ class _SinglePlan extends StatelessWidget {
     final detail = plan.detail;
     final offer = plan.offer;
     return Container(
-      padding: const EdgeInsets.all(Gap.md),
+      padding: const EdgeInsets.all(Gap.sm + Gap.xs),
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: BorderRadius.circular(style.radii.lg),

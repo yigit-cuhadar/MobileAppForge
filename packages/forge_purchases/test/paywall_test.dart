@@ -128,18 +128,18 @@ void main() {
 
     setUp(() => code = paywallLayoutDefault);
 
-    test('is the list until the server sends a layout', () {
-      expect(GetPaywallLayout(() => code)(), PaywallLayout.list);
+    test('is the cards until the server sends a layout', () {
+      expect(GetPaywallLayout(() => code)(), PaywallLayout.cards);
     });
 
-    test("maps the server's code; anything else is the list", () {
+    test("maps the server's code; anything else is the cards", () {
       for (final (value, layout) in [
         ('a', PaywallLayout.list),
         ('b', PaywallLayout.cards),
-        ('', PaywallLayout.list),
+        ('', PaywallLayout.cards),
         ('c', PaywallLayout.single),
-        ('d', PaywallLayout.list),
-        ('B', PaywallLayout.list),
+        ('d', PaywallLayout.cards),
+        ('A', PaywallLayout.cards),
       ]) {
         code = value;
         expect(GetPaywallLayout(() => code)(), layout, reason: value);

@@ -26,7 +26,7 @@ List<SubscriptionPlan> _plans(
             name: 'Yearly',
             price: '[YEARLY PRICE] / year',
             terms: _yearlyTerms,
-            tag: 'Best value',
+            tag: 'Save [PERCENT]%',
           ),
           SubscriptionPlan(
             name: 'Monthly',
@@ -39,13 +39,14 @@ List<SubscriptionPlan> _plans(
             name: 'Yearly',
             price: '[YEARLY PRICE]',
             terms: _yearlyTerms,
-            detail: '7 days free',
+            detail: '[MONTHLY EQUIVALENT] a month\n7 days free',
+            tag: 'Save [PERCENT]%',
           ),
           SubscriptionPlan(
             name: 'Monthly',
             price: '[MONTHLY PRICE]',
             terms: _monthlyTerms,
-            detail: 'billed monthly',
+            detail: 'per month',
           ),
         ],
         SubscriptionLayout.single => const [
@@ -71,7 +72,7 @@ List<SubscriptionPlan> _winBackPlans(SubscriptionLayout layout) =>
           name: 'Yearly',
           price: '[OFFER] free, then [YEARLY PRICE] / year',
           terms: _yearlyTerms,
-          tag: 'Best value',
+          tag: 'Save [PERCENT]%',
           offer: _winBack,
         ),
         SubscriptionPlan(
@@ -86,14 +87,15 @@ List<SubscriptionPlan> _winBackPlans(SubscriptionLayout layout) =>
           name: 'Yearly',
           price: '[YEARLY PRICE]',
           terms: _yearlyTerms,
-          detail: '[OFFER] free',
+          detail: '[MONTHLY EQUIVALENT] a month\n[OFFER] free',
+          tag: 'Save [PERCENT]%',
           offer: _winBack,
         ),
         SubscriptionPlan(
           name: 'Monthly',
           price: '[MONTHLY PRICE]',
           terms: _monthlyTerms,
-          detail: '[OFFER] free',
+          detail: 'per month\n[OFFER] free',
           offer: _winBack,
         ),
       ],
@@ -134,7 +136,6 @@ SubscriptionPlans _paywall(
   return SubscriptionPlans(
     onClose: closable ? () {} : null,
     title: '[APP NAME] Premium',
-    lead: '[FREE FEATURES] stay free.',
     hero: hero ? const _Hero() : null,
     benefits: comparison
         ? const PlanComparison(
@@ -144,6 +145,7 @@ SubscriptionPlans _paywall(
               (label: '[FEATURE ONE]', first: true, second: true),
               (label: '[FEATURE TWO]', first: false, second: true),
               (label: '[FEATURE THREE]', first: false, second: true),
+              (label: '[FEATURE FOUR]', first: false, second: true),
             ],
             yesLabel: 'yes',
             noLabel: 'no',
@@ -152,6 +154,7 @@ SubscriptionPlans _paywall(
             for (final (icon, n) in [
               (ForgeIcons.showChart, 'ONE'),
               (ForgeIcons.trendingUp, 'TWO'),
+              (ForgeIcons.autoAwesome, 'THREE'),
             ])
               (
                 picture: ForgeIcon(
@@ -160,7 +163,6 @@ SubscriptionPlans _paywall(
                   color: ForgeStyle.of(context).colors.accent,
                 ),
                 title: '[PREMIUM FEATURE $n]',
-                detail: '[WHAT IT DOES, IN ONE LINE]',
                 tag: n == 'ONE' ? 'You said: [ANSWER]' : null,
               ),
           ]),
@@ -205,7 +207,7 @@ Widget tilesPaywall(BuildContext context) =>
 Widget singlePaywall(BuildContext context) =>
     _paywall(context, layout: SubscriptionLayout.single);
 
-/// A plan with a trial chosen: its timeline under the benefits.
+/// A plan with a trial chosen: its timeline under the plans.
 @widgetbook.UseCase(name: 'Trial timeline', type: SubscriptionPlans)
 Widget timelinePaywall(BuildContext context) => _paywall(
   context,
@@ -214,8 +216,9 @@ Widget timelinePaywall(BuildContext context) => _paywall(
   purchaseLabel: 'Try for [ZERO PRICE]',
 );
 
-/// The hero on a stage at the top, close on it; the benefits as pictured
-/// rows or as a comparison table.
+/// The hero (one short card) on a stage at the top, close on it; the
+/// benefits as pictured rows or as a comparison table, the trial's strip
+/// under the plans.
 @widgetbook.UseCase(name: 'Hero and trial', type: SubscriptionPlans)
 Widget heroPaywall(BuildContext context) => _paywall(
   context,
@@ -226,38 +229,16 @@ Widget heroPaywall(BuildContext context) => _paywall(
   purchaseLabel: 'Try for [ZERO PRICE]',
 );
 
-/// A stand-in for the app's hero: a card with a note floating by it.
+/// A stand-in for the app's hero: one short card.
 class _Hero extends StatelessWidget {
   const _Hero();
 
   @override
-  Widget build(BuildContext context) => Stack(
-    children: [
-      const Positioned(
-        left: Gap.sm,
-        right: Gap.sm,
-        top: 0,
-        child: SurfaceCard(
-          child: Padding(
-            padding: EdgeInsets.all(Gap.md),
-            child: Text('[A REAL PART OF THE APP]'),
-          ),
-        ),
-      ),
-      Positioned(
-        right: 0,
-        bottom: 0,
-        child: StageNote(
-          leading: ForgeIcon(
-            ForgeIcons.check,
-            size: 16,
-            color: ForgeStyle.of(context).colors.success,
-          ),
-          caption: '[CAPTION]',
-          text: '[SHORT VALUE]',
-        ),
-      ),
-    ],
+  Widget build(BuildContext context) => const SurfaceCard(
+    child: Padding(
+      padding: EdgeInsets.all(Gap.md),
+      child: SizedBox(height: 72, child: Text('[A REAL PART OF THE APP]')),
+    ),
   );
 }
 

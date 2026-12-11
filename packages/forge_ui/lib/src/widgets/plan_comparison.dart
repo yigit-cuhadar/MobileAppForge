@@ -9,8 +9,9 @@ import '../theme/forge_style.dart';
 /// has it.
 typedef ComparedFeature = ({String label, bool first, bool second});
 
-/// What two plans give, as a table: the plans' names ([first], [second])
-/// over two columns, then a row per feature, a success check where the
+/// What two plans give, as a compact table for a paywall's first screen:
+/// the plans' names ([first], [second]) over two columns, then a row per
+/// feature (keep them few and short), a success check where the
 /// plan has it and a muted dash where not, rows divided by lines. Screen
 /// readers read a row as "[label]: [first] [noLabel], [second]
 /// [yesLabel]".
@@ -31,7 +32,7 @@ class PlanComparison extends StatelessWidget {
   final String yesLabel;
   final String noLabel;
 
-  static const double _column = 72;
+  static const double _column = 62;
   static const double _check = 20;
   static const double _dash = 10;
 
@@ -61,7 +62,7 @@ class PlanComparison extends StatelessWidget {
             )
           : Container(width: _dash, height: 2, color: colors.lineStrong),
     );
-    final heading = text.labelMedium!.copyWith(
+    final heading = text.labelSmall!.copyWith(
       fontWeight: FontWeight.w600,
       color: colors.inkMuted,
     );
@@ -71,7 +72,7 @@ class PlanComparison extends StatelessWidget {
       children: [
         ExcludeSemantics(
           child: Padding(
-            padding: const EdgeInsets.only(bottom: Gap.sm + 2),
+            padding: const EdgeInsets.only(bottom: Gap.xs + 2),
             child: Row(
               children: [
                 const Spacer(),
@@ -91,8 +92,8 @@ class PlanComparison extends StatelessWidget {
             child: ExcludeSemantics(
               child: Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: Gap.xs,
-                  vertical: Gap.sm + 2,
+                  horizontal: 2,
+                  vertical: Gap.xs + 3,
                 ),
                 decoration: BoxDecoration(
                   border: Border(top: BorderSide(color: colors.line)),
@@ -100,7 +101,10 @@ class PlanComparison extends StatelessWidget {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text(feature.label, style: text.bodyMedium),
+                      child: Text(
+                        feature.label,
+                        style: text.bodySmall!.copyWith(color: colors.ink),
+                      ),
                     ),
                     mark(feature.first),
                     mark(feature.second),

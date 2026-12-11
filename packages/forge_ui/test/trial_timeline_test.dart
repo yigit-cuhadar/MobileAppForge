@@ -3,38 +3,50 @@ import 'package:forge_ui/forge_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  testWidgets('steps run in one row: first at the start, last at the end', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: ForgeTheme.light(),
-        home: const Scaffold(
-          body: Align(
-            alignment: Alignment.topLeft,
-            child: SizedBox(
-              width: 360,
-              child: TrialTimeline(
-                steps: [
-                  TrialStep(icon: ForgeIcons.lock, title: 'A', detail: 'a'),
-                  TrialStep(icon: ForgeIcons.star, title: 'B', detail: 'b'),
-                  TrialStep(icon: ForgeIcons.check, title: 'C', detail: 'c'),
-                ],
-              ),
+  Future<void> pump(WidgetTester tester, List<TrialStep> steps) =>
+      tester.pumpWidget(
+        MaterialApp(
+          theme: ForgeTheme.light(),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(width: 360, child: TrialTimeline(steps: steps)),
             ),
           ),
         ),
-      ),
-    );
+      );
+
+  const first = TrialStep(icon: ForgeIcons.lock, title: 'A', detail: 'a');
+  const middle = TrialStep(icon: ForgeIcons.star, title: 'B', detail: 'b');
+  const last = TrialStep(icon: ForgeIcons.check, title: 'C', detail: 'c');
+
+  testWidgets('one strip: the first step at the start, the last at the end', (
+    tester,
+  ) async {
+    await pump(tester, const [first, last]);
 
     final a = tester.getRect(find.text('A'));
-    final b = tester.getRect(find.text('B'));
     final c = tester.getRect(find.text('C'));
-    expect(a.top, b.top);
-    expect(b.top, c.top);
-    expect(a.left, 0);
-    expect(b.center.dx, closeTo(180, 1));
-    expect(c.right, 360);
+    expect(a.top, c.top);
+    expect(a.left, lessThan(80));
+    expect(c.right, greaterThan(300));
+    expect(tester.getRect(find.text('a')).top, greaterThan(a.bottom - 1));
+    expect(find.byType(ForgeIcon), findsNWidgets(2));
+  });
+
+  testWidgets('a step between is a dot that screen readers read in order', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pump(tester, const [first, middle, last]);
+
+    expect(find.text('B'), findsNothing);
     expect(find.byType(ForgeIcon), findsNWidgets(3));
+    final xs = [
+      for (final label in ['A\na', 'B\nb', 'C\nc'])
+        tester.getCenter(find.bySemanticsLabel(label)).dx,
+    ];
+    expect(xs, orderedEquals([...xs]..sort()));
+    semantics.dispose();
   });
 }

@@ -63,29 +63,24 @@ void main() {
     expect(find.text('1'), findsNothing);
   });
 
-  testWidgets('pictured gives each a picture, a title, a line and a tag', (
+  testWidgets('pictured gives each a picture, a title and a tag', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
     await pump(
       tester,
       const BenefitList.pictured([
-        (
-          picture: Text('[PICTURE]'),
-          title: 'One',
-          detail: 'Does one thing',
-          tag: 'You said: [ANSWER]',
-        ),
-        (picture: SizedBox(), title: 'Two', detail: 'Does another', tag: null),
+        (picture: Text('[PICTURE]'), title: 'One', tag: 'You said: [ANSWER]'),
+        (picture: SizedBox(), title: 'Two', tag: null),
       ]),
     );
 
-    expect(find.text('Does another'), findsOneWidget);
+    expect(find.text('Two'), findsOneWidget);
     expect(find.text('You said: [ANSWER]'), findsOneWidget);
     // The picture is decorative: the row reads as its text alone.
     expect(
       tester.getSemantics(find.text('One')),
-      matchesSemantics(label: 'One\nDoes one thing\nYou said: [ANSWER]'),
+      matchesSemantics(label: 'One\nYou said: [ANSWER]'),
     );
     semantics.dispose();
   });
