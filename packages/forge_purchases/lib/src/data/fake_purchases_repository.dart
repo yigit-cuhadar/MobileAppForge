@@ -145,6 +145,7 @@ class FakePurchasesRepository implements PurchasesRepository {
   @override
   Future<Result<Uri>> managementUrl() async => Ok(storeSubscriptionsUrl());
 
+  /// The fake has no Customer Center, set up or not.
   @override
   Future<Result<bool>> presentCustomerCenter() async => const Ok(false);
 

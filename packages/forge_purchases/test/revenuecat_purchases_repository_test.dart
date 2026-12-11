@@ -82,6 +82,7 @@ void main() {
     repository = RevenueCatPurchasesRepository(
       apiKey: 'goog_test',
       entitlementId: 'premium',
+      customerCenter: true,
       adServices: AdServicesAttribution(
         client: MockClient((_) {
           appleAsked++;
@@ -258,6 +259,34 @@ void main() {
 
     expect((await repository.presentCustomerCenter()).valueOrNull, isTrue);
     expect(presented, contains('presentCustomerCenter'));
+  });
+
+  test('Customer Center not set up shows nothing and gives false', () async {
+    final presented = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('purchases_ui_flutter'), (
+          call,
+        ) async {
+          presented.add(call.method);
+          return null;
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('purchases_ui_flutter'),
+            null,
+          ),
+    );
+    final withoutCenter = RevenueCatPurchasesRepository(
+      apiKey: 'goog_test',
+      entitlementId: 'premium',
+      customerCenter: false,
+      adServices: AdServicesAttribution(),
+      preferences: SharedPreferencesAsync(),
+    );
+
+    expect((await withoutCenter.presentCustomerCenter()).valueOrNull, isFalse);
+    expect(presented, isEmpty);
   });
 
   test('expected outcomes are returned without error logging', () async {

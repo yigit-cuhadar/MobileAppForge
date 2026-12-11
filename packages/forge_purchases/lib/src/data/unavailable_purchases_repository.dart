@@ -4,9 +4,12 @@ import '../domain/purchases_models.dart';
 import '../domain/purchases_repository.dart';
 
 /// No store: nobody is entitled and every store call fails with
-/// [PurchaseFailureReason.storeUnavailable].
+/// [PurchaseFailureReason.storeUnavailable], but for a Customer Center the
+/// app has not set up, which gives false.
 class UnavailablePurchasesRepository implements PurchasesRepository {
-  const UnavailablePurchasesRepository();
+  const UnavailablePurchasesRepository({required this._customerCenter});
+
+  final bool _customerCenter;
 
   static const _unavailable = Err<Never>(
     PurchaseFailure(
@@ -53,5 +56,6 @@ class UnavailablePurchasesRepository implements PurchasesRepository {
   Future<Result<Uri>> managementUrl() async => _unavailable;
 
   @override
-  Future<Result<bool>> presentCustomerCenter() async => _unavailable;
+  Future<Result<bool>> presentCustomerCenter() async =>
+      _customerCenter ? _unavailable : const Ok(false);
 }
