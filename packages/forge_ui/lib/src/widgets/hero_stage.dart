@@ -56,11 +56,20 @@ class HeroStage extends StatelessWidget {
 /// an optional [leading] widget (an icon) and an optional muted [caption]
 /// over the main [text]. Its text stays in the ink colours on the stage.
 class StageNote extends StatelessWidget {
-  const StageNote({super.key, required this.text, this.caption, this.leading});
+  const StageNote({
+    super.key,
+    required this.text,
+    this.caption,
+    this.leading,
+    this.trailing,
+  });
 
   final String text;
   final String? caption;
   final Widget? leading;
+
+  /// After [text] on its line: a coloured change ("↑ 2.5").
+  final Widget? trailing;
 
   static const double _radius = 14;
 
@@ -102,12 +111,21 @@ class StageNote extends StatelessWidget {
                         color: colors.inkMuted,
                       ),
                     ),
-                  Text(
-                    text,
-                    style: type.labelLarge!.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: colors.ink,
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 6,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          text,
+                          style: type.labelLarge!.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: colors.ink,
+                          ),
+                        ),
+                      ),
+                      ?trailing,
+                    ],
                   ),
                 ],
               ),
