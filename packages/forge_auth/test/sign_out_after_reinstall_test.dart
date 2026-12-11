@@ -83,6 +83,19 @@ void main() {
   });
 
   group('WatchAuthUser', () {
+    test('without signOutAfterReinstall, misses no early event', () async {
+      final users = StreamController<AuthUser?>.broadcast();
+      addTearDown(users.close);
+      when(() => repository.watchUser()).thenAnswer((_) => users.stream);
+
+      final seen = <AuthUser?>[];
+      WatchAuthUser(repository)().listen(seen.add);
+      users.add(user);
+      await pumpEventQueue();
+
+      expect(seen, [user]);
+    });
+
     test('with signOutAfterReinstall, starts once that has run', () async {
       final signedOut = Completer<void>();
       when(() => marker.isMarked()).thenAnswer((_) async => const Ok(false));
