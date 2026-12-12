@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/rendering.dart';
 import 'package:forge_ui/forge_ui.dart';
 
 import 'package:forge_ui/src/widgets/chart_paint.dart';
@@ -155,7 +156,7 @@ void main() {
     });
 
     testWidgets('the scaled form keeps its first date at the left in a '
-        'right-to-left language', (tester) async {
+        'right-to-left language, reading right to left', (tester) async {
       await pump(
         tester,
         const Directionality(
@@ -174,6 +175,10 @@ void main() {
       expect(
         tester.getRect(find.text('Aug 26')).left,
         lessThan(tester.getRect(find.text('Nov 18')).left),
+      );
+      expect(
+        tester.renderObject<RenderParagraph>(find.text('Aug 26')).textDirection,
+        TextDirection.rtl,
       );
     });
 
