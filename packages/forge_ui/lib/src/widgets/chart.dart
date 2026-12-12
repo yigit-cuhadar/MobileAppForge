@@ -261,21 +261,29 @@ class Chart extends StatelessWidget {
         ChartEndLabels(start: startLabel!, end: endLabel!, size: 10),
       ],
       _State.bar => [
-        _BarChart(
-          bars: bars!,
-          current: current,
-          target: target,
-          band: band,
-          smallLabels: smallLabels,
-          semanticLabel: semanticLabel!,
+        Directionality(
+          // Plots run left to right in every language.
+          textDirection: TextDirection.ltr,
+          child: _BarChart(
+            bars: bars!,
+            current: current,
+            target: target,
+            band: band,
+            smallLabels: smallLabels,
+            semanticLabel: semanticLabel!,
+          ),
         ),
       ],
       _State.barDense => [
-        _DenseBarChart(
-          bars: bars!,
-          current: current,
-          target: target,
-          semanticLabel: semanticLabel!,
+        Directionality(
+          // Plots run left to right in every language.
+          textDirection: TextDirection.ltr,
+          child: _DenseBarChart(
+            bars: bars!,
+            current: current,
+            target: target,
+            semanticLabel: semanticLabel!,
+          ),
         ),
         if (bars!.isNotEmpty)
           ChartEndLabels(

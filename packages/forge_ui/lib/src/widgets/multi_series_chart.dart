@@ -544,16 +544,20 @@ class MultiSeriesChart extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: Gap.sm,
           children: [
-            _Plot(
-              series: [
-                for (final s in series)
-                  if (s.error == null) s,
-              ],
-              gridlines: null,
-              from: from!,
-              to: to!,
-              dateLabel: dateLabel!,
-              semanticLabel: semanticLabel!,
+            Directionality(
+              // Plots run left to right in every language.
+              textDirection: TextDirection.ltr,
+              child: _Plot(
+                series: [
+                  for (final s in series)
+                    if (s.error == null) s,
+                ],
+                gridlines: null,
+                from: from!,
+                to: to!,
+                dateLabel: dateLabel!,
+                semanticLabel: semanticLabel!,
+              ),
             ),
             ChartEndLabels(start: startLabel!, end: endLabel!, size: 11),
           ],
@@ -594,13 +598,17 @@ class MultiSeriesChart extends StatelessWidget {
             ),
         ],
       ),
-      _Plot(
-        series: series,
-        gridlines: gridlines,
-        from: from!,
-        to: to!,
-        dateLabel: dateLabel!,
-        semanticLabel: semanticLabel!,
+      Directionality(
+        // Plots run left to right in every language.
+        textDirection: TextDirection.ltr,
+        child: _Plot(
+          series: series,
+          gridlines: gridlines,
+          from: from!,
+          to: to!,
+          dateLabel: dateLabel!,
+          semanticLabel: semanticLabel!,
+        ),
       ),
       Padding(
         padding: const EdgeInsets.only(left: _Plot.labelColumn),
