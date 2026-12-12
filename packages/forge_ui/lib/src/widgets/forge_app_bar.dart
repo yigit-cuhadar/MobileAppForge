@@ -69,11 +69,7 @@ class ForgeAppBar extends StatelessWidget implements PreferredSizeWidget {
     final strings = MaterialLocalizations.of(context);
     final leading = back && (route?.impliesAppBarDismissal ?? false)
         ? ForgeAppBarAction.icon(
-            icon: close
-                ? ForgeIcons.close
-                : Directionality.of(context) == TextDirection.rtl
-                ? ForgeIcons.chevronRight
-                : ForgeIcons.chevronLeft,
+            icon: close ? ForgeIcons.close : ForgeIcons.chevronLeft,
             label: close
                 ? strings.closeButtonTooltip
                 : strings.backButtonTooltip,
@@ -161,7 +157,12 @@ class ForgeAppBar extends StatelessWidget implements PreferredSizeWidget {
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: height),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, Gap.xs, Gap.xs, Gap.xs),
+        padding: const EdgeInsetsDirectional.fromSTEB(
+          14,
+          Gap.xs,
+          Gap.xs,
+          Gap.xs,
+        ),
         child: scaled
             ? HeaderLayout(
                 gap: _gap,

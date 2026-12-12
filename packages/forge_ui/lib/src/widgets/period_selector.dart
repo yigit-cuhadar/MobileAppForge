@@ -35,8 +35,8 @@ class PeriodSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = ForgeStyle.of(context);
-    // The arrows point outward: previous toward the start side.
-    final rtl = Directionality.of(context) == TextDirection.rtl;
+    // The arrows point outward: previous toward the start side (chevrons
+    // mirror in right-to-left text).
     return Container(
       height: ForgeTheme.tapMin,
       padding: const EdgeInsets.symmetric(horizontal: Gap.xs),
@@ -48,7 +48,7 @@ class PeriodSelector extends StatelessWidget {
       child: Row(
         children: [
           _Arrow(
-            icon: rtl ? ForgeIcons.chevronRight : ForgeIcons.chevronLeft,
+            icon: ForgeIcons.chevronLeft,
             label: previousLabel,
             onTap: onPrevious,
           ),
@@ -72,7 +72,7 @@ class PeriodSelector extends StatelessWidget {
           Opacity(
             opacity: onNext == null ? _fadedOpacity : 1,
             child: _Arrow(
-              icon: rtl ? ForgeIcons.chevronLeft : ForgeIcons.chevronRight,
+              icon: ForgeIcons.chevronRight,
               label: nextLabel,
               onTap: onNext,
             ),

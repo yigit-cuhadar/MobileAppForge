@@ -109,7 +109,12 @@ class ForgeSnackbar extends StatelessWidget {
     final actionLabel = this.actionLabel;
     return Container(
       constraints: const BoxConstraints(minHeight: 48),
-      padding: const EdgeInsets.fromLTRB(Gap.md, Gap.xs, Gap.sm, Gap.xs),
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        Gap.md,
+        Gap.xs,
+        Gap.sm,
+        Gap.xs,
+      ),
       decoration: BoxDecoration(
         color: colors.ink,
         borderRadius: BorderRadius.circular(ForgeRadii.button),
