@@ -154,6 +154,29 @@ void main() {
       expect(trendPaint(), paintsExactlyCountTimes(#drawLine, 1));
     });
 
+    testWidgets('the scaled form keeps its first date at the left in a '
+        'right-to-left language', (tester) async {
+      await pump(
+        tester,
+        const Directionality(
+          textDirection: TextDirection.rtl,
+          child: TrendLine.scaled(
+            values: [72.5, 71, 70.4],
+            startValue: '72.5',
+            endValue: '70.4',
+            startLabel: 'Aug 26',
+            endLabel: 'Nov 18',
+            semanticLabel: 'Metric, last 12 weeks',
+          ),
+        ),
+      );
+
+      expect(
+        tester.getRect(find.text('Aug 26')).left,
+        lessThan(tester.getRect(find.text('Nov 18')).left),
+      );
+    });
+
     testWidgets('the scaled form of one point shows its dot alone, no values', (
       tester,
     ) async {

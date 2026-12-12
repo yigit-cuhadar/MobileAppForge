@@ -144,14 +144,19 @@ class TrendLine extends StatelessWidget {
                 );
               },
             ),
-            // The end date goes under the start when both do not fit.
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              spacing: Gap.sm,
-              children: [
-                Text(startLabel!, style: label),
-                Text(endLabel!, style: label),
-              ],
+            // The end date goes under the start when both do not fit; both
+            // stay under their ends of a line that runs left to right in
+            // every language.
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: Gap.sm,
+                children: [
+                  Text(startLabel!, style: label),
+                  Text(endLabel!, style: label),
+                ],
+              ),
             ),
           ],
         ),
