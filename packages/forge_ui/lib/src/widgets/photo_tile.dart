@@ -227,8 +227,8 @@ class PhotoTile extends StatelessWidget {
           children: [
             content,
             if (label != null)
-              Positioned(
-                left: Gap.sm,
+              PositionedDirectional(
+                start: Gap.sm,
                 bottom: Gap.sm,
                 child: PhotoTag(
                   label: label!,

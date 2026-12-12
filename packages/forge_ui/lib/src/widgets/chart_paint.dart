@@ -403,13 +403,17 @@ class ChartEndLabels extends StatelessWidget {
       fontSize: size,
       color: style.colors.inkMuted,
     );
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      spacing: Gap.sm,
-      children: [
-        Text(start, style: text),
-        Text(end, style: text),
-      ],
+    // Under a plot that runs left to right in every language.
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        spacing: Gap.sm,
+        children: [
+          Text(start, style: text),
+          Text(end, style: text),
+        ],
+      ),
     );
   }
 }

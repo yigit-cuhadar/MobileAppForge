@@ -274,7 +274,6 @@ class _BackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rtl = Directionality.of(context) == TextDirection.rtl;
     return Semantics(
       button: true,
       label: MaterialLocalizations.of(context).backButtonTooltip,
@@ -288,11 +287,7 @@ class _BackButton extends StatelessWidget {
           child: SizedBox.square(
             dimension: 36,
             child: Center(
-              child: ForgeIcon(
-                rtl ? ForgeIcons.chevronRight : ForgeIcons.chevronLeft,
-                size: 22,
-                color: color,
-              ),
+              child: ForgeIcon(ForgeIcons.chevronLeft, size: 22, color: color),
             ),
           ),
         ),

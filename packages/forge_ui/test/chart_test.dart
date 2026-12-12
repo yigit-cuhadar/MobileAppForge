@@ -2040,4 +2040,20 @@ void main() {
       }
     });
   });
+
+  testWidgets('a chart runs left to right in right-to-left text', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      const Directionality(
+        textDirection: TextDirection.rtl,
+        child: ChartEndLabels(start: 'Mon', end: 'Sun', size: 10),
+      ),
+    );
+    expect(
+      tester.getCenter(find.text('Mon')).dx,
+      lessThan(tester.getCenter(find.text('Sun')).dx),
+    );
+  });
 }

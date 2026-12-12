@@ -4,12 +4,20 @@ import 'package:flutter/widgets.dart';
 /// stroked with round caps and joins. A shape with `fill="currentColor"` is
 /// filled instead.
 class ForgeIconData {
-  const ForgeIconData(this.svg, {this.weight = 2});
+  const ForgeIconData(
+    this.svg, {
+    this.weight = 2,
+    this.matchTextDirection = false,
+  });
 
   final String svg;
 
   /// Stroke width on the 24px grid when the icon is not given one.
   final double weight;
+
+  /// Whether the drawing is mirrored in right-to-left text, as an arrow
+  /// pointing back or forward is.
+  final bool matchTextDirection;
 }
 
 /// Draws a [ForgeIconData] in the surrounding [IconTheme]'s colour and size.
@@ -44,17 +52,23 @@ class ForgeIcon extends StatelessWidget {
     final theme = IconTheme.of(context);
     final size = this.size ?? theme.size ?? 24;
     final color = this.color ?? theme.color ?? const Color(0xFF000000);
+    final mirrored =
+        icon.matchTextDirection &&
+        Directionality.maybeOf(context) == TextDirection.rtl;
     return Semantics(
       label: semanticLabel,
       excludeSemantics: semanticLabel == null,
       child: SizedBox.square(
         dimension: size,
-        child: CustomPaint(
-          painter: _IconPainter(
-            _shapes(icon.svg),
-            color.withValues(alpha: color.a * (theme.opacity ?? 1)),
-            weight ?? icon.weight,
-            filled,
+        child: Transform.flip(
+          flipX: mirrored,
+          child: CustomPaint(
+            painter: _IconPainter(
+              _shapes(icon.svg),
+              color.withValues(alpha: color.a * (theme.opacity ?? 1)),
+              weight ?? icon.weight,
+              filled,
+            ),
           ),
         ),
       ),

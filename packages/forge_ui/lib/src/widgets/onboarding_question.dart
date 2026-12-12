@@ -73,7 +73,10 @@ class OnboardingQuestion extends StatelessWidget {
         spacing: Gap.sm,
         children: [
           Transform.translate(
-            offset: const Offset(-10, 0),
+            offset: Offset(
+              Directionality.of(context) == TextDirection.rtl ? 10 : -10,
+              0,
+            ),
             child: ForgeIconButton(
               icon: ForgeIcons.chevronLeft,
               label: backLabel,
@@ -91,7 +94,7 @@ class OnboardingQuestion extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.only(right: Gap.xs),
+            padding: const EdgeInsetsDirectional.only(end: Gap.xs),
             child: Text(
               counterLabel,
               style: ForgeStyle.of(context).data.copyWith(

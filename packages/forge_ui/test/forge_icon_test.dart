@@ -114,4 +114,20 @@ void main() {
     );
     expect(find.bySemanticsLabel('Close'), findsOneWidget);
   });
+
+  testWidgets('a back or forward arrow mirrors in right-to-left text', (
+    tester,
+  ) async {
+    Future<bool> mirrored(ForgeIconData icon, TextDirection direction) async {
+      await tester.pumpWidget(
+        Directionality(textDirection: direction, child: ForgeIcon(icon)),
+      );
+      final flip = tester.widget<Transform>(find.byType(Transform));
+      return flip.transform.storage[0] < 0;
+    }
+
+    expect(await mirrored(ForgeIcons.chevronLeft, TextDirection.rtl), isTrue);
+    expect(await mirrored(ForgeIcons.chevronLeft, TextDirection.ltr), isFalse);
+    expect(await mirrored(ForgeIcons.add, TextDirection.rtl), isFalse);
+  });
 }

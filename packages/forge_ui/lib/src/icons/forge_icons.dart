@@ -15,6 +15,7 @@ abstract final class ForgeIcons {
   );
   static const backspace = ForgeIconData(
     '<path d="M8.5 5H20a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H8.5L3 12z"/><path d="M11.5 9.5l5 5M16.5 9.5l-5 5"/>',
+    matchTextDirection: true,
   );
   static const barChart = ForgeIconData(
     '<path d="M5 20V11M12 20V5M19 20v-7M3 20h18"/>',
@@ -29,8 +30,14 @@ abstract final class ForgeIcons {
   static const checkCircle = ForgeIconData(
     '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
   );
-  static const chevronLeft = ForgeIconData('<path d="M15 6l-6 6 6 6"/>');
-  static const chevronRight = ForgeIconData('<path d="M9 6l6 6-6 6"/>');
+  static const chevronLeft = ForgeIconData(
+    '<path d="M15 6l-6 6 6 6"/>',
+    matchTextDirection: true,
+  );
+  static const chevronRight = ForgeIconData(
+    '<path d="M9 6l6 6-6 6"/>',
+    matchTextDirection: true,
+  );
   static const close = ForgeIconData('<path d="M6 6l12 12M18 6L6 18"/>');
   static const cloudOff = ForgeIconData(
     '<path d="M8 6.3A5.5 5.5 0 0 1 17.4 10 4 4 0 0 1 20 17M17 18H7a4 4 0 0 1-1-7.9M3 3l18 18"/>',

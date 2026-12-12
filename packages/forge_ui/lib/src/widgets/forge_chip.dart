@@ -240,9 +240,9 @@ class ForgeChip extends StatelessWidget {
       height: height,
       padding: _day
           ? const EdgeInsets.symmetric(horizontal: Gap.xs)
-          : EdgeInsets.only(
-              left: Gap.md,
-              right: _removable || _menu || _options ? Gap.sm : Gap.md,
+          : EdgeInsetsDirectional.only(
+              start: Gap.md,
+              end: _removable || _menu || _options ? Gap.sm : Gap.md,
             ),
       child: Row(
         mainAxisSize: _day ? MainAxisSize.max : MainAxisSize.min,
@@ -327,7 +327,7 @@ class ForgeChip extends StatelessWidget {
   Widget _frame(
     _Look look, {
     required double height,
-    required EdgeInsets padding,
+    required EdgeInsetsGeometry padding,
     required Widget child,
   }) {
     return Semantics(
