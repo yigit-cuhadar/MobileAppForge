@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/rendering.dart';
 import 'package:forge_ui/forge_ui.dart';
 
 import 'package:forge_ui/src/widgets/chart_paint.dart';
@@ -152,6 +153,33 @@ void main() {
         ),
       );
       expect(trendPaint(), paintsExactlyCountTimes(#drawLine, 1));
+    });
+
+    testWidgets('the scaled form keeps its first date at the left in a '
+        'right-to-left language, reading right to left', (tester) async {
+      await pump(
+        tester,
+        const Directionality(
+          textDirection: TextDirection.rtl,
+          child: TrendLine.scaled(
+            values: [72.5, 71, 70.4],
+            startValue: '72.5',
+            endValue: '70.4',
+            startLabel: 'Aug 26',
+            endLabel: 'Nov 18',
+            semanticLabel: 'Metric, last 12 weeks',
+          ),
+        ),
+      );
+
+      expect(
+        tester.getRect(find.text('Aug 26')).left,
+        lessThan(tester.getRect(find.text('Nov 18')).left),
+      );
+      expect(
+        tester.renderObject<RenderParagraph>(find.text('Aug 26')).textDirection,
+        TextDirection.rtl,
+      );
     });
 
     testWidgets('the scaled form of one point shows its dot alone, no values', (
