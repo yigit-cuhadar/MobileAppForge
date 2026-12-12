@@ -4,7 +4,8 @@
   tools/arb_check.py <l10n dir>
 
 Fails when an `app_<code>.arb` lacks a message the template has, has one it
-does not, or uses other placeholders in a message. Fails too when a French
+does not, or uses other placeholders in a message. A regional file
+(`app_zh_TW.arb`) overrides its language's file, so it may lack messages. Fails too when a French
 or Portuguese plural has `=1{...}` but no `one{...}`: their `one` covers 0
 as well as 1, so without it a count of 0 takes `other` ("0 jours").
 """
@@ -110,10 +111,11 @@ def main(argv):
     for path in sorted(directory.glob("app_*.arb")):
         if path.name == TEMPLATE:
             continue
-        language = path.stem[len("app_") :].split("_")[0]
+        language, _, region = path.stem[len("app_") :].partition("_")
         messages = load(path)
-        for key in sorted(template.keys() - messages.keys()):
-            errors.append(f"{path.name}: missing {key}")
+        if not region:
+            for key in sorted(template.keys() - messages.keys()):
+                errors.append(f"{path.name}: missing {key}")
         for key in sorted(messages.keys() - template.keys()):
             errors.append(f"{path.name}: {key} is not in {TEMPLATE}")
         for key in sorted(messages.keys() & template.keys()):
