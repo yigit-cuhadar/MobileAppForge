@@ -1,27 +1,117 @@
+<p align="center">
+  <img src="docs/readme/banner.webp" alt="MobileAppForge: one system that takes an app from an idea to the App Store" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/yigit-cuhadar/MobileAppForge/actions/workflows/ci.yml"><img src="https://github.com/yigit-cuhadar/MobileAppForge/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/yigit-cuhadar/MobileAppForge/releases"><img src="https://img.shields.io/github/v/tag/yigit-cuhadar/MobileAppForge?label=release&color=F2A65A" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/Flutter-3.50-02569B?logo=flutter" alt="Flutter 3.50">
+</p>
+
 # MobileAppForge
 
-A system for building many **Flutter + Firebase** apps with **AI coding agents**. This repo holds the workflow, the shared packages and the app template; each app lives in its own repo.
+I build mobile apps as products: I decide what the app is, and AI coding
+agents write, test, review and ship it. MobileAppForge is the system that
+makes that repeatable: a workflow from idea to store, the shared packages
+every app starts with, an app template and the release scripts.
 
-## What's inside
+## Built with it
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://github.com/yigit-cuhadar/get_workout"><img src="https://raw.githubusercontent.com/yigit-cuhadar/get_workout/main/store/screenshots/en/feature_graphic.png" alt="GetWorkout" width="100%"></a>
+      <h3><a href="https://github.com/yigit-cuhadar/get_workout">GetWorkout</a></h3>
+      A gym app with a program that fits your week, 419 exercises animated
+      on a 3D body and progress you can see.<br><br>
+      <b>Live on the <a href="https://apps.apple.com/app/id6836913044">App Store</a></b> · Google Play in closed testing · 24 languages
+    </td>
+    <td width="50%" valign="top">
+      <a href="https://github.com/yigit-cuhadar/good_night"><img src="https://raw.githubusercontent.com/yigit-cuhadar/good_night/main/docs/readme/banner.webp" alt="GoodNight" width="100%"></a>
+      <h3><a href="https://github.com/yigit-cuhadar/good_night">GoodNight</a></h3>
+      A sleep tracker that measures your night with the phone on the bed
+      and explains it in the morning, with a smart alarm and sleep sounds.<br><br>
+      <b>In development</b> · a full night tracked on a real iPhone
+    </td>
+  </tr>
+</table>
+
+## From idea to store
+
+```mermaid
+flowchart LR
+  D["<b>Discovery</b><br>questions, decisions,<br>an approved SPEC.md"]
+  B["<b>Build</b><br>scaffold, then one<br>feature per pull request"]
+  S["<b>Design</b><br>a studio page the<br>owner picks from"]
+  R["<b>Release</b><br>TestFlight, App Store,<br>Google Play by script"]
+  D --> B --> S --> R
+```
+
+Each phase is one file in [`workflow/`](workflow), written so any agent in
+any tool can run it.
+
+- **The owner decides, the agents build.** Anything costly or hard to
+  reverse (scope, data model, paid services, publishing) comes to me as a
+  question with options. The agents decide the rest and write it down.
+- **`SPEC.md` is the app's memory.** Decisions, data model, feature notes
+  and what is next live in the app's repo, so work resumes from the files,
+  never from a chat history.
+- **Roles, not one big prompt.** An architect plans and checks on the
+  device, implementers build one feature each in their own git worktree, a
+  reviewer reads every diff against the rules.
+- **Everything through pull requests.** CI formats, analyzes and tests each
+  one, checks that the docs still match the repo, and merges it when green.
+- **Stores by script.** Builds, TestFlight, Google Play uploads and store
+  listings go through [`tools/`](tools); I do only what the stores' websites
+  alone offer.
+
+## Try it live
+
+| | |
+|---|---|
+| **[Widgetbook](https://yigit-cuhadar.github.io/MobileAppForge/widgetbook/)** | The `forge_ui` components, running in your browser. |
+| **[Design studio](https://yigit-cuhadar.github.io/MobileAppForge/studio/)** | The page the shared components are designed on (my working page, in Turkish). |
+| **[API reference](https://yigit-cuhadar.github.io/MobileAppForge/)** | Every package's public API. |
+
+## The packages
+
+29 packages, each with its own tests. Whatever is not specific to one app's
+product is built here from the start, so the next app gets it for free.
+
+| Area | Packages |
+|---|---|
+| **Foundation** | `forge_core` (results, use cases, DI) · `forge_ui` (theme engine and widgets) · `forge_firebase` (bootstrap, consent-driven telemetry, Firestore access) · `forge_device` |
+| **Accounts** | `forge_auth` (email, Google, Apple, guests) · `forge_account` (consent, account deletion) · `forge_support` (feedback and its inbox) |
+| **Money and growth** | `forge_purchases` (subscriptions through RevenueCat) · `forge_review` · `forge_app_gate` (forced updates, maintenance) · `forge_remote_config` |
+| **Notifications** | `forge_notifications` (local) · `forge_messaging` (push, device registry) · `forge_live_activity` (iOS Live Activities from Dart) |
+| **Health and sleep** | `forge_health` (Apple Health, Health Connect) · `forge_night_capture` (an overnight microphone and motion session) · `forge_sleep` (stages, metrics and score, pure Dart) · `forge_alarm` · `forge_soundscape` · `forge_sun` |
+| **3D and media** | `forge_model_viewer` (a CPU-rendered viewer for 3D models) · `forge_motion` (exercise animations on a skinned body, pure Dart) · `forge_camera` · `forge_haptics` |
+| **Delivery** | `forge_remote_assets` (files downloaded on demand, verified, kept offline) · `forge_remote_model` (an ML model released without an app update) · `forge_sound_training` (Python: trains and exports the sound classifier) |
+| **Backend and admin** | `forge_functions` (shared Cloud Functions, TypeScript) · `forge_admin` (a Flutter-web admin panel) |
+
+Clean Architecture in every package (domain, data, presentation), Bloc and
+Cubit state, unit and widget tests. `packages/forge_auth` is the reference
+implementation.
+
+## What's in the repo
+
 | Path | Purpose |
 |---|---|
-| `workflow/` | One file per phase: discovery → build → design → release. |
-| `packages/` | The shared `forge_*` packages (below). |
-| `template/` | Overlay applied on `flutter create` by `tools/new_app.sh`: email and Apple sign-in, Settings (feedback, analytics consent, account deletion) and a Cloud Functions skeleton. |
-| `tools/` | Scripts: new app, Firebase setup, iOS / Android / Google Play uploads, secrets, the admin claim, checks. |
-| `design/studio.html` | Design studio of the shared components. |
-| `widgetbook/` | Widgetbook of the `forge_ui` components. |
-| `.claude/agents/` | Scaffolder, implementer and reviewer agents. |
+| `workflow/` | One file per phase: discovery, build, design, release. |
+| `packages/` | The shared `forge_*` packages. |
+| `template/` | The overlay `tools/new_app.sh` lays over `flutter create`: sign-in, Settings, feedback, account deletion and a Cloud Functions skeleton. |
+| `tools/` | Scripts: new app, Firebase setup, iOS and Android uploads, secrets, checks. |
+| `design/studio.html` | The design studio of the shared components. |
+| `widgetbook/` | The Widgetbook of the `forge_ui` components. |
+| `.claude/agents/` | The implementer, reviewer and scaffolder agents. |
+| `AGENTS.md` | The rules every agent works by. |
 
-## Shared packages
-`forge_core` (DI, env) · `forge_device` (app and device details) · `forge_ui` · `forge_firebase` · `forge_auth` (email, Google, account linking, email verification) · `forge_account` (account deletion, analytics consent, sync status) · `forge_purchases` · `forge_notifications` · `forge_messaging` (push, device registry) · `forge_support` (feedback, support inbox) · `forge_remote_config` · `forge_app_gate` (forced update / maintenance) · `forge_review` · `forge_health` (steps, workouts, sleep sessions with stages, the night's vitals) · `forge_sleep` (sleep stages, metrics, score and smart wake from a night log) · `forge_alarm` (one alarm the app rings itself, rising tone and notification, iOS and Android) · `forge_soundscape` (layered sleep sounds and a sleep timer) · `forge_haptics` (haptic taps and custom patterns) · `forge_night_capture` (an overnight microphone and motion session that writes a night log) · `forge_remote_model` (a model file released through Storage and Remote Config, verified and kept on the device) · `forge_remote_assets` (files a Storage catalog names, downloaded on demand, verified and kept on the device for offline use) · `forge_sound_training` (Python: trains a sound classifier for `forge_night_capture` from a training store, exports Core ML and TFLite, compares it with the live model on a gold set, and a local gold-set labelling page) · `forge_sun` (sunrise, sunset and the moon's phase from an approximate location or the time zone) · `forge_camera` · `forge_model_viewer` (3D) · `forge_motion` · `forge_live_activity` · `forge_admin` (Flutter-web admin panel: access gate, menu shell, dashboard, announcements, users, support inbox, app settings) · `forge_functions` (shared Cloud Functions, TypeScript)
+## License
 
-Clean architecture per package (data / domain / presentation), Bloc/Cubit state, unit and widget tests.
-
-## How agents work here
-- Every app has a `SPEC.md`: decisions, data model, feature notes and a "Now" block, so any agent in any tool can resume without chat history.
-- Costly or irreversible decisions go to the human as a question with options; agents decide the rest and record it in `SPEC.md`.
-- CI checks the packages, scaffolds the template, and builds the Widgetbook on every push.
+[MIT](LICENSE). The apps built with it are separate repositories with their
+own terms.
 
 ---
+
 Yiğit Çuhadar · [LinkedIn](https://www.linkedin.com/in/yigitcuhadar/) · [GitHub](https://github.com/yigit-cuhadar)
