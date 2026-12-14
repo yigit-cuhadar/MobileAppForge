@@ -47,9 +47,9 @@ class ForgeBottomSheet extends StatelessWidget {
     final media = MediaQuery.of(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        Gap.md,
+        Gap.md + media.padding.left,
         Gap.sm,
-        Gap.md,
+        Gap.md + media.padding.right,
         Gap.lg + media.viewInsets.bottom + media.padding.bottom,
       ),
       child: Column(

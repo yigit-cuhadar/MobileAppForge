@@ -6,6 +6,7 @@ import '../spacing.dart';
 import '../theme/forge_style.dart';
 import 'forge_button.dart';
 import 'hero_stage.dart';
+import 'page_body.dart';
 import 'numbered_steps.dart';
 
 /// One staged page of an introduction, a tour page or a page between
@@ -88,36 +89,38 @@ class StagedPage extends StatelessWidget {
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              Gap.md + Gap.xs,
-              Gap.lg,
-              Gap.md + Gap.xs,
-              Gap.md,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: Gap.sm + 2,
-              children: [
-                if (answer != null)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: _AnswerChip(answer),
-                  ),
-                Text(slide.title, style: style.heading),
-                if (body != null)
-                  Text(
-                    body,
-                    style: text.bodyLarge!.copyWith(
-                      color: style.colors.inkMuted,
+          PageBody(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Gap.md + Gap.xs,
+                Gap.lg,
+                Gap.md + Gap.xs,
+                Gap.md,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: Gap.sm + 2,
+                children: [
+                  if (answer != null)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: _AnswerChip(answer),
                     ),
-                  )
-                else
-                  Padding(
-                    padding: const EdgeInsets.only(top: Gap.xs),
-                    child: NumberedSteps(slide.steps!),
-                  ),
-              ],
+                  Text(slide.title, style: style.heading),
+                  if (body != null)
+                    Text(
+                      body,
+                      style: text.bodyLarge!.copyWith(
+                        color: style.colors.inkMuted,
+                      ),
+                    )
+                  else
+                    Padding(
+                      padding: const EdgeInsets.only(top: Gap.xs),
+                      child: NumberedSteps(slide.steps!),
+                    ),
+                ],
+              ),
             ),
           ),
         ],
@@ -225,14 +228,16 @@ class _IntroCarouselState extends State<IntroCarousel> {
       ),
       if (widget.slides.length > 1)
         _PageDots(count: widget.slides.length, current: _page),
-      SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.all(Gap.md),
-          child: ForgeButton(
-            label: _last ? widget.doneLabel : widget.nextLabel,
-            onPressed: _next,
-            size: ForgeButtonSize.large,
+      PageBody(
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.all(Gap.md),
+            child: ForgeButton(
+              label: _last ? widget.doneLabel : widget.nextLabel,
+              onPressed: _next,
+              size: ForgeButtonSize.large,
+            ),
           ),
         ),
       ),

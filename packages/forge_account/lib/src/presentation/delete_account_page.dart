@@ -64,62 +64,69 @@ class _DeleteAccountView extends StatelessWidget {
               title: email == null ? strings.guestTitle : strings.title,
               back: !partly,
             ),
-            body: ListView(
-              padding: const EdgeInsets.fromLTRB(
-                Gap.md,
-                Gap.xs,
-                Gap.md,
-                Gap.md,
-              ),
-              children: [
-                SettingsColumn(
-                  children: [
-                    if (partly)
-                      SectionCard.plain(
-                        title: strings.almostDone,
-                        child: ForgeButton(
-                          label: strings.finish,
-                          onPressed: context.read<DeleteAccountCubit>().delete,
-                        ),
-                      ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        Gap.xs,
-                        Gap.xs,
-                        Gap.xs,
-                        0,
-                      ),
-                      child: Text(
-                        strings.intro,
-                        style: text.bodyLarge!.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    ListRowCard(
-                      children: [
-                        for (final item in strings.removes(email))
-                          ListRow(
-                            title: item,
-                            leading: ForgeIcon(
-                              ForgeIcons.removeCircle,
-                              size: 20,
-                              color: colors.danger,
-                            ),
-                          ),
-                      ],
-                    ),
-                    for (final note in strings.notes) Text(note, style: muted),
-                    Text(strings.after, style: strong),
-                    ForgeButton(
-                      label: email == null ? strings.guestTitle : strings.title,
-                      variant: ForgeButtonVariant.danger,
-                      loading: state.status == DeleteStatus.deleting,
-                      onPressed: partly ? null : () => _confirm(context),
-                    ),
-                  ],
+            body: PageBody(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  Gap.md,
+                  Gap.xs,
+                  Gap.md,
+                  Gap.md,
                 ),
-              ],
+                children: [
+                  SettingsColumn(
+                    children: [
+                      if (partly)
+                        SectionCard.plain(
+                          title: strings.almostDone,
+                          child: ForgeButton(
+                            label: strings.finish,
+                            onPressed: context
+                                .read<DeleteAccountCubit>()
+                                .delete,
+                          ),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          Gap.xs,
+                          Gap.xs,
+                          Gap.xs,
+                          0,
+                        ),
+                        child: Text(
+                          strings.intro,
+                          style: text.bodyLarge!.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      ListRowCard(
+                        children: [
+                          for (final item in strings.removes(email))
+                            ListRow(
+                              title: item,
+                              leading: ForgeIcon(
+                                ForgeIcons.removeCircle,
+                                size: 20,
+                                color: colors.danger,
+                              ),
+                            ),
+                        ],
+                      ),
+                      for (final note in strings.notes)
+                        Text(note, style: muted),
+                      Text(strings.after, style: strong),
+                      ForgeButton(
+                        label: email == null
+                            ? strings.guestTitle
+                            : strings.title,
+                        variant: ForgeButtonVariant.danger,
+                        loading: state.status == DeleteStatus.deleting,
+                        onPressed: partly ? null : () => _confirm(context),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         );

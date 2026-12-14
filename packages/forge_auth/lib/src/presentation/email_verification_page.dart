@@ -67,99 +67,102 @@ class _VerificationViewState extends State<_VerificationView> {
     );
     final cubit = context.read<EmailVerificationCubit>();
     return Scaffold(
-      body: SafeArea(
-        child: BlocConsumer<EmailVerificationCubit, EmailVerificationState>(
-          listenWhen: (previous, state) => previous.status != state.status,
-          listener: (context, state) => switch (state.status) {
-            EmailVerificationStatus.sent ||
-            EmailVerificationStatus.emailChangeSent => showForgeSnackbar(
-              context,
-              message: s.emailSent,
-            ),
-            EmailVerificationStatus.failure => showForgeSnackbar(
-              context,
-              message: EmailVerificationCubit.isThrottled(state.failure)
-                  ? s.tooManyEmails
-                  : s.verificationFailed,
-              error: true,
-            ),
-            _ => null,
-          },
-          builder: (context, state) {
-            final email = state.pendingEmail ?? accountEmail;
-            return Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(Gap.lg),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 64,
-                        height: 64,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: colors.surfaceSunken,
-                        ),
-                        child: ForgeIcon(
-                          ForgeIcons.mail,
-                          size: 32,
-                          color: colors.accent,
+      body: PageBody(
+        child: SafeArea(
+          child: BlocConsumer<EmailVerificationCubit, EmailVerificationState>(
+            listenWhen: (previous, state) => previous.status != state.status,
+            listener: (context, state) => switch (state.status) {
+              EmailVerificationStatus.sent ||
+              EmailVerificationStatus.emailChangeSent => showForgeSnackbar(
+                context,
+                message: s.emailSent,
+              ),
+              EmailVerificationStatus.failure => showForgeSnackbar(
+                context,
+                message: EmailVerificationCubit.isThrottled(state.failure)
+                    ? s.tooManyEmails
+                    : s.verificationFailed,
+                error: true,
+              ),
+              _ => null,
+            },
+            builder: (context, state) {
+              final email = state.pendingEmail ?? accountEmail;
+              return Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(Gap.lg),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 64,
+                          height: 64,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: colors.surfaceSunken,
+                          ),
+                          child: ForgeIcon(
+                            ForgeIcons.mail,
+                            size: 32,
+                            color: colors.accent,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: Gap.md),
-                    Text(
-                      s.verifyEmailTitle,
-                      textAlign: TextAlign.center,
-                      style: text.titleLarge,
-                    ),
-                    const SizedBox(height: Gap.sm),
-                    Text(
-                      s.verifyEmailBody,
-                      textAlign: TextAlign.center,
-                      style: text.bodyMedium,
-                    ),
-                    const SizedBox(height: Gap.lg),
-                    SectionCard.plain(
-                      title: s.sentTo,
-                      child: Text(email, style: text.bodyLarge),
-                    ),
-                    const SizedBox(height: Gap.lg),
-                    Progress.indeterminate(label: s.waitingForVerification),
-                    const SizedBox(height: Gap.sm),
-                    Text(
-                      s.waitingForVerification,
-                      textAlign: TextAlign.center,
-                      style: text.bodySmall,
-                    ),
-                    const SizedBox(height: Gap.lg),
-                    ForgeButton(
-                      label: state.resendIn > 0
-                          ? s.resendIn.replaceAll(
-                              '{seconds}',
-                              '${state.resendIn}',
-                            )
-                          : s.resendEmail,
-                      // A busy cubit ignores taps; only a waiting Resend is off.
-                      onPressed: state.resendIn == 0 ? cubit.resend : null,
-                      variant: ForgeButtonVariant.secondary,
-                      loading: state.status == EmailVerificationStatus.sending,
-                    ),
-                    const SizedBox(height: Gap.sm),
-                    ForgeButton(
-                      label: s.useAnotherAccount,
-                      onPressed: () => _changeEmail(context),
-                      variant: ForgeButtonVariant.text,
-                      loading:
-                          state.status == EmailVerificationStatus.signingOut,
-                    ),
-                  ],
+                      const SizedBox(height: Gap.md),
+                      Text(
+                        s.verifyEmailTitle,
+                        textAlign: TextAlign.center,
+                        style: text.titleLarge,
+                      ),
+                      const SizedBox(height: Gap.sm),
+                      Text(
+                        s.verifyEmailBody,
+                        textAlign: TextAlign.center,
+                        style: text.bodyMedium,
+                      ),
+                      const SizedBox(height: Gap.lg),
+                      SectionCard.plain(
+                        title: s.sentTo,
+                        child: Text(email, style: text.bodyLarge),
+                      ),
+                      const SizedBox(height: Gap.lg),
+                      Progress.indeterminate(label: s.waitingForVerification),
+                      const SizedBox(height: Gap.sm),
+                      Text(
+                        s.waitingForVerification,
+                        textAlign: TextAlign.center,
+                        style: text.bodySmall,
+                      ),
+                      const SizedBox(height: Gap.lg),
+                      ForgeButton(
+                        label: state.resendIn > 0
+                            ? s.resendIn.replaceAll(
+                                '{seconds}',
+                                '${state.resendIn}',
+                              )
+                            : s.resendEmail,
+                        // A busy cubit ignores taps; only a waiting Resend is off.
+                        onPressed: state.resendIn == 0 ? cubit.resend : null,
+                        variant: ForgeButtonVariant.secondary,
+                        loading:
+                            state.status == EmailVerificationStatus.sending,
+                      ),
+                      const SizedBox(height: Gap.sm),
+                      ForgeButton(
+                        label: s.useAnotherAccount,
+                        onPressed: () => _changeEmail(context),
+                        variant: ForgeButtonVariant.text,
+                        loading:
+                            state.status == EmailVerificationStatus.signingOut,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );

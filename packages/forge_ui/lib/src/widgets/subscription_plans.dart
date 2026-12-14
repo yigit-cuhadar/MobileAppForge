@@ -8,6 +8,7 @@ import '../theme/forge_style.dart';
 import '../theme/forge_theme.dart';
 import 'benefit_list.dart';
 import 'hero_stage.dart';
+import 'page_body.dart';
 import 'plan_comparison.dart';
 import 'card_frame.dart';
 import 'forge_app_bar.dart';
@@ -256,16 +257,22 @@ class SubscriptionPlans extends StatelessWidget {
       footer: _footer(),
     );
     return Scaffold(
+      // Sideways the stage reaches both edges and PageBody keeps the rest
+      // in the safe area.
       body: SafeArea(
         top: hero == null,
+        left: false,
+        right: false,
         child: hero != null
             ? page
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _bar(context, onStage: false),
-                  Expanded(child: page),
-                ],
+            : PageBody(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _bar(context, onStage: false),
+                    Expanded(child: page),
+                  ],
+                ),
               ),
       ),
     );
@@ -501,7 +508,10 @@ class _PinOrScrollState extends State<_PinOrScroll> {
           return true;
         },
         child: SizeChangedLayoutNotifier(
-          child: KeyedSubtree(key: _footer, child: widget.footer),
+          child: KeyedSubtree(
+            key: _footer,
+            child: PageBody(child: widget.footer),
+          ),
         ),
       );
       // At least the viewport's height, so the plans sit at its foot, and
@@ -519,11 +529,13 @@ class _PinOrScrollState extends State<_PinOrScroll> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ?widget.stage,
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: Gap.md),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: widget.top,
+                    PageBody(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: Gap.md),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: widget.top,
+                        ),
                       ),
                     ),
                   ],
@@ -531,14 +543,16 @@ class _PinOrScrollState extends State<_PinOrScroll> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        Gap.md,
-                        Gap.sm + Gap.xs,
-                        Gap.md,
-                        Gap.sm,
+                    PageBody(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          Gap.md,
+                          Gap.sm + Gap.xs,
+                          Gap.md,
+                          Gap.sm,
+                        ),
+                        child: widget.bottom,
                       ),
-                      child: widget.bottom,
                     ),
                     if (!_pinned) footer,
                   ],

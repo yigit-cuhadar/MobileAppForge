@@ -60,8 +60,8 @@ abstract final class _OverSheet {
       builder: (context) {
         final media = MediaQuery.of(context);
         return Positioned(
-          left: Gap.md,
-          right: Gap.md,
+          left: Gap.md + media.padding.left,
+          right: Gap.md + media.padding.right,
           bottom: Gap.md + media.viewInsets.bottom + media.padding.bottom,
           child: Material(
             type: MaterialType.transparency,

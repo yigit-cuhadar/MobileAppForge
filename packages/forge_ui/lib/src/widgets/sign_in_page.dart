@@ -9,6 +9,7 @@ import 'forge_button.dart';
 import 'forge_dialog.dart';
 import 'forge_text_field.dart';
 import 'sign_in_provider_buttons.dart';
+import 'page_body.dart';
 
 /// A sign-in provider's button: the provider's own [mark] (drawn by the
 /// caller, 18px), its [label] and what a tap starts.
@@ -238,28 +239,30 @@ class SignInPage extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: colors.surface,
-      body: SafeArea(
-        child: CustomScrollView(
-          slivers: [
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (email == null) Expanded(child: block) else block,
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      Gap.lg,
-                      Gap.sm,
-                      Gap.lg,
-                      Gap.lg,
+      body: PageBody(
+        child: SafeArea(
+          child: CustomScrollView(
+            slivers: [
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (email == null) Expanded(child: block) else block,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        Gap.lg,
+                        Gap.sm,
+                        Gap.lg,
+                        Gap.lg,
+                      ),
+                      child: below,
                     ),
-                    child: below,
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

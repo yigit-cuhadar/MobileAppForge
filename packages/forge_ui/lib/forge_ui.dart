@@ -21,6 +21,10 @@
 /// - Actions and inputs: [ForgeButton], [ForgeIconButton], [ForgeTextField],
 ///   [ForgeNumberField], [ForgeSearchField], [ForgeSwitch],
 ///   [ForgeSegmentedControl], [ForgeChip].
+/// - Page layout: [PageBody] keeps a page's content out of the horizontal
+///   safe area and centred on a wide screen (an unfolded phone, landscape);
+///   [CardColumns] lays a page's cards in two columns there. Every page
+///   body sits in a [PageBody]; a [HeroStage] keeps its own content safe.
 /// - Structure: [ForgeAppBar], [ForgeNavigationBar], [SurfaceCard],
 ///   [SectionCard], [SettingsGroup], [ListRow],
 ///   [LockedContent] (real content blurred behind a lock and one action).
@@ -103,6 +107,7 @@ export 'src/widgets/number_picker.dart';
 export 'src/widgets/number_sheet.dart';
 export 'src/widgets/numbered_steps.dart';
 export 'src/widgets/onboarding_question.dart';
+export 'src/widgets/page_body.dart';
 export 'src/widgets/or_divider.dart';
 export 'src/widgets/period_selector.dart';
 export 'src/widgets/permission_prompt.dart';

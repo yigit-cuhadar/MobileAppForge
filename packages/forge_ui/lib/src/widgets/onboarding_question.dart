@@ -11,6 +11,7 @@ import 'forge_icon_button.dart';
 import 'forge_tag.dart';
 import 'intro_carousel.dart';
 import 'step_progress.dart';
+import 'page_body.dart';
 
 /// A page of a one-question-per-page flow (onboarding, a guided setup):
 /// Back ([backLabel] to screen readers), a progress bar of [count] parts up
@@ -123,30 +124,34 @@ class OnboardingQuestion extends StatelessWidget {
           child: _top(context, staged: true),
         ),
       ),
-      null => SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, Gap.sm, 14, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 12,
-            children: [
-              _top(context, staged: false),
-              Expanded(child: body!),
-            ],
+      null => PageBody(
+        child: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, Gap.sm, 14, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                _top(context, staged: false),
+                Expanded(child: body!),
+              ],
+            ),
           ),
         ),
       ),
     },
     // In the bar, so a snackbar shows above it rather than over it.
-    bottomNavigationBar: SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 18),
-        child: ForgeButton(
-          label: actionLabel,
-          onPressed: onAction,
-          loading: loading,
-          size: ForgeButtonSize.large,
+    bottomNavigationBar: PageBody(
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 18),
+          child: ForgeButton(
+            label: actionLabel,
+            onPressed: onAction,
+            loading: loading,
+            size: ForgeButtonSize.large,
+          ),
         ),
       ),
     ),

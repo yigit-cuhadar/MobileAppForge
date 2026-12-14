@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/forge_style.dart';
+import 'page_body.dart';
 
 /// The dark stage at the top of an onboarding or paywall page: a radial
 /// gradient of the featured colour, lighter toward the bottom centre and
@@ -39,11 +40,15 @@ class HeroStage extends StatelessWidget {
               stops: const [0, _middle, 1],
             ),
           ),
-          child: DefaultTextStyle.merge(
-            style: TextStyle(color: colors.onFeatured),
-            child: IconTheme.merge(
-              data: IconThemeData(color: colors.onFeatured),
-              child: child,
+          // The ground reaches both edges; what stands on it stays out of
+          // the horizontal safe area and centred on a wide screen.
+          child: PageBody(
+            child: DefaultTextStyle.merge(
+              style: TextStyle(color: colors.onFeatured),
+              child: IconTheme.merge(
+                data: IconThemeData(color: colors.onFeatured),
+                child: child,
+              ),
             ),
           ),
         ),
