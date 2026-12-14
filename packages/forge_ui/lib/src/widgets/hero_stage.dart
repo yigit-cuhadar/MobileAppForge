@@ -39,11 +39,17 @@ class HeroStage extends StatelessWidget {
               stops: const [0, _middle, 1],
             ),
           ),
-          child: DefaultTextStyle.merge(
-            style: TextStyle(color: colors.onFeatured),
-            child: IconTheme.merge(
-              data: IconThemeData(color: colors.onFeatured),
-              child: child,
+          // The ground reaches both edges; what stands on it stays out of
+          // the horizontal safe area.
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: DefaultTextStyle.merge(
+              style: TextStyle(color: colors.onFeatured),
+              child: IconTheme.merge(
+                data: IconThemeData(color: colors.onFeatured),
+                child: child,
+              ),
             ),
           ),
         ),

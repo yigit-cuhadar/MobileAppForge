@@ -99,9 +99,12 @@ void main() {
     final tag = tester.getRect(find.text('Save 58%'));
     expect(tag.left, greaterThan(name.right));
     expect(tag.center.dy, closeTo(name.center.dy, 2));
+    final column = tester.getRect(
+      find.widgetWithText(ForgeButton, 'Start 7-day free trial'),
+    );
     expect(
       tester.getRect(find.text('[YEARLY PRICE] / year')).right,
-      greaterThan(tester.getSize(find.byType(MaterialApp)).width * 0.85),
+      greaterThan(column.left + column.width * 0.85),
     );
     expect(find.text(yearlyTerms), findsOneWidget);
     await tester.tap(find.text('Monthly'));
@@ -159,7 +162,15 @@ void main() {
   testWidgets('Restore, Terms and Privacy share one row under the terms', (
     tester,
   ) async {
-    await pump(tester, paywall([]));
+    // The test font's square glyphs need a smaller size to fit one row in
+    // the paywall's column.
+    await pump(
+      tester,
+      MediaQuery(
+        data: const MediaQueryData(textScaler: TextScaler.linear(0.8)),
+        child: paywall([]),
+      ),
+    );
 
     final restore = tester.getRect(find.text('Restore purchases'));
     expect(

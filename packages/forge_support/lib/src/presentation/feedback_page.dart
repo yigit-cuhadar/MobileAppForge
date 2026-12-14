@@ -74,50 +74,52 @@ class _FeedbackViewState extends State<_FeedbackView> {
         final problems = state.problems;
         return Scaffold(
           appBar: ForgeAppBar(title: strings.title),
-          body: ListView(
-            padding: const EdgeInsets.all(Gap.md),
-            children: [
-              ForgeTextField(
-                label: strings.message,
-                hint: strings.messageHint,
-                controller: _message,
-                multiline: true,
-                maxLength: FeedbackLimits.message,
-                enabled: !sending,
-                autofocus: true,
-                errorText: problems.contains(FeedbackProblem.emptyMessage)
-                    ? strings.emptyMessage
-                    : null,
-                onChanged: _cubit.setMessage,
-              ),
-              const SizedBox(height: Gap.md),
-              ForgeTextField(
-                label: strings.email,
-                controller: _email,
-                keyboardType: TextInputType.emailAddress,
-                autofillHints: const [AutofillHints.email],
-                maxLength: FeedbackLimits.email,
-                enabled: !sending,
-                textInputAction: TextInputAction.done,
-                errorText: problems.contains(FeedbackProblem.badEmail)
-                    ? strings.badEmail
-                    : null,
-                onChanged: _cubit.setEmail,
-              ),
-              const SizedBox(height: Gap.md),
-              Text(
-                strings.note,
-                style: Theme.of(context).textTheme.bodySmall!
-                    .copyWith(color: ForgeStyle.of(context).colors.inkMuted),
-              ),
-              const SizedBox(height: Gap.md),
-              ForgeButton(
-                label: strings.send,
-                onPressed: sending ? null : _cubit.send,
-                loading: sending,
-                size: ForgeButtonSize.large,
-              ),
-            ],
+          body: PageBody(
+            child: ListView(
+              padding: const EdgeInsets.all(Gap.md),
+              children: [
+                ForgeTextField(
+                  label: strings.message,
+                  hint: strings.messageHint,
+                  controller: _message,
+                  multiline: true,
+                  maxLength: FeedbackLimits.message,
+                  enabled: !sending,
+                  autofocus: true,
+                  errorText: problems.contains(FeedbackProblem.emptyMessage)
+                      ? strings.emptyMessage
+                      : null,
+                  onChanged: _cubit.setMessage,
+                ),
+                const SizedBox(height: Gap.md),
+                ForgeTextField(
+                  label: strings.email,
+                  controller: _email,
+                  keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.email],
+                  maxLength: FeedbackLimits.email,
+                  enabled: !sending,
+                  textInputAction: TextInputAction.done,
+                  errorText: problems.contains(FeedbackProblem.badEmail)
+                      ? strings.badEmail
+                      : null,
+                  onChanged: _cubit.setEmail,
+                ),
+                const SizedBox(height: Gap.md),
+                Text(
+                  strings.note,
+                  style: Theme.of(context).textTheme.bodySmall!
+                      .copyWith(color: ForgeStyle.of(context).colors.inkMuted),
+                ),
+                const SizedBox(height: Gap.md),
+                ForgeButton(
+                  label: strings.send,
+                  onPressed: sending ? null : _cubit.send,
+                  loading: sending,
+                  size: ForgeButtonSize.large,
+                ),
+              ],
+            ),
           ),
         );
       },
