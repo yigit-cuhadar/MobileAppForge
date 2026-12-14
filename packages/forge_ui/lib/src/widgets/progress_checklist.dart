@@ -5,7 +5,6 @@ import '../icons/forge_icons.dart';
 import '../spacing.dart';
 import '../theme/forge_style.dart';
 import 'hero_stage.dart';
-import 'page_body.dart';
 
 /// One item of a [ProgressChecklist]: a small [caption] (what the user
 /// answered) over a bold [title] (what follows from it).
@@ -95,72 +94,70 @@ class _ProgressChecklistState extends State<ProgressChecklist>
     final text = Theme.of(context).textTheme;
     final padding = MediaQuery.paddingOf(context);
     return HeroStage(
-      child: PageBody(
-        child: LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              Gap.lg,
-              padding.top + Gap.lg,
-              Gap.lg,
-              padding.bottom + Gap.lg,
-            ),
-            child: AnimatedBuilder(
-              animation: _progress,
-              builder: (context, _) {
-                final value = _progress.value;
-                final count = widget.items.length;
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      widget.eyebrow((value * 100).round()),
-                      style: text.labelSmall!.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: colors.onFeatured.withValues(alpha: _muted),
-                      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            Gap.lg,
+            padding.top + Gap.lg,
+            Gap.lg,
+            padding.bottom + Gap.lg,
+          ),
+          child: AnimatedBuilder(
+            animation: _progress,
+            builder: (context, _) {
+              final value = _progress.value;
+              final count = widget.items.length;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    widget.eyebrow((value * 100).round()),
+                    style: text.labelSmall!.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: colors.onFeatured.withValues(alpha: _muted),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      widget.title,
-                      style: style.heading.copyWith(color: colors.onFeatured),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    widget.title,
+                    style: style.heading.copyWith(color: colors.onFeatured),
+                  ),
+                  const SizedBox(height: Gap.md),
+                  Container(
+                    height: _bar,
+                    alignment: AlignmentDirectional.centerStart,
+                    decoration: BoxDecoration(
+                      color: colors.onFeatured.withValues(alpha: _track),
+                      borderRadius: BorderRadius.circular(_bar / 2),
                     ),
-                    const SizedBox(height: Gap.md),
-                    Container(
-                      height: _bar,
-                      alignment: AlignmentDirectional.centerStart,
-                      decoration: BoxDecoration(
-                        color: colors.onFeatured.withValues(alpha: _track),
-                        borderRadius: BorderRadius.circular(_bar / 2),
-                      ),
-                      child: FractionallySizedBox(
-                        widthFactor: value,
-                        heightFactor: 1,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: colors.onFeatured,
-                            borderRadius: BorderRadius.circular(_bar / 2),
-                          ),
+                    child: FractionallySizedBox(
+                      widthFactor: value,
+                      heightFactor: 1,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: colors.onFeatured,
+                          borderRadius: BorderRadius.circular(_bar / 2),
                         ),
                       ),
                     ),
-                    SizedBox(
-                      height: constraints.maxHeight * _visualShare,
-                      child: ExcludeSemantics(
-                        child: widget.visual(context, value),
-                      ),
+                  ),
+                  SizedBox(
+                    height: constraints.maxHeight * _visualShare,
+                    child: ExcludeSemantics(
+                      child: widget.visual(context, value),
                     ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: Gap.md,
-                      children: [
-                        for (final (i, item) in widget.items.indexed)
-                          _Item(item, done: value >= (i + 1) / count),
-                      ],
-                    ),
-                  ],
-                );
-              },
-            ),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: Gap.md,
+                    children: [
+                      for (final (i, item) in widget.items.indexed)
+                        _Item(item, done: value >= (i + 1) / count),
+                    ],
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),

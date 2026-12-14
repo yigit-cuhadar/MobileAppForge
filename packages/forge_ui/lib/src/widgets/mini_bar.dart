@@ -41,33 +41,39 @@ class MiniBar extends StatelessWidget {
             horizontal: Gap.md,
             vertical: Gap.xs,
           ),
-          child: Row(
-            spacing: Gap.md,
-            children: [
-              ForgeIcon(icon, size: 20, color: ink),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelLarge!
-                          .copyWith(color: ink),
-                    ),
-                    Text(
-                      detail,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: style.data.copyWith(color: ink),
-                    ),
-                  ],
+          // The strip reaches both edges; its content stays out of the
+          // side safe area.
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: Row(
+              spacing: Gap.md,
+              children: [
+                ForgeIcon(icon, size: 20, color: ink),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelLarge!
+                            .copyWith(color: ink),
+                      ),
+                      Text(
+                        detail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: style.data.copyWith(color: ink),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              ForgeIcon(ForgeIcons.expandLess, size: 22, color: ink),
-            ],
+                ForgeIcon(ForgeIcons.expandLess, size: 22, color: ink),
+              ],
+            ),
           ),
         ),
       ),
