@@ -49,4 +49,55 @@ void main() {
     expect(find.byType(ForgeIcon), findsNothing);
     expect(find.byType(InkWell), findsNothing);
   });
+
+  testWidgets('the lead form draws its trend once it has two values', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      const StatTile.lead(
+        label: 'Metric A',
+        figure: '104',
+        unit: '[UNIT]',
+        trend: [100],
+      ),
+    );
+    expect(find.byType(UnitFigure), findsOneWidget);
+    expect(find.byType(TrendLine), findsNothing);
+
+    await pump(
+      tester,
+      const StatTile.lead(
+        label: 'Metric A',
+        figure: '104',
+        unit: '[UNIT]',
+        trend: [100, 104],
+      ),
+    );
+    expect(find.byType(TrendLine), findsOneWidget);
+  });
+
+  testWidgets('a fact too long for its tile scales down on one line', (
+    tester,
+  ) async {
+    const value = '100 [UNIT] × 5 at a long sample value';
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ForgeTheme.light(),
+        home: const Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 120,
+              child: StatTile.fact(label: 'Metric A', value: value),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    // The line keeps its one-line size and the box scales it to fit.
+    expect(tester.getSize(find.text(value)).width, greaterThan(120));
+    expect(tester.getSize(find.byType(FittedBox)).width, lessThan(120));
+  });
 }

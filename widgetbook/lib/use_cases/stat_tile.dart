@@ -244,3 +244,32 @@ Widget subtitleStatTile(BuildContext context) => _grid([
     changeIsGood: true,
   ),
 ]);
+
+@widgetbook.UseCase(name: 'Lead with a trend', type: StatTile)
+Widget leadStatTile(BuildContext context) => ListView(
+  padding: const EdgeInsets.all(Gap.md),
+  children: [
+    StatTile.lead(
+      label: context.knobs.string(label: 'Label', initialValue: 'Metric A'),
+      figure: context.knobs.string(label: 'Figure', initialValue: '104'),
+      unit: '[UNIT]',
+      trend: const [92, 96, 95, 100, 104],
+    ),
+    const SizedBox(height: Gap.sm),
+    const StatTile.lead(
+      label: 'Metric B',
+      figure: '88',
+      unit: '[UNIT]',
+      trend: [88],
+    ),
+  ],
+);
+
+@widgetbook.UseCase(name: 'Facts', type: StatTile)
+Widget factStatTile(BuildContext context) => _grid([
+  StatTile.fact(
+    label: context.knobs.string(label: 'Label', initialValue: 'Value A'),
+    value: context.knobs.string(label: 'Value', initialValue: '100 [UNIT] × 5'),
+  ),
+  const StatTile.fact(label: 'Value B', value: '120 [UNIT]'),
+]);

@@ -47,3 +47,22 @@ Widget recordIcon(BuildContext context) =>
 @widgetbook.UseCase(name: 'Plain', type: ForgeTag)
 Widget plain(BuildContext context) =>
     _tag(context, 'Row 1', ForgeTagKind.plain);
+
+Widget _change(BuildContext context, String label, bool? isGood) => Center(
+  child: ChangeTag(
+    context.knobs.string(label: 'Label', initialValue: label),
+    isGood: isGood,
+  ),
+);
+
+@widgetbook.UseCase(name: 'Good', type: ChangeTag)
+Widget changeGood(BuildContext context) =>
+    _change(context, '−0.6 [UNIT] in 2 weeks', true);
+
+@widgetbook.UseCase(name: 'Bad', type: ChangeTag)
+Widget changeBad(BuildContext context) =>
+    _change(context, '+0.8 [UNIT] in 2 weeks', false);
+
+@widgetbook.UseCase(name: 'Neutral', type: ChangeTag)
+Widget changeNeutral(BuildContext context) =>
+    _change(context, '+0.2 [UNIT] in 2 weeks', null);

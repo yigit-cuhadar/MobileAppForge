@@ -93,3 +93,41 @@ class ForgeTag extends StatelessWidget {
     );
   }
 }
+
+/// A change figure ("−0.6 kg in 2 weeks") in a soft tag beside a big
+/// figure: success when it goes the way the app calls good ([isGood]),
+/// danger when not, neutral on surface-sunken when neither (null). The
+/// label is `data` at 500, on a 14% tint whose role, mixed toward ink,
+/// colours the text, as on [ForgeTag].
+class ChangeTag extends StatelessWidget {
+  const ChangeTag(this.label, {super.key, this.isGood});
+
+  final String label;
+  final bool? isGood;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = ForgeStyle.of(context);
+    final p = style.colors;
+    (Color, Color) tint(Color role) =>
+        (Color.lerp(p.surface, role, 0.14)!, Color.lerp(p.ink, role, 0.7)!);
+    final (fill, ink) = switch (isGood) {
+      true => tint(p.success),
+      false => tint(p.danger),
+      null => (p.surfaceSunken, p.inkMuted),
+    };
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: const BorderRadius.all(Radius.circular(6)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Gap.sm, vertical: 2),
+        child: Text(
+          label,
+          style: style.data.copyWith(fontWeight: FontWeight.w500, color: ink),
+        ),
+      ),
+    );
+  }
+}

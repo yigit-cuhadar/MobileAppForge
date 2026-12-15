@@ -116,4 +116,48 @@ void main() {
       ForgeTheme.light().extension<ForgeStyle>()!.colors.inkMuted,
     );
   });
+
+  group('ChangeTag', () {
+    final colors = ForgeTheme.light().extension<ForgeStyle>()!.colors;
+
+    Future<(Color?, Color?)> paint(WidgetTester tester, bool? isGood) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ForgeTheme.light(),
+          home: Scaffold(
+            body: Center(child: ChangeTag('-0.6 in 2 weeks', isGood: isGood)),
+          ),
+        ),
+      );
+      final box = tester.widget<DecoratedBox>(
+        find.descendant(
+          of: find.byType(ChangeTag),
+          matching: find.byType(DecoratedBox),
+        ),
+      );
+      return (
+        (box.decoration as BoxDecoration).color,
+        tester.widget<Text>(find.text('-0.6 in 2 weeks')).style!.color,
+      );
+    }
+
+    testWidgets('a good change is tinted success, a bad one danger', (
+      tester,
+    ) async {
+      final (goodFill, goodInk) = await paint(tester, true);
+      final (badFill, badInk) = await paint(tester, false);
+
+      expect(goodFill, Color.lerp(colors.surface, colors.success, 0.14));
+      expect(goodInk, Color.lerp(colors.ink, colors.success, 0.7));
+      expect(badFill, Color.lerp(colors.surface, colors.danger, 0.14));
+      expect(badInk, Color.lerp(colors.ink, colors.danger, 0.7));
+    });
+
+    testWidgets('a change neither way is neutral', (tester) async {
+      expect(await paint(tester, null), (
+        colors.surfaceSunken,
+        colors.inkMuted,
+      ));
+    });
+  });
 }
