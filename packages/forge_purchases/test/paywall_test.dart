@@ -193,11 +193,12 @@ void main() {
       List<Plan> plans = const [monthly, yearly],
       bool offeringDecides = false,
       GetOffering? getOffering,
+      PurchasePlan? purchasePlan,
     }) {
       store = fakeStore(plans);
       return _Tracked(
         getOffering: getOffering ?? GetOffering(store),
-        purchasePlan: PurchasePlan(store),
+        purchasePlan: purchasePlan ?? PurchasePlan(store),
         restorePurchases: RestorePurchases(store),
         isEntitled: () => entitled,
         offeringDecides: offeringDecides,
@@ -223,7 +224,8 @@ void main() {
 
       expect(failed.state.status, PaywallStatus.loadFailed);
       expect(subscriber.state.status, PaywallStatus.ready);
-      expect([...failed.events, ...subscriber.events], isEmpty);
+      expect(failed.events, ['offering failed PurchaseFailure']);
+      expect(subscriber.events, isEmpty);
       await failed.close();
       await subscriber.close();
     });
@@ -239,21 +241,77 @@ void main() {
       await cubit.close();
     });
 
-    test('reports no purchase when it does not go through', () async {
+    test('the view sees the shown offering in its state', () async {
       final cubit = build();
-      await store.configure();
-      await cubit.purchase();
+      store.metadata = const {'variant': 'b'};
       await cubit.load();
-      store.failure = const PurchaseFailure(PurchaseFailureReason.cancelled);
-      await cubit.purchase();
-      store.failure = const PurchaseFailure(PurchaseFailureReason.pending);
-      await cubit.purchase();
 
-      expect(cubit.events, ['viewed null']);
+      expect(cubit.metadataAtView, {'variant': 'b'});
       await cubit.close();
     });
 
-    test('reports a restore with whether it found the entitlement', () async {
+    test('reports each purchase that does not go through, with its plan '
+        'and why', () async {
+      final cubit = build();
+      await store.configure();
+      // Ignored: nothing loaded.
+      await cubit.purchase();
+      await cubit.load();
+      for (final failure in const [
+        PurchaseFailure(PurchaseFailureReason.cancelled),
+        PurchaseFailure(PurchaseFailureReason.pending),
+        PurchaseFailure(PurchaseFailureReason.storeUnavailable),
+        PurchaseFailure(PurchaseFailureReason.productNotAvailable),
+        PurchaseFailure(PurchaseFailureReason.alreadyOwned),
+        NetworkFailure(),
+        UnknownFailure(),
+      ]) {
+        store.failure = failure;
+        await cubit.purchase();
+      }
+
+      expect(cubit.events, [
+        'viewed null',
+        for (final code in [
+          'cancelled',
+          'pending',
+          'store_unavailable',
+          'product_not_available',
+          'already_owned',
+          'other',
+          'other',
+        ])
+          'missed pro_monthly $code',
+      ]);
+      await cubit.close();
+    });
+
+    test('reports a purchase charged without the entitlement as not '
+        'entitled', () async {
+      final cubit = build(purchasePlan: _NotEntitled());
+      await cubit.load();
+      cubit.select(yearly);
+      await cubit.purchase();
+
+      expect(cubit.state.outcome, PaywallOutcome.notEntitled);
+      expect(cubit.events, ['viewed null', 'missed pro_yearly not_entitled']);
+      await cubit.close();
+    });
+
+    test('reports every offering that could not be loaded', () async {
+      final cubit = build(plans: const []);
+      await cubit.load();
+      await cubit.load();
+
+      expect(cubit.events, [
+        'offering failed PurchaseFailure',
+        'offering failed PurchaseFailure',
+      ]);
+      await cubit.close();
+    });
+
+    test('reports a restore with whether it found the entitlement, and one '
+        'that failed', () async {
       final cubit = build();
       await store.configure();
       await cubit.load();
@@ -262,8 +320,71 @@ void main() {
       await cubit.restore();
       store.failure = const NetworkFailure();
       await cubit.restore();
+      store.failure = const PurchaseFailure(PurchaseFailureReason.cancelled);
+      await cubit.restore();
 
-      expect(cubit.events, ['viewed null', 'restored false', 'restored true']);
+      expect(cubit.events, [
+        'viewed null',
+        'restored false',
+        'restored true',
+        'restore failed NetworkFailure',
+      ]);
+      await cubit.close();
+    });
+
+    test('a pending purchase approved while open is reported as bought, '
+        'once', () async {
+      final cubit = build();
+      await store.configure();
+      await cubit.load();
+      cubit.select(yearly);
+      store.failure = const PurchaseFailure(PurchaseFailureReason.pending);
+      await cubit.purchase();
+      store.failure = null;
+      store.approvePending();
+      cubit
+        ..entitlementActivated()
+        ..entitlementActivated();
+
+      expect(cubit.events, [
+        'viewed null',
+        'missed pro_yearly pending',
+        'purchased pro_yearly',
+      ]);
+      await cubit.close();
+    });
+
+    test('the entitlement turning active without a pending purchase reports '
+        'nothing', () async {
+      final cubit = build();
+      await store.configure();
+      await cubit.load();
+      cubit.entitlementActivated();
+      await cubit.purchase();
+      cubit.entitlementActivated();
+
+      expect(cubit.events, ['viewed null', 'purchased pro_monthly']);
+      await cubit.close();
+    });
+
+    test('a pending purchase is not reported while another purchase '
+        'runs', () async {
+      final purchase = _HeldPurchase();
+      final cubit = build(purchasePlan: purchase);
+      await cubit.load();
+      purchase.next = const Err(PurchaseFailure(PurchaseFailureReason.pending));
+      await cubit.purchase();
+      final running = cubit.purchase();
+      cubit.entitlementActivated();
+      purchase.complete(const Ok(Entitlement(isActive: true)));
+      await running;
+      cubit.entitlementActivated();
+
+      expect(cubit.events, [
+        'viewed null',
+        'missed pro_monthly pending',
+        'purchased pro_monthly',
+      ]);
       await cubit.close();
     });
 
@@ -507,15 +628,56 @@ class _Tracked extends TrackedPaywallCubit {
   });
 
   final events = <String>[];
+  Map<String, Object?>? metadataAtView;
 
   @override
-  void viewed(String? offeringId) => events.add('viewed $offeringId');
+  void viewed(String? offeringId) {
+    metadataAtView = state.metadata;
+    events.add('viewed $offeringId');
+  }
 
   @override
   void purchased(Plan plan) => events.add('purchased ${plan.id}');
 
   @override
+  void purchaseMissed(Plan plan, PurchaseMiss reason) =>
+      events.add('missed ${plan.id} ${reason.code}');
+
+  @override
+  void offeringFailed(Failure failure) =>
+      events.add('offering failed ${failure.runtimeType}');
+
+  @override
   void restored({required bool entitled}) => events.add('restored $entitled');
+
+  @override
+  void restoreFailed(Failure failure) =>
+      events.add('restore failed ${failure.runtimeType}');
+}
+
+/// A store that charges but leaves the entitlement inactive.
+class _NotEntitled implements PurchasePlan {
+  @override
+  Future<Result<Entitlement>> call(Plan params) async =>
+      const Ok(Entitlement.none());
+}
+
+/// Answers a purchase with [next] at once, or, without, waits for
+/// [complete].
+class _HeldPurchase implements PurchasePlan {
+  Result<Entitlement>? next;
+  Completer<Result<Entitlement>>? _held;
+
+  @override
+  Future<Result<Entitlement>> call(Plan params) async {
+    if (next case final result?) {
+      next = null;
+      return result;
+    }
+    return (_held = Completer()).future;
+  }
+
+  void complete(Result<Entitlement> result) => _held!.complete(result);
 }
 
 /// The store's offering, named as RevenueCat names one.

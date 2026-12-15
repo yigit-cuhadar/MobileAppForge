@@ -77,10 +77,13 @@ class Plan extends Equatable {
   /// ISO 4217, e.g. `EUR`.
   final String currencyCode;
 
-  /// Free trial; only present when the user is eligible for it.
+  /// Free trial, present when this user is eligible for it: Google Play
+  /// lists only offers the user is eligible for, and on the App Store
+  /// RevenueCat asks Apple. When Apple cannot tell, it is kept, and
+  /// Apple's purchase sheet then decides whether the trial applies.
   final OfferPeriod? trial;
 
-  /// Paid introductory price; only present when the user is eligible.
+  /// Paid introductory price; present for this user as [trial] is.
   final IntroOffer? intro;
 
   /// Only present when the user is eligible; it then takes the place of

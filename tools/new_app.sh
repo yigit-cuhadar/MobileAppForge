@@ -125,6 +125,10 @@ perl -0pi -e 's|<dict>\n|<dict>
 \t<false/>
 \t<key>GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_PERSONALIZATION_SIGNALS</key>
 \t<false/>
+\t<!-- Screen views come from the Flutter routes (forge_analytics), not
+\t     from the native view controller. -->
+\t<key>FirebaseAutomaticScreenReportingEnabled</key>
+\t<false/>
 |' "${plists[@]}"
 perl -0pi -e 's|(\n\s*</application>)|
         <!-- Analytics and Crashlytics collect nothing until the user agrees;
@@ -145,6 +149,11 @@ perl -0pi -e 's|(\n\s*</application>)|
             android:value="false" />
         <meta-data
             android:name="google_analytics_default_allow_ad_personalization_signals"
+            android:value="false" />
+        <!-- Screen views come from the Flutter routes (forge_analytics), not
+             from the native activity. -->
+        <meta-data
+            android:name="google_analytics_automatic_screen_reporting_enabled"
             android:value="false" />$1|' android/app/src/main/AndroidManifest.xml
 
 if [ -n "$bundle" ]; then
