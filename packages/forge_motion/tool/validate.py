@@ -62,7 +62,11 @@ def check(path):
         elif set(kits[use["kit"]].get("cycle", {})) - set(kits[use["kit"]].get("values", {})):
             bad(f"kit {use['kit']!r} cycles values it does not declare")
         else:
-            for aim in aims(kits[use["kit"]]):
+            kit = kits[use["kit"]]
+            for value in sorted(set(dollars(kit)) - {f"${k}" for k in kit.get("values", {})}):
+                bad(f"kit {use['kit']!r}: unknown value {value}")
+                broken = True
+            for aim in aims(kit):
                 if not isinstance(aim["aim"], list) or len(aim["aim"]) != 3 or len(aim.get("at", ())) != 3:
                     bad(f"kit {use['kit']!r}: an aimed point is {{'aim': [from, to, up], 'at': [x, y, z]}}")
                     broken = True
@@ -208,6 +212,19 @@ def aims(value):
     elif isinstance(value, list):
         for v in value:
             yield from aims(v)
+
+
+def dollars(value):
+    """Every `"$name"` in a kit's pieces and movers."""
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if k not in ("values", "cycle"):
+                yield from dollars(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from dollars(v)
+    elif isinstance(value, str) and value.startswith("$"):
+        yield value
 
 
 def ends_where_it_starts(keys, travel, uses):

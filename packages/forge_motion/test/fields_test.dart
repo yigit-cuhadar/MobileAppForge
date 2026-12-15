@@ -9,8 +9,8 @@ import 'package:vector_math/vector_math_64.dart';
 import 'fixtures.dart';
 
 /// Kits of the newer fields: a ball turned about the vertical through the
-/// kit's origin, a ball on a bone, a ball in an aimed frame, and a box that
-/// rises with the grips.
+/// kit's origin, a ball on a bone, a ball in an aimed frame, a ball between
+/// two points by a value the poses key, and a box that rises with the grips.
 final _kits = {
   ...kits,
   'probe': {
@@ -55,6 +55,21 @@ final _kits = {
             r'$up',
           ],
           'at': [0.1, 0.2, 0.3],
+        },
+        'r': 0.05,
+      },
+    ],
+  },
+  'toss': {
+    'values': {'free': 0, 'up': 1},
+    'pieces': [
+      {
+        'ball': {
+          'between': [
+            [0, 0, 1],
+            [0.4, 0, r'$up'],
+          ],
+          't': r'$free',
         },
         'r': 0.05,
       },
@@ -181,6 +196,30 @@ void main() {
       probe(const {'tilt': 10}).sample(seconds(0.8), out);
       expect(out, want);
       expect(plain.jointCount, rig.bones.length + 3);
+    });
+  });
+
+  group('a between point keyed by the poses', () {
+    Motion toss() => _press([
+      {'kit': 'toss'},
+    ], (r) => _pose(r, 'bottom')['values'] = {'free': 1, 'up': 1.4});
+
+    test('is at its first point at 0 and its second at 1', () {
+      final motion = toss();
+      expect(_placed(motion, Duration.zero, bones).$1, _near(Vector3(0, 0, 1)));
+      expect(
+        _placed(motion, seconds(1.6), bones).$1,
+        _near(Vector3(0.4, 0, 1.4)),
+      );
+    });
+
+    test('moves between them as its value blends between the keys', () {
+      // Half way through the ease both values are half way: t 0.5 toward
+      // (0.4, 0, 1.2).
+      expect(
+        _placed(toss(), seconds(0.75), bones).$1,
+        _near(Vector3(0.2, 0, 1.1)),
+      );
     });
   });
 

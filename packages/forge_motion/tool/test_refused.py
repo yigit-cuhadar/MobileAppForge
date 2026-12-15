@@ -22,9 +22,9 @@ with open(os.path.join(FIXTURES, "refused.json")) as f:
     REFUSED = json.load(f)
 
 
-def validate(path):
+def validate(path, kits=os.path.join(FIXTURES, "kits.json")):
     return subprocess.run(
-        [sys.executable, os.path.join(HERE, "validate.py"), "--kits", os.path.join(FIXTURES, "kits.json"), path],
+        [sys.executable, os.path.join(HERE, "validate.py"), "--kits", kits, path],
         capture_output=True,
         text=True,
     )
@@ -45,6 +45,18 @@ class Refused(unittest.TestCase):
                 result = validate(path)
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn(case["error"], result.stdout)
+
+    def test_validate_refuses_a_kit_value_the_kit_does_not_declare(self):
+        # Motion throws "unknown value $free" for it too.
+        kits = recipe.load(os.path.join(FIXTURES, "kits.json"))
+        del kits["tossed_ball"]["values"]["free"]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "kits.json")
+            with open(path, "w") as f:
+                json.dump(kits, f)
+            result = validate(os.path.join(FIXTURES, "recipes", "toss_and_catch.json"), path)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("kit 'tossed_ball': unknown value $free", result.stdout)
 
     def test_the_solver_refuses_a_rel_outside_the_trunk(self):
         for rel in pose.TRUNK:
