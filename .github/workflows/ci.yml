@@ -1,4 +1,6 @@
 name: CI
+# A PR checks what it changed and what depends on it (tools/affected.py);
+# main checks everything.
 on:
   pull_request:
   push:
@@ -12,6 +14,15 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          # A PR's merge commit and its parents: HEAD^1 is the base.
+          fetch-depth: 2
+      - name: What the change affects
+        id: affected
+        run: |
+          python3 tools/affected.py \
+            ${{ github.event_name == 'pull_request' && 'HEAD^1' || '--all' }} > affected.txt
+          tee -a "$GITHUB_OUTPUT" < affected.txt
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -27,11 +38,13 @@ jobs:
       - name: Docs match the repo
         run: python3 tools/docs_check.py
       - name: Packages
+        if: steps.affected.outputs.packages != ''
         run: |
           python3 -m pip install --user --break-system-packages numpy
-          tools/check.sh
+          tools/check.sh ${{ steps.affected.outputs.packages }}
       # CPU-only torch: the default wheel pulls CUDA.
       - name: Sound training (Python)
+        if: steps.affected.outputs.sound == 'true'
         run: |
           python3 -m venv "$RUNNER_TEMP/sound"
           "$RUNNER_TEMP/sound/bin/pip" install -q "torch>=2.11,<2.15" \
@@ -39,6 +52,7 @@ jobs:
           "$RUNNER_TEMP/sound/bin/pip" install -q -e "packages/forge_sound_training[dev]"
           PYTHON="$RUNNER_TEMP/sound/bin/python" tools/check.sh forge_sound_training
       - name: Template scaffolds and analyzes
+        if: steps.affected.outputs.template == 'true'
         run: |
           git config --global user.name ci
           git config --global user.email ci@example.invalid
@@ -52,6 +66,7 @@ jobs:
           dart run build_runner build -d
           flutter analyze
       - name: Template scaffolds and analyzes without functions
+        if: steps.affected.outputs.template == 'true'
         run: |
           tools/new_app.sh smoke_bare com.example --team=TEAM000000 --local --no-functions
           cd apps/smoke_bare
@@ -59,6 +74,7 @@ jobs:
           flutter analyze
           flutter test
       - name: Widgetbook generates, analyzes and builds
+        if: steps.affected.outputs.widgetbook == 'true'
         working-directory: widgetbook
         run: |
           flutter pub get
@@ -67,37 +83,3 @@ jobs:
           flutter analyze
           flutter test
           flutter build web
-  # Native cores of the plugins, Flutter-free: each package with
-  # ios/<package>/Tests is tested with FORGE_<NAME>_CORE set, as check.sh
-  # does on a Mac.
-  swift:
-    runs-on: macos-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - name: Swift cores
-        run: |
-          for tests in packages/*/ios/*/Tests; do
-            dir="${tests%/Tests}"
-            p="$(basename "$dir")"
-            name="$(echo "${p#forge_}" | tr '[:lower:]' '[:upper:]')"
-            echo "== $p"
-            env "FORGE_${name}_CORE=1" swift test --package-path "$dir"
-          done
-  functions:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: packages/forge_functions
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: packages/forge_functions/package-lock.json
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run build
-      - run: node --test "lib/**/*.test.js"

@@ -5,8 +5,8 @@
 # (default python3), which must have the package installed with its `dev`
 # extra; on a Mac its export tests run too, which need the `export` extra.
 # The Kotlin cores (forge_night_capture, forge_alarm) need a JDK 17 or later.
-# Usage: tools/check.sh [package ...]   (default: every Dart package; CI's
-# functions job checks forge_functions)
+# Usage: tools/check.sh [package ...]   (default: every Dart package; CI
+# passes the packages tools/affected.py names)
 set -euo pipefail
 cd "$(dirname "$0")/../packages"
 

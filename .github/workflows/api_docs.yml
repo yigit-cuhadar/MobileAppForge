@@ -1,10 +1,11 @@
 name: Pages
 # Publishes to GitHub Pages: each Dart package's API reference, its library
 # doc comment first, the forge_ui Widgetbook and the design studio.
+# Weekly, as it takes 15 minutes; by hand when it should show a change now
+# (`gh workflow run api_docs.yml`).
 on:
-  push:
-    branches: [main]
-    paths: ["packages/**", "widgetbook/**", "design/**", ".github/workflows/api_docs.yml"]
+  schedule:
+    - cron: "0 4 * * 1"
   workflow_dispatch:
 permissions:
   contents: read
