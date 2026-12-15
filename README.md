@@ -54,8 +54,8 @@ any tool can run it.
 - **The owner decides, the agents build.** Anything costly or hard to
   reverse (scope, data model, paid services, publishing) comes to me as a
   question with options. The agents decide the rest and write it down.
-- **`SPEC.md` is the app's memory.** Decisions, data model, feature notes
-  and what is next live in the app's repo, so work resumes from the files,
+- **`SPEC.md` is the app's memory.** Decisions, what is open and what is next
+  live in the app's repo beside notes per feature area, so work resumes from the files,
   never from a chat history.
 - **Roles, not one big prompt.** An architect plans and checks on the
   device, implementers build one feature each in their own git worktree, a

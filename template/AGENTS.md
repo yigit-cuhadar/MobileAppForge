@@ -3,7 +3,8 @@
 Built with MobileAppForge. This repo is cloned at `apps/{{APP_NAME}}` inside the
 forge; follow the forge's `AGENTS.md`.
 
-- State of the app and what to do next: `SPEC.md`.
+- State of the app and what to do next: `SPEC.md`. How its features behave:
+  `spec/`, one file per area.
 - Signs in with email, and with Apple on iOS and macOS (the Runners'
   entitlements).
 - Starts with Settings (from Home): Help & feedback (`forge_support`) and

@@ -93,7 +93,7 @@
 
 ## Feature loop
 
-This loop is for code features. A feature whose notes in `SPEC.md` define
+This loop is for code features. A feature whose notes define
 their own procedure (content batches, for example) follows that procedure.
 
 Take the first unticked feature in `SPEC.md`, plus every later unticked one
@@ -120,8 +120,7 @@ empty only when nothing independent is left, and say so. For each feature:
    one or two files rest on their own checks and CI.
 4. Run the app on the simulator and exercise the feature, including the
    failure and empty states.
-5. Tick the feature in `SPEC.md` and bring its Now block and Open list up
-   to date in the same branch, open the PR with auto-merge on and move to
+5. Tick the feature in `SPEC.md` in the same branch, open the PR with auto-merge on and move to
    the next feature without waiting for CI. A red CI comes back to this
    slot first.
 
@@ -132,25 +131,27 @@ A bug that survives two fix attempts goes back to the Architect.
 
 ## Changing a Forge package
 
-Edit, run `tools/check.sh <package>`, PR to this repo, then
-tag `vX.Y.Z` on main and write the tag's GitHub release notes (`gh release
-edit vX.Y.Z --notes`): what changed, and under "Upgrade" every change an app
-must make, with its steps. An upgrade reads the notes of every tag it
-passes (`gh release view`); upgrade steps live nowhere else. Apps pin the tag's commit and upgrade deliberately by
-changing the `ref` of every forge package, in the app and its `widgetbook/`,
-to the new tag's commit (`git rev-list -n1 vX.Y.Z`). While a package and an
+Edit, run `tools/check.sh <package>` and open a PR to this repo. Its
+description says what changed and, under "## Upgrade", every change an app
+must make, with its steps. Once it merges, the Release workflow tags the next
+version with that description as its notes; nobody tags by hand.
+
+An app upgrades deliberately: `tools/pin_forge.sh <app dir>` moves every
+forge package, the app's `widgetbook/` and its `functions/` to the latest
+release and prints the notes of each one it passes, whose Upgrade parts are
+then the app's to do. A change the app does not need waits for the next
+upgrade: no PR only to move the pin. While a package and an
 app are developed together, point the app and its `widgetbook/` at the local
 copy with a gitignored `pubspec_overrides.yaml` (`dependency_overrides` with
-a `path` to `packages/<name>`); merge and tag the package before the app PR
-that needs it. When several app features change Forge at once they share that
+a `path` to `packages/<name>`); merge the package and let it be released before the
+app PR that needs it. When several app features change Forge at once they share that
 pin: test them from one integration branch and land them as one app PR.
 
 Cloud Functions shared by apps live in `forge_functions`, an npm package
-(TypeScript) that each app's `functions/` configures and exports. Every `v*`
-tag's release carries it as `forge_functions-X.Y.Z.tgz`; apps depend on that
-asset's URL in `functions/package.json`. An upgrade is a new URL and `npm
-install`. Developed together, the app points at `file:` the local package
+(TypeScript) that each app's `functions/` configures and exports. Every
+release carries it as `forge_functions-X.Y.Z.tgz`; apps depend on that
+asset's URL in `functions/package.json`. Developed together, the app points at `file:` the local package
 (built first) with `install-links=true` in `functions/.npmrc`, so one copy
 of `firebase-admin` and `firebase-functions` is loaded. That pin is in the
-committed `package.json` and lock: before the app PR, set the tag's asset
-URL again and run `npm install` to regenerate the lock.
+committed `package.json` and lock: before the app PR, run
+`tools/pin_forge.sh` to set the release's URL again.
