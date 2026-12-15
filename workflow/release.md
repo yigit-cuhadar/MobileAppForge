@@ -65,6 +65,16 @@ the splash screen. Check an install with `devicectl device info apps
    build's commit.
 2. Processing takes about 15 minutes. Then delete the build files as above.
 
+A version's store entries go in through the API from the app's `store/`
+files, each tool with `--dry-run` first: `tools/asc_listing.py` (names,
+subtitles, descriptions, keywords, URLs), `tools/asc_screenshots.py`,
+`tools/asc_subscriptions.py` (the subscriptions' names from the app's ARB
+plan labels and their description per locale) and `tools/asc_app_info.py`
+(categories and the age rating answers, from
+`store/app_store_app_info.json`). App Privacy has no API: the owner
+answers it on the website (the app's page › App Privacy), from
+`store/app_store_declarations.txt`.
+
 Submitting a version for review: price, content rights, review notes and the
 build can be set through the App Store Connect API, but the regulated
 medical device declaration and attaching an app's first subscriptions to the
