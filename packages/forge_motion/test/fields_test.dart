@@ -431,64 +431,45 @@ void main() {
       // Every key but the last held a moment, so the clip rests on it: a
       // foot that steps arrives at the ankle its key recorded.
       final spec = recipe('walk_forward');
-      final keys = [
-        for (final key
-            in (spec['keys']! as List<Object?>).cast<List<Object?>>())
-          (key[0]! as num, key[1]! as String),
-      ];
+      final keys = _keys(spec);
       final held = [
         for (final (k, (t, name)) in keys.indexed) ...[
           (2 * t, name),
           if (k < keys.length - 1) (2 * t + 0.1, name),
         ],
       ];
-      final poses = spec['poses']! as Map<String, Object?>;
-      final motion = Motion(
-        rig: rig,
-        kits: kits,
-        recipe: spec
-          ..['keys'] = [
-            for (final (t, name) in held) [t, name],
-          ],
-      );
-      final loop = motion.duration.inMicroseconds / 1e6;
-      final ankle =
-          (rigJson['bone_heads']! as List<Object?>)[rig.bones.indexOf(
-            'foot_L',
-          )];
-      final ankleHeight = ((ankle! as List<Object?>)[2]! as num).toDouble();
-      final out = Float32List(motion.jointCount * 12);
+      spec['keys'] = [
+        for (final (t, name) in held) [t, name],
+      ];
+      final motion = Motion(rig: rig, kits: kits, recipe: spec);
       // The last key is the end of the loop, which wraps to its start.
       for (final (t, name) in held.take(held.length - 1)) {
-        motion.sample(seconds(t), out);
-        final pose = poses[name]! as Map<String, Object?>;
-        for (final side in ['L', 'R']) {
-          final foot = pose['foot_$side']! as Map<String, Object?>;
-          final asked = switch (foot) {
-            {'at': [num x, num y]} => Vector3(
-              x.toDouble(),
-              y.toDouble(),
-              ankleHeight,
-            ),
-            {'pos': [num x, num y, num z]} => Vector3(
-              x.toDouble(),
-              y.toDouble(),
-              z.toDouble(),
-            ),
-            _ => throw StateError('foot_$side of $name'),
-          };
-          final floor = t / loop;
-          final want = inFile(
-            asked - Vector3(travel[0] * floor, travel[1] * floor, 0),
-          );
-          final bone = rig.bones.indexOf('foot_$side');
-          expect(
-            moved(out, bone, heads[bone]),
-            _near(want, 0.005 / metres),
-            reason: 'foot_$side at $t s',
-          );
-        }
+        expect(_drift(motion, spec, t), lessThan(0.005), reason: name);
       }
+    });
+
+    test('keeps its feet on the floor at the seam: it does not ease there', () {
+      // walk_forward rests on no key, so its poses move as evenly as its
+      // floor: at every frame each foot is where its two keys put it, the
+      // same way through them as the floor is (within the few millimetres a
+      // swinging foot keeps off the chord, keeping the leg's stretch).
+      final spec = recipe('walk_forward');
+      for (var f = 0; f < 2.8 * 60; f++) {
+        expect(_drift(walks, spec, f / 60), lessThan(0.005), reason: '$f');
+      }
+    });
+
+    test('still eases out of a key it holds at the seam', () {
+      // The first key held: the clip rests there, so a moment after the
+      // hold it has barely left the first pose while the floor moves on.
+      final spec = recipe('walk_forward');
+      final keys = _keys(spec);
+      spec['keys'] = [
+        [0, keys.first.$2],
+        for (final (t, name) in keys) [t + 0.2, name],
+      ];
+      final motion = Motion(rig: rig, kits: kits, recipe: spec);
+      expect(_drift(motion, spec, 0.4), greaterThan(0.01));
     });
 
     test('is at least 0.25 m a loop', () {
@@ -638,4 +619,58 @@ void main() {
       expect(step(0.3), closeTo(0.3, 1e-9));
     });
   });
+}
+
+/// The keys of [spec] as (seconds, pose name).
+List<(double, String)> _keys(Map<String, Object?> spec) => [
+  for (final key in (spec['keys']! as List<Object?>).cast<List<Object?>>())
+    ((key[0]! as num).toDouble(), key[1]! as String),
+];
+
+/// How far, in metres, an ankle of [motion] at [t] seconds is from where the
+/// keys either side put it on the floor: the ankle each asks for, blended as
+/// far as the floor has moved between them (the recipe's `travel`), and the
+/// floor moved back under the body by then.
+double _drift(Motion motion, Map<String, Object?> spec, double t) {
+  final keys = _keys(spec);
+  final poses = spec['poses']! as Map<String, Object?>;
+  final travel = Vector2.array([
+    for (final v in spec['travel']! as List<Object?>) (v! as num).toDouble(),
+  ]);
+  final ankleHeight =
+      (((rigJson['bone_heads']! as List<Object?>)[rig.bones.indexOf('foot_L')]!
+                  as List<Object?>)[2]!
+              as num)
+          .toDouble();
+  Vector3 asked(String name, String side) => switch ((poses[name]!
+      as Map<String, Object?>)['foot_$side']) {
+    {'at': [num x, num y]} => Vector3(x.toDouble(), y.toDouble(), ankleHeight),
+    {'pos': [num x, num y, num z]} => Vector3(
+      x.toDouble(),
+      y.toDouble(),
+      z.toDouble(),
+    ),
+    _ => throw StateError('foot_$side of $name'),
+  };
+
+  var k = 0;
+  while (k < keys.length - 2 && t > keys[k + 1].$1) {
+    k++;
+  }
+  final (t0, from) = keys[k];
+  final (t1, to) = keys[k + 1];
+  final between = (t - t0) / (t1 - t0);
+  final floor = travel * (t / keys.last.$1);
+  final out = Float32List(motion.jointCount * 12);
+  motion.sample(seconds(t), out);
+  var drift = 0.0;
+  for (final side in ['L', 'R']) {
+    final want = Vector3.zero();
+    Vector3.mix(asked(from, side), asked(to, side), between, want);
+    want.sub(Vector3(floor.x, floor.y, 0));
+    final bone = rig.bones.indexOf('foot_$side');
+    final at = moved(out, bone, heads[bone]);
+    drift = math.max(drift, (at - inFile(want)).length * metres);
+  }
+  return drift;
 }

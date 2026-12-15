@@ -346,35 +346,56 @@ def pose_at(keys, time, travel=None):
     """The pose at `time` seconds from [(time, normalized pose), ...], moved
     `travel` metres per loop over the floor (see `on_floor`).
 
-    The motion eases in and out only where it rests: at the first and last
-    key, at a key that holds (the same pose as its neighbour) and where it
-    turns back (the poses before and after are the same). It passes through
-    every other key at speed, so a mid pose shapes the path without a stop.
-    The same pose is the same object; `keyed` makes the keys.
+    The motion eases in and out only where it rests: at a key that holds
+    (the same pose as its neighbour), where it turns back (the poses before
+    and after are the same) and, unless it travels, at the first and last
+    key. It passes through every other key at speed, so a mid pose shapes
+    the path without a stop. The same pose is the same object; `keyed` makes
+    the keys.
+
+    A clip that travels loops on: its last key is its first one lap on, so
+    keys are counted round the loop and it rests at the seam only where a
+    key next to the seam holds. Resting on no key, it moves evenly, as its
+    floor does.
 
     The pose's `values` come out as (values of the key before, of the key
     after, how far between): each kit fills in its own before blending.
     """
-    last, clock = len(keys) - 1, time
+    last, clock, loop = len(keys) - 1, time, keys[-1][0]
 
     def rests(k):
-        if k in (0, last):
-            return True
+        if not travel:
+            if k in (0, last):
+                return True
+        else:
+            k %= last
+            if k == 0:
+                return keys[0][1] is keys[1][1] or keys[last - 1][1] is keys[last][1]
         before, here, after = keys[k - 1][1], keys[k][1], keys[k + 1][1]
         return here is before or here is after or before is after
+
+    def time_of(k):
+        lap = k // last
+        return keys[k - lap * last][0] + lap * loop
 
     k = 0
     while k < last - 1 and time > keys[k + 1][0]:
         k += 1
-    a, b = k, k + 1
-    while not rests(a):
-        a -= 1
-    while not rests(b):
-        b += 1
-    t0, t1 = keys[a][0], keys[b][0]
-    time = t0 + (t1 - t0) * ease(min(max((time - t0) / (t1 - t0), 0.0), 1.0))
-    k = a
-    while k < b - 1 and time > keys[k + 1][0]:
+    first = 0
+    if not travel or any(rests(j) for j in range(last)):
+        a, b = k, k + 1
+        while not rests(a):
+            a -= 1
+        while not rests(b):
+            b += 1
+        t0, t1 = time_of(a), time_of(b)
+        time = t0 + (t1 - t0) * ease(min(max((time - t0) / (t1 - t0), 0.0), 1.0))
+        first = a
+    # Eased across the seam, the poses are a lap off the floor.
+    lap = time // loop if travel else 0
+    time -= lap * loop
+    k = max(first, 0) if lap == 0 else 0
+    while k < last - 1 and time > keys[k + 1][0]:
         k += 1
     (t0, a), (t1, b) = keys[k], keys[k + 1]
     for side, _ in SIDES:
@@ -406,7 +427,7 @@ def pose_at(keys, time, travel=None):
         here, there = a[f"foot_{side}"], b[f"foot_{side}"]
         if "at" in here or np.array_equal(here["pos"], there["pos"]):
             pose[f"foot_{side}"]["reach"] = None
-    return on_floor(pose, np.asarray(travel, float) * clock / keys[-1][0]) if travel else pose
+    return on_floor(pose, np.asarray(travel, float) * (clock / loop - lap)) if travel else pose
 
 
 def thumb(hand):

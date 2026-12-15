@@ -121,7 +121,8 @@
 /// Motion eases in and out only where it rests: at the first and last key,
 /// at a hold and where it turns back (the same pose before and after a key).
 /// It passes through any other key at speed, so a mid pose shapes the path
-/// without a stop. A hand moving between two keys keeps the arm's stretch (a
+/// without a stop. A recipe with `travel` is the exception at its seam (see
+/// Travel). A hand moving between two keys keeps the arm's stretch (a
 /// straight arm swings straight, not along the chord); a hand at the same
 /// `pos` in both keys stays where it is. A thumb given in one of two keys
 /// turns from the other's default. A pose's `values` blend as the pose does.
@@ -139,10 +140,12 @@
 /// an even speed: at `t` of a loop of `T` seconds a floor point `q` is
 /// drawn at `q - travel * t / T`. So a standing foot stays put on the
 /// floor, and the last key puts every foot `travel` further on than the
-/// first. The floor shows marks across the travel, `|travel| / n` apart (n
-/// the nearest whole number to `|travel| / 0.5 m`, at least 1), moving with
-/// it and cut to the floor disc; the disc, the shadow and fixed gear points
-/// stay with the body.
+/// first. Its loop runs on through the seam: the first and last key rest
+/// only when a key next to them holds, and a clip resting on no key moves
+/// evenly, as the floor does, so the feet keep pace with it. The floor shows
+/// marks across the travel, `|travel| / n` apart (n the nearest whole number
+/// to `|travel| / 0.5 m`, at least 1), moving with it and cut to the floor
+/// disc; the disc, the shadow and fixed gear points stay with the body.
 ///
 /// ### Kits
 ///
