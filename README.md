@@ -76,12 +76,12 @@ any tool can run it.
 
 ## The packages
 
-29 packages, each with its own tests. Whatever is not specific to one app's
+30 packages, each with its own tests. Whatever is not specific to one app's
 product is built here from the start, so the next app gets it for free.
 
 | Area | Packages |
 |---|---|
-| **Foundation** | `forge_core` (results, use cases, DI) · `forge_ui` (theme engine and widgets) · `forge_firebase` (bootstrap, consent-driven telemetry, Firestore access) · `forge_device` |
+| **Foundation** | `forge_core` (results, use cases, DI) · `forge_ui` (theme engine and widgets) · `forge_firebase` (bootstrap, consent-driven telemetry, Firestore access) · `forge_analytics` (screen views, sign-up and login) · `forge_device` |
 | **Accounts** | `forge_auth` (email, Google, Apple, guests) · `forge_account` (consent, account deletion) · `forge_support` (feedback and its inbox) |
 | **Money and growth** | `forge_purchases` (subscriptions through RevenueCat) · `forge_review` · `forge_app_gate` (forced updates, maintenance) · `forge_remote_config` |
 | **Notifications** | `forge_notifications` (local) · `forge_messaging` (push, device registry) · `forge_live_activity` (iOS Live Activities from Dart) |

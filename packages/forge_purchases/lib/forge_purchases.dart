@@ -62,7 +62,8 @@
 /// it. [HardPaywallGate] shows such a paywall on every app open until the
 /// user is entitled. [paywallMomentDue] and [paywallDueEvery] decide the
 /// moments the app offers the paywall by itself; [TrackedPaywallCubit]
-/// reports views, purchases and restores for the app to log,
+/// reports views, purchases and restores, and those that failed
+/// ([PurchaseMiss]), for the app to log,
 /// [TrackPaywallImpression] tells the store setup that an app-built paywall
 /// showed its offering (once per showing, after the offering loaded; a
 /// RevenueCat Experiment counts such a paywall's views only so), and
