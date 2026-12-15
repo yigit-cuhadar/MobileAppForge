@@ -87,6 +87,13 @@ key), and the queue starts again:
    version), then `PATCH` it with `submitted: true`. A
    `subscriptionSubmissions` POST fails here with "no pending version".
 
+A rejected version is sent again after its fix is uploaded: set the new
+build through the API as in step 3 above, then on the website open the
+version page, press Update Review and Continue, and on its submission
+(App Review) press Resubmit to App Review. The API's `submitted: true` on
+the rejected submission answers "Version is not ready to be submitted"
+until Update Review has run.
+
 ## Google Play
 
 An app's upload key is made once, straight into the Keychain:
