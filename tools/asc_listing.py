@@ -185,6 +185,10 @@ def main():
         if info_attrs:
             upsert("appInfoLocalizations", "appInfo", info["id"], info_locs, locale, info_attrs, dry)
         if version_attrs:
+            # Creating the app info's localization creates the version's too.
+            if not dry and locale not in version_locs:
+                version_locs = {l["attributes"]["locale"]: l for l in call(
+                    "GET", f"/v1/appStoreVersions/{version['id']}/appStoreVersionLocalizations?limit=50")["data"]}
             upsert("appStoreVersionLocalizations", "appStoreVersion", version["id"],
                    version_locs, locale, version_attrs, dry)
 
