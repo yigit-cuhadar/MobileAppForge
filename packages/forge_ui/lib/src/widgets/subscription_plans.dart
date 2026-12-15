@@ -48,7 +48,9 @@ class SubscriptionPlan {
   final String name;
 
   /// "$59.99 / year" in rows (at the row's end) and single, "$59.99" in
-  /// tiles.
+  /// tiles: the amount billed. Every layout draws it as the plan's most
+  /// conspicuous price, larger and darker than [detail], [tag] and
+  /// [offer], as the App Store's guideline 3.1.2(c) requires.
   final String price;
 
   /// The full renewal terms under the main button while this plan is
@@ -656,7 +658,7 @@ class _PlanBox extends StatelessWidget {
                   style: text.titleLarge!.copyWith(
                     fontSize: 19,
                     height: 24 / 19,
-                    color: colors.inkMuted,
+                    color: colors.ink,
                   ),
                 ),
                 if (detail != null) Text(detail, style: muted),
@@ -701,8 +703,8 @@ class _PlanBox extends StatelessWidget {
                     plan.price,
                     textAlign: TextAlign.end,
                     style: style.data.copyWith(
-                      fontSize: 13,
-                      height: 18 / 13,
+                      fontSize: 17,
+                      height: 22 / 17,
                       color: colors.ink,
                     ),
                   ),

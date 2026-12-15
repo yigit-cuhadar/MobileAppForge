@@ -141,6 +141,21 @@ void main() {
     });
   }
 
+  for (final layout in SubscriptionLayout.values) {
+    testWidgets('${layout.name}: the billed amount is the largest price', (
+      tester,
+    ) async {
+      await pump(tester, paywall([], layout: layout));
+      final price = tester.widget<Text>(find.text('[YEARLY PRICE] / year'));
+      final detail = tester.widget<Text>(find.text('7 days free'));
+      final ink = ForgeStyle.of(
+        tester.element(find.text('[YEARLY PRICE] / year')),
+      ).colors.ink;
+      expect(price.style!.fontSize, greaterThan(detail.style!.fontSize!));
+      expect(price.style!.color, ink);
+    });
+  }
+
   testWidgets('a message in place of the plans hides the timeline', (
     tester,
   ) async {
