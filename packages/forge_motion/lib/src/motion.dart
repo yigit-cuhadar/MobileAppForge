@@ -327,17 +327,40 @@ class Motion {
     }
   }
 
-  /// Whether the motion comes to rest at key [k]: the first and the last
-  /// key, a key that holds (the same pose as its neighbour) and one where
-  /// the motion turns back (the same pose before and after). It passes
-  /// through every other key at speed, so a mid pose shapes the path without
-  /// a stop.
-  bool _rests(int k) =>
-      k == 0 ||
-      k == _poses.length - 1 ||
-      identical(_poses[k], _poses[k - 1]) ||
-      identical(_poses[k], _poses[k + 1]) ||
-      identical(_poses[k - 1], _poses[k + 1]);
+  /// Whether the motion comes to rest at key [k]: a key that holds (the
+  /// same pose as its neighbour), one where the motion turns back (the same
+  /// pose before and after) and, unless the clip travels, the first and the
+  /// last key. It passes through every other key at speed, so a mid pose
+  /// shapes the path without a stop.
+  ///
+  /// A clip that travels loops on: its last key is its first one lap on, and
+  /// [k] counts keys round that loop, below 0 and past the last too. It
+  /// rests at the seam only where a key next to the seam holds.
+  bool _rests(int k) {
+    final last = _poses.length - 1;
+    if (_travel == null) {
+      if (k == 0 || k == last) return true;
+    } else {
+      k %= last;
+      if (k == 0) {
+        return identical(_poses[0], _poses[1]) ||
+            identical(_poses[last - 1], _poses[last]);
+      }
+    }
+    return identical(_poses[k], _poses[k - 1]) ||
+        identical(_poses[k], _poses[k + 1]) ||
+        identical(_poses[k - 1], _poses[k + 1]);
+  }
+
+  late final _eases =
+      _travel == null || Iterable<int>.generate(_poses.length - 1).any(_rests);
+
+  /// The time of key [k], counted as [_rests] counts them.
+  double _timeOf(int k) {
+    final last = _poses.length - 1;
+    final lap = (k / last).floor();
+    return _times[k - lap * last] + lap * _times.last;
+  }
 
   void _solve(Duration time) {
     final micros = time.inMicroseconds % _durationMicros;
@@ -347,25 +370,32 @@ class Motion {
     while (k < _times.length - 2 && seconds > _times[k + 1]) {
       k++;
     }
-    var from = k, to = k + 1;
-    while (!_rests(from)) {
-      from--;
+    // Where the poses are, eased between the keys it rests on; a clip that
+    // travels and rests on none moves evenly, as its floor does.
+    var eased = seconds, first = 0;
+    if (_eases) {
+      var from = k, to = k + 1;
+      while (!_rests(from)) {
+        from--;
+      }
+      while (!_rests(to)) {
+        to++;
+      }
+      final start = _timeOf(from), span = _timeOf(to) - start;
+      eased = start + span * ease(((seconds - start) / span).clamp(0.0, 1.0));
+      first = from;
     }
-    while (!_rests(to)) {
-      to++;
-    }
-    final span = _times[to] - _times[from];
-    final eased =
-        _times[from] +
-        span * ease(((seconds - _times[from]) / span).clamp(0.0, 1.0));
-    k = from;
-    while (k < to - 1 && eased > _times[k + 1]) {
+    // Eased across the seam, the poses are a lap off the floor.
+    final lap = _travel == null ? 0 : (eased / _times.last).floor();
+    eased -= lap * _times.last;
+    k = lap == 0 ? math.max(first, 0) : 0;
+    while (k < _times.length - 2 && eased > _times[k + 1]) {
       k++;
     }
     final t = (eased - _times[k]) / (_times[k + 1] - _times[k]);
     _pose.setLerp(_poses[k], _poses[k + 1], t);
     if (_travel case final travel?) {
-      final loop = micros / _durationMicros;
+      final loop = micros / _durationMicros - lap;
       _pose.shiftFeet(travel.x * loop, travel.y * loop);
     }
     _gear.blend(_poses[k], _poses[k + 1], t);
