@@ -37,7 +37,7 @@ app="$forge/apps/$name"
 
 # Without --local, the packages come from the latest tag. Checked before
 # anything is created: a shallow clone (CI) has no tags, and a new tag's
-# forge_functions asset appears only once functions_release has run.
+# forge_functions asset appears only once the Release workflow has run.
 if ! $local; then
   tag="$(git -C "$forge" describe --tags --abbrev=0)" ||
     { echo "no forge tag found; fetch the tags or use --local" >&2; exit 1; }
@@ -48,7 +48,7 @@ if ! $local; then
   asset="https://github.com/yigit-cuhadar/MobileAppForge/releases/download/$tag/forge_functions-${tag#v}.tgz"
   if $functions && ! curl -fsIL -o /dev/null "$asset"; then
     echo "tag $tag has no forge_functions asset yet ($asset); wait for the" \
-      "functions_release workflow or use --local" >&2
+      "Release workflow or use --local" >&2
     exit 1
   fi
 fi

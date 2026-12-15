@@ -1,0 +1,52 @@
+name: Release
+# Tags every package change that reaches main as the next minor version. The
+# release's notes are the merged PRs' descriptions, so an "## Upgrade" part
+# in a PR is what apps read (tools/pin_forge.sh prints it); its asset is
+# forge_functions as an npm tarball, which apps depend on by URL.
+on:
+  push:
+    branches: [main]
+    paths: ["packages/**", "!packages/**/test/**"]
+  workflow_dispatch:
+# A waiting run may be dropped for a newer one, whose notes then cover both.
+concurrency:
+  group: release
+permissions:
+  contents: write
+  pull-requests: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: packages/forge_functions/package-lock.json
+      - name: Version and notes
+        id: next
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release_notes.py "$RUNNER_TEMP/notes.md" >> "$GITHUB_OUTPUT"
+      - name: Pack forge_functions
+        if: steps.next.outputs.tag != ''
+        working-directory: packages/forge_functions
+        run: |
+          npm ci
+          npm test
+          npm version --no-git-tag-version "${TAG#v}"
+          npm pack
+        env:
+          TAG: ${{ steps.next.outputs.tag }}
+      - name: Tag and release
+        if: steps.next.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.next.outputs.tag }}
+        run: |
+          gh release create "$TAG" packages/forge_functions/forge_functions-*.tgz \
+            --target "$GITHUB_SHA" --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
