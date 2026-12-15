@@ -28,6 +28,7 @@ const recipes = [
   'turn_round',
   'walk_forward',
   'ring_on_strap',
+  'toss_and_catch',
 ];
 
 Duration seconds(num value) => Duration(microseconds: (value * 1e6).round());

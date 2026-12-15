@@ -185,7 +185,11 @@
 ///   `thigh_L`, `[0, 0, -0.2]` is 20 cm down the thigh from the hip;
 /// - `{"at": [x, y, z], "with": mover}`: a kit point moved by that mover;
 /// - `{"between": [point, point], "t": fraction}`: from the first toward the
-///   second, past it above 1;
+///   second, past it above 1. A `t` the poses key lets gear leave the body:
+///   a ball between `{"grips": [0, 0, 0]}` and `["$bx", "$by", "$bz"]` by
+///   `"$free"` is held while a pose keys `free` 0 and flies where the poses
+///   key `bx`, `by`, `bz` while it is 1 (a fixed point stays with the body
+///   under `travel`);
 /// - `{"turn": point, "about": [point a, point b], "by": degrees}`: turned
 ///   about the line from a to b, right-handed (counter-clockwise seen from
 ///   b): a kettlebell flipping onto the forearm, a jump rope's arc;
@@ -206,8 +210,9 @@
 /// `tool/validate.py` refuses a `rel` outside the trunk, fewer than two keys,
 /// times that do not rise and a dropped knee as well, and checks the rest
 /// before anything ships: statuses and
-/// notes; fields no pose or use may have; a value a pose sets that no kit of
-/// the recipe declares as a number; that keys start at 0 and end on the first
+/// notes; fields no pose or use may have; a `"$name"` in a kit that the kit
+/// does not declare; a value a pose sets that no kit of the recipe declares
+/// as a number; that keys start at 0 and end on the first
 /// pose; that every mistake line is animated or says why not; and, solved on
 /// each body's rig, that every hand and foot reaches its target within
 /// 0.5 cm, no box goes under the floor, every piece has a size at the first
