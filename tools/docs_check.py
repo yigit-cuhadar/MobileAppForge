@@ -3,24 +3,24 @@
 
   tools/docs_check.py [<repo root>] [--rules <the forge's AGENTS.md>]
 
-Reads the docs agents work from (AGENTS.md, SPEC.md, README.md, workflow/,
-design/decisions.md, .claude/agents/, template/) and fails on:
+Reads the docs agents work from (AGENTS.md, SPEC.md, spec/, README.md,
+workflow/, design/decisions.md, .claude/agents/, template/) and fails on:
 - a backticked path whose first folder exists in the repo but which does
   not, unless git ignores it (a rename or deletion the docs missed);
 - a section reference such as `Feature notes › Workout` or
   `workflow/build.md › Changing a Forge package` whose parts are not a
   heading or a bold label of that file (the first part is a `##` heading of
   the file, or a file name);
-- a date after today;
+- a doc over its size limit (LIMITS): agents read these whole, so what is
+  settled is cut from them;
 - a `.md` file in git that the Markdown table of the forge's AGENTS.md does
-  not list (an app passes that file with `--rules`);
+  not list (`--rules`, else this forge's own);
 - in the forge, a package under packages/ that README.md does not name, or
   whose main file (`lib/<package>.dart`, `src/index.ts`) does not open with
   a doc comment of at least 8 lines: what it gives an app, how an app wires
   it up, its main pieces and any setup outside the code.
 """
 
-import datetime
 import fnmatch
 import glob
 import os
@@ -35,12 +35,16 @@ if "--rules" in args:
     RULES = args[i + 1]
     del args[i:i + 2]
 ROOT = os.path.abspath(args[0] if args else ".")
-RULES = RULES or os.path.join(ROOT, "AGENTS.md")
+# CI pipes this script in and passes --rules; run as a file, it sits in the forge.
+RULES = RULES or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "AGENTS.md")
 DOCS = ["AGENTS.md", "SPEC.md", "README.md", "design/decisions.md",
         "template/AGENTS.md", "template/SPEC.md"]
+DOCS += sorted(glob.glob("spec/*.md", root_dir=ROOT))
 DOCS += sorted(glob.glob("workflow/*.md", root_dir=ROOT))
 DOCS += sorted(glob.glob(".claude/agents/*.md", root_dir=ROOT))
-TODAY = datetime.date.today()
+# Words: a file, or one `##` section of it.
+LIMITS = [("AGENTS.md", None, 2300), ("SPEC.md", None, 5000),
+          ("SPEC.md", "Now", 400), ("spec/*.md", None, 4000)]
 SKIP_PATH = re.compile(r"[\s<>*{}…$|\"'=]|\.\.\.")
 errors = []
 
@@ -131,15 +135,19 @@ def header_lines(text):
     return count
 
 
-def check_dates(rel, text):
-    for m in re.finditer(r"\b(20\d\d)-(\d\d)-(\d\d)\b", text):
-        try:
-            d = datetime.date(*map(int, m.groups()))
-        except ValueError:
-            errors.append(f"{rel}: {m.group(0)} is not a date")
+def check_size(rel, text):
+    for pattern, section, limit in LIMITS:
+        if not fnmatch.fnmatch(rel, pattern):
             continue
-        if d > TODAY:
-            errors.append(f"{rel}: {m.group(0)} is after today")
+        part = text
+        if section:
+            found = re.search(rf"^## {section}$(.*?)(?=^## |\Z)", text, re.M | re.S)
+            part = found.group(1) if found else ""
+        words = len(part.split())
+        if words > limit:
+            where = f"{rel} › {section}" if section else rel
+            errors.append(f"{where}: {words} words, over its limit of {limit};"
+                          " cut what is settled")
 
 
 for rel in DOCS:
@@ -148,7 +156,7 @@ for rel in DOCS:
     text = read(rel)
     check_paths(rel, text)
     check_refs(rel, text)
-    check_dates(rel, text)
+    check_size(rel, text)
 
 if os.path.isdir(os.path.join(ROOT, "packages")) and os.path.exists(os.path.join(ROOT, "README.md")):
     readme = read("README.md")

@@ -1,10 +1,11 @@
 # {{APP_NAME}}
 
-The app's state. Any agent, in any tool, resumes from here: read Now and
-Open, then only the sections they point to.
+The app's state today. Any agent, in any tool, resumes from here: read Now
+and Open, then only what they point to. How each feature behaves is in
+`spec/`, one file per area. No history here: git has it.
 
 ## Now
-<!-- 10-15 lines, kept true with every change: the date; where the app stands; the next three things to do, each pointing at its section; what waits on the owner; what waits outside. -->
+<!-- Up to 15 lines: where the app stands; the next three things to do; what waits on the owner; what waits outside. -->
 
 ## Product
 <!-- Purpose, audience, the core loop in 2-3 sentences. -->
@@ -21,7 +22,7 @@ Open, then only the sections they point to.
 - [ ] 
 
 ## Open
-<!-- Every open item exactly once, one to three lines, pointing at its Feature notes section. Remove when done. -->
+<!-- Every open item exactly once, one to three lines: what is left, and the `spec/` file it belongs to. Delete it when done. -->
 
 ### An agent can do now
 
@@ -29,18 +30,8 @@ Open, then only the sections they point to.
 
 ### Waits outside
 
-Reference: read only what the work at hand needs.
-
 ## Operations
 <!-- Run, check and deploy commands per target; the names of the secrets and where each lives; local prerequisites. Methods are in the forge's workflow/release.md. -->
 
-## Data model
-<!-- Firestore collections: path, fields, who can read/write. The template starts with:
-- `users/{uid}`: `settings.analyticsConsent` (bool); owner reads and writes.
-- `users/{uid}/feedback/{id}`: forge_support's message; owner creates only. -->
-
 ## Design
-<!-- The studio links and the rules the studio does not show. Each batch's picks go in design/decisions.md (workflow/design.md). Never how things look. -->
-
-## Feature notes
-<!-- How each feature behaves where the code does not make it obvious, one `###` area per feature group; keep it true when the feature changes. -->
+<!-- The rules neither the code nor a drawing shows. Each batch's picks go in design/decisions.md (workflow/design.md). -->

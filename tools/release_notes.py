@@ -3,9 +3,10 @@
 
   tools/release_notes.py <notes file>
 
-Writes the notes of every commit since the last tag that changed a package:
+Writes the notes of every commit since the last tag that changed a package,
+the rules or a check apps run:
 its merged PR's title and description (the commit's own message when it came
-without a PR). Prints `tag=vX.Y.0`, or nothing when no package changed. Needs
+without a PR). Prints `tag=vX.Y.0`, or nothing when there is none. Needs
 `gh` and the full history with its tags.
 """
 
@@ -21,7 +22,8 @@ def run(*args):
 
 last = run("git", "describe", "--tags", "--abbrev=0", "--match", "v*")
 commits = run("git", "log", "--reverse", "--format=%H", f"{last}..HEAD", "--",
-              "packages").split()
+              "packages", "AGENTS.md", "tools/docs_check.py",
+              "tools/arb_check.py").split()
 if not commits:
     sys.exit()
 

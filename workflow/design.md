@@ -15,15 +15,16 @@ decision on a later feature follows the same rules whenever it comes up.
 2. **Direction**: draw two or three directions on one key screen, then the
    survivors on more screens; the pick becomes the app's studio and its theme.
 3. **Screens and components**: draw each screen and component in the studio,
-   ask what the drawing leaves open, then build it in code to match, with its
+   ask what the drawing leaves open, then build it in code, with its
    Widgetbook use cases. Presentation layer only.
 4. Add widget tests for the critical flows once the UI is stable.
 
 ## Drawing a decision, then asking
 
-The owner decides from drawings. Every design-phase question (looks, texts,
-flows, and any choice a board or an earlier answer leaves open) is drawn
-before it is asked.
+Draw a question before asking it when the answer is about looks: a new
+screen, a layout, a colour, a component. Texts, behaviour and flows are asked
+straight in the question dialog, with the wording or the steps written out in
+the options; nothing is drawn for them.
 
 - One canvas per batch: a page of phone drawings, one row per decision, rows
   in one column in the order they will be asked. It is a self-contained
@@ -54,22 +55,20 @@ before it is asked.
 
 ## Studios
 
-Each app's design lives in its studio page; MobileAppForge Studio holds the
-shared components. The page in git is the source: `design/studio.html` in
-this repo, `design/studio.html` in the app's repo. It is one self-contained
-file that opens in any browser.
+A studio is where a new look is drawn and picked. Once built, the code is
+the source and Widgetbook its catalog; the studio is not redrawn to follow
+it. Redraw a card only when it is the starting point of a new decision. The
+pages are `design/studio.html` here for the shared components and
+`design/studio.html` in the app's repo, each one self-contained file that
+opens in any browser.
 
 - Change a studio by editing the page's data (`<script id="data">`, one
   long line of JSON: edit it by script, never by hand).
   `tools/studio_check.py <page> --list` names the components and screens,
   `--get <name>` prints one item's `html` and `--set <name> <file>` replaces
-  it; then run the check (`--fix` rebuilds the lists below) and commit. The claude.ai link of a studio (in the app's SPEC under Design) is
-  a published copy for the owner to open anywhere: a Claude session
-  republishes the file to it in the same change; another tool says in its
-  report that the link is behind. The link belongs to the Claude account
-  that published it; a session on another account publishes the file as
-  its own artifact and replaces the link (`AGENTS.md` › Where things are
-  written).
+  it; then run the check (`--fix` rebuilds the lists below) and commit. A
+  claude.ai link to a studio is only a published copy (`AGENTS.md` › Where
+  things are written).
 - Each thing is drawn once. A Forge component is drawn only in MobileAppForge
   Studio; an app's studio lists the Forge components it uses with their
   screens and links each to its card. A screen is a screen board, not also a
@@ -91,7 +90,7 @@ file that opens in any browser.
 ## Widgetbook
 
 Every component built in code has Widgetbook use cases for the forms and
-states on its studio card: a Forge component in `widgetbook/`, an app
+states it has: a Forge component in `widgetbook/`, an app
 component in `apps/<name>/widgetbook`. Use cases are `@UseCase` functions
 (widgetbook_generator); the catalog has the preset and brightness, device
 frame, text scale and 8px grid addons. Run it locally on the web
