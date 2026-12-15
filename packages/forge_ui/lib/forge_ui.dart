@@ -35,8 +35,8 @@
 /// - States: [LoadingView] (skeletons, never a spinner), [ErrorView],
 ///   [EmptyView], [WorkingView].
 /// - Data: [Chart], [MultiSeriesChart], [Sparkline], [TrendLine],
-///   [StatTile], [Progress], [NumberedSteps], [TrialTimeline],
-///   [PlanComparison].
+///   [StatTile], [UnitFigure], [ChangeTag], [Progress], [NumberedSteps],
+///   [TrialTimeline], [PlanComparison].
 /// - Whole screens: [SignInPage], [SplashScreen], [OnboardingQuestion],
 ///   [SubscriptionPlans], [PermissionPrompt]; page bodies [IntroCarousel]
 ///   (of [IntroSlide]s) and [ProgressChecklist], staged on a [HeroStage]
@@ -136,4 +136,5 @@ export 'src/widgets/tap_band.dart';
 export 'src/widgets/tip_banner.dart';
 export 'src/widgets/trend_line.dart';
 export 'src/widgets/trial_timeline.dart';
+export 'src/widgets/unit_figure.dart';
 export 'src/widgets/week_strip.dart';

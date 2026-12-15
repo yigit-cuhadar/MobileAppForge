@@ -9,6 +9,8 @@ import 'card_frame.dart';
 import 'forge_button.dart';
 import 'progress.dart';
 import 'skeleton.dart';
+import 'trend_line.dart';
+import 'unit_figure.dart';
 
 /// A figure in a tile: the SectionCard title row ([title], [detail],
 /// and, with [onTap], a chevron: the tile opens its page) with the [figure], its [unit] and
@@ -35,6 +37,7 @@ class StatTile extends StatelessWidget {
          'A tile has a caption or a change, not both.',
        ),
        _form = _Form.tile,
+       trend = null,
        message = null,
        onRetry = null,
        retryLabel = null,
@@ -51,6 +54,7 @@ class StatTile extends StatelessWidget {
   }) : subtitle = null,
        _form = _Form.figure,
        chart = null,
+       trend = null,
        title = null,
        detail = null,
        onTap = null,
@@ -75,6 +79,7 @@ class StatTile extends StatelessWidget {
   }) : subtitle = null,
        _form = _Form.compact,
        chart = null,
+       trend = null,
        title = label,
        detail = null,
        onTap = null,
@@ -97,6 +102,7 @@ class StatTile extends StatelessWidget {
   }) : subtitle = null,
        _form = _Form.change,
        chart = null,
+       trend = null,
        title = label,
        caption = fromTo,
        detail = null,
@@ -111,11 +117,60 @@ class StatTile extends StatelessWidget {
        actionLabel = null,
        onAction = null;
 
+  /// The figure a page leads with: the [label] over the [figure] and its
+  /// [unit] as a [UnitFigure], and at the right a small [TrendLine] of
+  /// [trend], oldest first, once it has two values. Not a tap target.
+  const StatTile.lead({
+    super.key,
+    required String label,
+    required String this.figure,
+    required String this.unit,
+    required List<double> this.trend,
+  }) : subtitle = null,
+       _form = _Form.lead,
+       chart = null,
+       title = label,
+       detail = null,
+       onTap = null,
+       caption = null,
+       progress = null,
+       change = null,
+       changeIsGood = null,
+       message = null,
+       onRetry = null,
+       retryLabel = null,
+       actionLabel = null,
+       onAction = null;
+
+  /// A small fact: the [label] over the [value] on one line, scaled down
+  /// rather than wrapped. Side by side in a row, facts stretch to the
+  /// tallest. Not a tap target.
+  const StatTile.fact({super.key, required String label, required String value})
+    : subtitle = null,
+      _form = _Form.fact,
+      chart = null,
+      trend = null,
+      title = label,
+      figure = value,
+      detail = null,
+      onTap = null,
+      unit = null,
+      caption = null,
+      progress = null,
+      change = null,
+      changeIsGood = null,
+      message = null,
+      onRetry = null,
+      retryLabel = null,
+      actionLabel = null,
+      onAction = null;
+
   /// A [StatTile.compact] loading: two shimmering bars.
   const StatTile.compactLoading({super.key})
     : subtitle = null,
       _form = _Form.compactLoading,
       chart = null,
+      trend = null,
       title = null,
       detail = null,
       onTap = null,
@@ -136,6 +191,7 @@ class StatTile extends StatelessWidget {
     : subtitle = null,
       _form = _Form.changeLoading,
       chart = null,
+      trend = null,
       title = null,
       detail = null,
       onTap = null,
@@ -160,6 +216,7 @@ class StatTile extends StatelessWidget {
   }) : subtitle = null,
        _form = _Form.loading,
        chart = null,
+       trend = null,
        figure = null,
        unit = null,
        caption = null,
@@ -190,6 +247,7 @@ class StatTile extends StatelessWidget {
        subtitle = null,
        _form = _Form.empty,
        chart = null,
+       trend = null,
        figure = null,
        unit = null,
        caption = null,
@@ -212,6 +270,7 @@ class StatTile extends StatelessWidget {
   }) : subtitle = null,
        _form = _Form.error,
        chart = null,
+       trend = null,
        figure = null,
        unit = null,
        caption = null,
@@ -237,6 +296,9 @@ class StatTile extends StatelessWidget {
 
   /// A small chart at the right of the figure, 140px wide.
   final Widget? chart;
+
+  /// The lead form's line, oldest first.
+  final List<double>? trend;
 
   /// Written with a true minus sign.
   final String? change;
@@ -362,6 +424,64 @@ class StatTile extends StatelessWidget {
               ),
           ],
         );
+      case _Form.lead:
+        final trend = this.trend!;
+        return CardFrame(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: Gap.md,
+              vertical: 14,
+            ),
+            child: Row(
+              spacing: Gap.md,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 2,
+                    children: [
+                      Text(title!, style: small),
+                      UnitFigure(figure!, unit: unit!),
+                    ],
+                  ),
+                ),
+                if (trend.length >= 2)
+                  SizedBox(
+                    width: _leadTrendWidth,
+                    height: _leadTrendHeight,
+                    child: TrendLine(values: trend),
+                  ),
+              ],
+            ),
+          ),
+        );
+      case _Form.fact:
+        return CardFrame(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: Gap.xs,
+              children: [
+                Text(title!, style: small),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    figure!,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: style.dataLg.copyWith(
+                      fontSize: 20,
+                      height: 26 / 20,
+                      color: colors.ink,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
       case _Form.loading:
         return _frame(
           gap: Gap.md,
@@ -409,6 +529,8 @@ class StatTile extends StatelessWidget {
   }
 
   static const double _chartWidth = 140;
+  static const double _leadTrendWidth = 124;
+  static const double _leadTrendHeight = 40;
 
   static TextStyle _figureStyle(TextTheme text, [Color? color]) =>
       text.headlineSmall!.copyWith(
@@ -480,6 +602,8 @@ class StatTile extends StatelessWidget {
 enum _Form {
   tile,
   figure,
+  lead,
+  fact,
   compact,
   change,
   compactLoading,
