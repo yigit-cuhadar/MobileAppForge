@@ -5,7 +5,9 @@
 
 Fails when an `app_<code>.arb` lacks a message the template has, has one it
 does not, or uses other placeholders in a message. A regional file
-(`app_zh_TW.arb`) overrides its language's file, so it may lack messages. Fails too when a French
+(`app_zh_TW.arb`) overrides its language's file, so it may lack messages; a
+script's file (`app_zh_Hans.arb`) is a language of its own and may not, since
+a message it lacks shows its language's file's script. Fails too when a French
 or Portuguese plural has `=1{...}` but no `one{...}`: their `one` covers 0
 as well as 1, so without it a count of 0 takes `other` ("0 jours").
 """
@@ -111,9 +113,10 @@ def main(argv):
     for path in sorted(directory.glob("app_*.arb")):
         if path.name == TEMPLATE:
             continue
-        language, _, region = path.stem[len("app_") :].partition("_")
+        language, *subtags = path.stem[len("app_") :].split("_")
         messages = load(path)
-        if not region:
+        # A script (Hans) has four letters, a region (TW, 419) two or three.
+        if not any(len(subtag) < 4 for subtag in subtags):
             for key in sorted(template.keys() - messages.keys()):
                 errors.append(f"{path.name}: missing {key}")
         for key in sorted(messages.keys() - template.keys()):
