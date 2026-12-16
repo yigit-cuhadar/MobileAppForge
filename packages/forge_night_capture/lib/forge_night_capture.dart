@@ -48,7 +48,7 @@
 ///   never deletes them: the app removes the clips it does not keep and a
 ///   night's folder with it.
 ///
-/// ## App setup (iOS 26, Swift Package Manager)
+/// ## App setup (iOS 18 and later, Swift Package Manager)
 ///
 /// `Info.plist`:
 /// - `UIBackgroundModes` with `audio`: the recording keeps the app alive
