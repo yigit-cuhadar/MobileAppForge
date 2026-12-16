@@ -6,7 +6,8 @@
 #   e.g. tools/ios_upload.sh apps/<name> apps/<name>/ios/Firebase/prod/GoogleService-Info.plist \
 #          --dart-define=REVENUECAT_IOS_KEY="$(tools/secret.sh get <app's Keychain name>)"
 #
-# An app on forge_purchases needs a non-empty REVENUECAT_IOS_KEY: without
+# An app on forge_purchases needs a non-empty REVENUECAT_IOS_KEY (a
+# --dart-define or a --dart-define-from-file): without
 # it the release build has no store and nobody can subscribe, so the
 # script refuses before building. The app's SPEC.md names its Keychain
 # entry.
@@ -22,11 +23,7 @@ secret="$(cd "$(dirname "$0")" && pwd)/secret.sh"
 cd "$app"
 
 if grep -q '^ *forge_purchases:' pubspec.yaml; then
-  has_key=false
-  for arg in "$@"; do
-    [[ "$arg" == --dart-define=REVENUECAT_IOS_KEY=?* ]] && has_key=true
-  done
-  $has_key || {
+  python3 -I "$(dirname "$secret")/dart_define_set.py" REVENUECAT_IOS_KEY "$@" || {
     echo "$(sed -n 's/^name: *//p' pubspec.yaml) uses forge_purchases: pass its RevenueCat key," >&2
     echo "  --dart-define=REVENUECAT_IOS_KEY=\"\$(tools/secret.sh get <app's Keychain name>)\"" >&2
     echo "(the app's SPEC.md names the Keychain entry). Without it the build has no store." >&2

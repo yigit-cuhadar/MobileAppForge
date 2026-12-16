@@ -6,7 +6,8 @@
 #   e.g. tools/android_upload.sh apps/<name> internal \
 #          --dart-define=REVENUECAT_ANDROID_KEY="$(tools/secret.sh get <app's Keychain name>)"
 #
-# An app on forge_purchases needs a non-empty REVENUECAT_ANDROID_KEY:
+# An app on forge_purchases needs a non-empty REVENUECAT_ANDROID_KEY (a
+# --dart-define or a --dart-define-from-file):
 # without it the release build has no store and nobody can subscribe, so
 # the script refuses before building. The app's SPEC.md names its Keychain
 # entry.
@@ -30,11 +31,7 @@ cd "$app"
 name="$(sed -n 's/^name: *//p' pubspec.yaml)"
 
 if grep -q '^ *forge_purchases:' pubspec.yaml; then
-  has_key=false
-  for arg in "$@"; do
-    [[ "$arg" == --dart-define=REVENUECAT_ANDROID_KEY=?* ]] && has_key=true
-  done
-  $has_key || {
+  python3 -I "$tools/dart_define_set.py" REVENUECAT_ANDROID_KEY "$@" || {
     echo "$name uses forge_purchases: pass its RevenueCat key," >&2
     echo "  --dart-define=REVENUECAT_ANDROID_KEY=\"\$(tools/secret.sh get <app's Keychain name>)\"" >&2
     echo "(the app's SPEC.md names the Keychain entry). Without it the build has no store." >&2
