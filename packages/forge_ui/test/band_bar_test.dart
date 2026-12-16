@@ -96,6 +96,53 @@ void main() {
     expect(widths, containsAllInOrder([240, 100]));
   });
 
+  testWidgets('right to left, the fill and ticks start at the right', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ForgeTheme.light(),
+        home: const Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 400,
+                child: BandBar(
+                  label: 'Item title',
+                  valueLabel: '[VALUE]',
+                  value: 0.6,
+                  solid: 0.25,
+                  low: 0.4,
+                  high: 0.8,
+                  fills: fills,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final boxes = find.descendant(
+      of: find.byType(BandBar),
+      matching: find.byType(DecoratedBox),
+    );
+    final colors = ForgeStyle.of(tester.element(find.byType(BandBar))).colors;
+    final ticks = find.descendant(
+      of: find.byType(BandBar),
+      matching: find.byWidgetPredicate(
+        (w) => w is Container && w.color == colors.lineStrong,
+      ),
+    );
+
+    expect(tester.getRect(boxes.at(1)).left, 400 - 240);
+    expect(tester.getRect(boxes.at(2)).left, 400 - 100);
+    expect(tester.getRect(boxes.at(2)).right, 400);
+    expect(tester.getRect(ticks.at(0)).right, 400 - 160);
+    expect(tester.getRect(ticks.at(1)).right, 400 - 320);
+  });
+
   testWidgets('the compact form keeps its ticks under 13/11px labels', (
     tester,
   ) async {

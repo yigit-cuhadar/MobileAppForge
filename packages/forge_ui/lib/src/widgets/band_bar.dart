@@ -20,7 +20,7 @@ class BandBarFills {
 /// The fill says where [value] is: accent within the band, a soft accent
 /// below it, danger above it, or the app's [fills]. [value], [low] and
 /// [high] are shares of the track (0–1); [valueLabel] is the figure shown
-/// at the right. With [solid], the bar is two-toned: the first [solid] of
+/// at the end. With [solid], the bar is two-toned: the first [solid] of
 /// [value] in the fill, the rest of it in the same fill at
 /// [lightOpacity].
 class BandBar extends StatelessWidget {
@@ -118,8 +118,8 @@ class BandBar extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final width = constraints.maxWidth;
-              Widget tick(double at) => Positioned(
-                left: at * width,
+              Widget tick(double at) => PositionedDirectional(
+                start: at * width,
                 top: (_height - _tickHeight) / 2,
                 child: Container(
                   width: _tickWidth,
@@ -139,8 +139,8 @@ class BandBar extends StatelessWidget {
                     ),
                   ),
                   if (solid != null)
-                    Positioned(
-                      left: 0,
+                    PositionedDirectional(
+                      start: 0,
                       top: 0,
                       bottom: 0,
                       width: value.clamp(0.0, 1.0) * width,
@@ -151,8 +151,8 @@ class BandBar extends StatelessWidget {
                         ),
                       ),
                     ),
-                  Positioned(
-                    left: 0,
+                  PositionedDirectional(
+                    start: 0,
                     top: 0,
                     bottom: 0,
                     width: (solid ?? value).clamp(0.0, 1.0) * width,
@@ -175,7 +175,7 @@ class BandBar extends StatelessWidget {
   }
 }
 
-/// A bar's label with its figure at the right, and under it when the two
+/// A bar's label with its figure at the end, and under it when the two
 /// no longer fit one line: at a large text size the label would otherwise
 /// wrap under the figure and run into it.
 class _Heading extends StatelessWidget {
