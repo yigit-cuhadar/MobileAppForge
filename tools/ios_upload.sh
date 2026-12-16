@@ -4,8 +4,12 @@
 #
 #   tools/ios_upload.sh <app dir> <release GoogleService-Info.plist> [flutter build args...]
 #   e.g. tools/ios_upload.sh apps/<name> apps/<name>/ios/Firebase/prod/GoogleService-Info.plist \
-#          --dart-define=REVENUECAT_IOS_KEY="$(tools/secret.sh get REVENUECAT_IOS_KEY)"
+#          --dart-define=REVENUECAT_IOS_KEY="$(tools/secret.sh get <app's Keychain name>)"
 #
+# An app on forge_purchases needs a non-empty REVENUECAT_IOS_KEY: without
+# it the release build has no store and nobody can subscribe, so the
+# script refuses before building. The app's SPEC.md names its Keychain
+# entry.
 # Run it on main: the build number is main's commit count, so it always
 # rises, needs no commit and names its commit. Needs the keychain secrets
 # ASC_API_KEY_P8 (base64 of the .p8), ASC_KEY_ID and ASC_ISSUER_ID.
@@ -16,6 +20,19 @@ gsp="$(cd "$(dirname "${2:?release GoogleService-Info.plist}")" && pwd)/$(basena
 shift 2
 secret="$(cd "$(dirname "$0")" && pwd)/secret.sh"
 cd "$app"
+
+if grep -q '^ *forge_purchases:' pubspec.yaml; then
+  has_key=false
+  for arg in "$@"; do
+    [[ "$arg" == --dart-define=REVENUECAT_IOS_KEY=?* ]] && has_key=true
+  done
+  $has_key || {
+    echo "$(sed -n 's/^name: *//p' pubspec.yaml) uses forge_purchases: pass its RevenueCat key," >&2
+    echo "  --dart-define=REVENUECAT_IOS_KEY=\"\$(tools/secret.sh get <app's Keychain name>)\"" >&2
+    echo "(the app's SPEC.md names the Keychain entry). Without it the build has no store." >&2
+    exit 1
+  }
+fi
 
 archive=build/ios/archive/Runner.xcarchive
 rm -rf "$archive"
