@@ -4,8 +4,13 @@
 #
 #   tools/android_upload.sh <app dir> <track|none> [flutter build args...]
 #   e.g. tools/android_upload.sh apps/<name> internal \
-#          --dart-define=REVENUECAT_ANDROID_KEY="$(tools/secret.sh get REVENUECAT_ANDROID_KEY)"
+#          --dart-define=REVENUECAT_ANDROID_KEY="$(tools/secret.sh get <app's Keychain name>)"
 #
+# An app on forge_purchases needs a non-empty REVENUECAT_ANDROID_KEY (a
+# --dart-define or a --dart-define-from-file):
+# without it the release build has no store and nobody can subscribe, so
+# the script refuses before building. The app's SPEC.md names its Keychain
+# entry.
 # <track> is internal, alpha (closed testing), beta or production; none only
 # builds, for the first bundle, which the owner uploads in Play Console
 # because the API cannot reach an app that has none yet. Run it on main: the
@@ -24,6 +29,15 @@ tools="$(cd "$(dirname "$0")" && pwd)"
 secret="$tools/secret.sh"
 cd "$app"
 name="$(sed -n 's/^name: *//p' pubspec.yaml)"
+
+if grep -q '^ *forge_purchases:' pubspec.yaml; then
+  python3 -I "$tools/dart_define_set.py" REVENUECAT_ANDROID_KEY "$@" || {
+    echo "$name uses forge_purchases: pass its RevenueCat key," >&2
+    echo "  --dart-define=REVENUECAT_ANDROID_KEY=\"\$(tools/secret.sh get <app's Keychain name>)\"" >&2
+    echo "(the app's SPEC.md names the Keychain entry). Without it the build has no store." >&2
+    exit 1
+  }
+fi
 
 package="$(grep -m1 -o 'applicationId = "[^"]*"' android/app/build.gradle.kts | cut -d'"' -f2)"
 [[ -n "$package" ]] || { echo "applicationId not found" >&2; exit 1; }
