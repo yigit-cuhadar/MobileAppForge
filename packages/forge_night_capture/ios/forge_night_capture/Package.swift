@@ -13,8 +13,9 @@ let core = Target.target(name: "NightCaptureCore")
 
 let package = Package(
     name: "forge_night_capture",
-    // The core alone builds and tests on the Mac running them.
-    platforms: coreOnly ? [.macOS("13.0")] : [.iOS("26.0")],
+    // The core alone builds and tests on the Mac running them. iOS 18 for
+    // AVAudioFile.close(), which ends a segment's file (SegmentWriter).
+    platforms: coreOnly ? [.macOS("13.0")] : [.iOS("18.0")],
     products: [
         .library(
             name: "forge-night-capture",
