@@ -10,6 +10,7 @@ import 'forge_button.dart';
 import 'progress.dart';
 import 'skeleton.dart';
 import 'trend_line.dart';
+import 'unit_direction.dart';
 import 'unit_figure.dart';
 
 /// A figure in a tile: the SectionCard title row ([title], [detail],
@@ -587,16 +588,25 @@ class StatTile extends StatelessWidget {
     );
   }
 
-  Widget _figureRow(BuildContext context, Widget figure) => Row(
-    crossAxisAlignment: CrossAxisAlignment.baseline,
-    textBaseline: TextBaseline.alphabetic,
-    spacing: Gap.xs,
-    children: [
-      Flexible(child: figure),
-      if (unit != null)
-        Text(unit!, style: Theme.of(context).textTheme.bodySmall),
-    ],
-  );
+  /// The figure and its unit keep their order in a right-to-left page
+  /// ([unitDirection]) and still sit at the page's start.
+  Widget _figureRow(BuildContext context, Widget figure) {
+    final direction = unitDirection(unit ?? '');
+    return Row(
+      textDirection: direction,
+      mainAxisAlignment: direction == Directionality.of(context)
+          ? MainAxisAlignment.start
+          : MainAxisAlignment.end,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      spacing: Gap.xs,
+      children: [
+        Flexible(child: figure),
+        if (unit != null)
+          Text(unit!, style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
+  }
 }
 
 enum _Form {

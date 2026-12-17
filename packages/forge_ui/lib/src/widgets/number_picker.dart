@@ -7,6 +7,7 @@ import '../theme/forge_style.dart';
 import '../theme/forge_theme.dart';
 import 'forge_dialog.dart';
 import 'numbers.dart';
+import 'unit_direction.dart';
 
 /// Picks a number from [min] to [max] in steps of [step] by dragging a
 /// wheel or a ruler. Its [label] names it for screen readers; the screen
@@ -323,7 +324,6 @@ class _NumberPickerState extends State<NumberPicker>
       letterSpacing: -0.56,
     );
     final small = text.bodyMedium!.copyWith(color: colors.inkMuted);
-    final parts = widget.parts;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -332,24 +332,28 @@ class _NumberPickerState extends State<NumberPicker>
         Center(
           child: AnimatedBuilder(
             animation: _position,
-            builder: (context, _) => Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              spacing: Gap.xs,
-              children: [
-                for (final (n, unit)
-                    in parts?.call(_valueAt(_index)) ??
-                        [(_text(_index), widget.unit!)]) ...[
-                  _tappableValue(
-                    colors,
-                    widget.onValueTap,
-                    Text(n, style: number),
-                  ),
-                  Text(unit, style: small),
+            builder: (context, _) {
+              final shown =
+                  widget.parts?.call(_valueAt(_index)) ??
+                  [(_text(_index), widget.unit!)];
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                textDirection: unitDirection(shown.first.$2),
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                spacing: Gap.xs,
+                children: [
+                  for (final (n, unit) in shown) ...[
+                    _tappableValue(
+                      colors,
+                      widget.onValueTap,
+                      Text(n, style: number),
+                    ),
+                    Text(unit, style: small),
+                  ],
                 ],
-              ],
-            ),
+              );
+            },
           ),
         ),
         LayoutBuilder(
@@ -788,6 +792,7 @@ class _ForgeDurationWheelState extends State<ForgeDurationWheel> {
     );
     return _WheelDialog(
       label: widget.label,
+      textDirection: unitDirection(widget.hourUnit!),
       wheels: [
         wheel(
           NumberPicker._column(
@@ -829,12 +834,18 @@ class _ForgeDurationWheelState extends State<ForgeDurationWheel> {
 }
 
 /// A centred dialog with no title and no buttons: [wheels] side by side,
-/// their centre rows on one band.
+/// their centre rows on one band, laid out in [textDirection] when given
+/// (wheels each followed by its unit keep that order: [unitDirection]).
 class _WheelDialog extends StatelessWidget {
-  const _WheelDialog({required this.label, required this.wheels});
+  const _WheelDialog({
+    required this.label,
+    required this.wheels,
+    this.textDirection,
+  });
 
   final String label;
   final List<Widget> wheels;
+  final TextDirection? textDirection;
 
   @override
   Widget build(BuildContext context) {
@@ -866,6 +877,7 @@ class _WheelDialog extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
+                    textDirection: textDirection,
                     spacing: Gap.sm,
                     children: wheels,
                   ),

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../spacing.dart';
 import '../theme/forge_style.dart';
 import 'numbers.dart';
+import 'unit_direction.dart';
 
 /// Picks a value from [min] to [max] by dragging: the [label] with the
 /// value and [unit] on the right, a thin track filled in accent up
@@ -111,7 +112,11 @@ class ForgeSlider extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Text(valueText, style: figure),
+                    Text(
+                      valueText,
+                      style: figure,
+                      textDirection: unitDirection(unit),
+                    ),
                   ],
                 ),
                 SliderTrack(
@@ -298,6 +303,7 @@ class SliderTrack extends StatelessWidget {
                       child: Text(
                         bubble!,
                         style: style.data.copyWith(color: colors.surface),
+                        textDirection: unitDirection(bubble!),
                       ),
                     ),
                   ),
