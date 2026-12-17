@@ -5,6 +5,7 @@ import '../icons/forge_icons.dart';
 import '../spacing.dart';
 import '../theme/forge_style.dart';
 import '../theme/forge_theme.dart';
+import 'balanced_wrap.dart';
 import 'card_frame.dart';
 import 'day_circle.dart';
 import 'error_line.dart';
@@ -13,7 +14,8 @@ import 'forge_dialog.dart';
 import 'skeleton.dart';
 
 /// A month of day circles in a card: an optional [summary] line, the [weekdays]
-/// letters, the weeks that hold the month and a [legend]. Days of the
+/// letters, the weeks that hold the month and a [legend], whose items that
+/// do not fit one row are spread evenly over the fewest rows. Days of the
 /// weeks outside the month show at 35%. A tap on a day calls [onDayTap];
 /// the [selected] day carries the selected ring. A PeriodSelector above
 /// the card changes the month.
@@ -151,7 +153,7 @@ class MonthGrid extends StatelessWidget {
         for (var i = 0; i < count; i++)
           _day(DateTime(month.year, month.month, 1 - lead + i), month.month),
       ]),
-      Wrap(
+      BalancedWrap(
         spacing: Gap.md,
         runSpacing: Gap.sm,
         children: [
