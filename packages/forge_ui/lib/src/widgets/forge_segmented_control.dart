@@ -21,7 +21,8 @@ class ForgeSegment<T> {
 }
 
 /// A 36px sunken track of equal segments; the chosen one is a surface
-/// tablet. Tapping an option calls [onChanged], or [onLocked] for a locked
+/// tablet. In an [IntrinsicWidth] each segment is as wide as the widest
+/// label needs. Tapping an option calls [onChanged], or [onLocked] for a locked
 /// one (it opens the paywall instead of switching). The track takes taps
 /// across a 44px band.
 class ForgeSegmentedControl<T> extends StatelessWidget {
@@ -53,17 +54,17 @@ class ForgeSegmentedControl<T> extends StatelessWidget {
     final p = style.colors;
     final label = Theme.of(context).textTheme.bodySmall!;
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    return LayoutBuilder(
-      builder: (context, constraints) => GestureDetector(
+    // No LayoutBuilder, so an IntrinsicWidth can size the track to its
+    // widest label.
+    return Builder(
+      builder: (context) => GestureDetector(
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
         // The band above and below the track picks the segment under x;
         // right to left, the first segment sits on the right.
         onTapUp: (details) {
           final fromLeft =
-              (details.localPosition.dx /
-                      constraints.maxWidth *
-                      segments.length)
+              (details.localPosition.dx / context.size!.width * segments.length)
                   .floor()
                   .clamp(0, segments.length - 1);
           _tap(segments[rtl ? segments.length - 1 - fromLeft : fromLeft]);
