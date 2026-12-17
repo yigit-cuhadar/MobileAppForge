@@ -65,17 +65,13 @@ class _ForgeSegmentedControlState<T> extends State<ForgeSegmentedControl<T>> {
       ? widget.onLocked!(segment.value)
       : widget.onChanged(segment.value);
 
-  /// What [segment] needs to show whole: its padding, its lock and its
-  /// label in [weights], the widest of them.
-  double _width(
-    BuildContext context,
-    ForgeSegment<T> segment,
-    TextStyle label,
-    List<FontWeight> weights,
-  ) {
+  /// What [segment] needs to show whole whichever segment is chosen: its
+  /// label chosen, or unchosen behind its lock when it is locked. A locked
+  /// segment left chosen is not counted: that rare state cuts its label
+  /// rather than move the track.
+  double _need(BuildContext context, ForgeSegment<T> segment, TextStyle label) {
     final bold = MediaQuery.boldTextOf(context);
-    var widest = 0.0;
-    for (final weight in weights) {
+    double labelWidth(FontWeight weight) {
       var style = DefaultTextStyle.of(context).style
           .merge(label.copyWith(fontWeight: weight));
       if (bold) {
@@ -88,12 +84,20 @@ class _ForgeSegmentedControlState<T> extends State<ForgeSegmentedControl<T>> {
         locale: Localizations.maybeLocaleOf(context),
         maxLines: 1,
       )..layout();
-      widest = math.max(widest, painter.maxIntrinsicWidth);
+      final width = painter.maxIntrinsicWidth;
       painter.dispose();
+      return width;
     }
+
     return 2 * Gap.sm +
-        (segment.locked ? ForgeSegmentedControl._lock + Gap.xs : 0) +
-        widest;
+        math.max(
+          labelWidth(_Segment.chosenWeight),
+          segment.locked
+              ? ForgeSegmentedControl._lock +
+                    Gap.xs +
+                    labelWidth(_Segment.weight)
+              : 0,
+        );
   }
 
   @override
@@ -125,21 +129,8 @@ class _ForgeSegmentedControlState<T> extends State<ForgeSegmentedControl<T>> {
           ),
           child: _Segments(
             key: _row,
-            drawn: [
-              for (final segment in segments)
-                _width(context, segment, label, [
-                  segment.value == widget.selected
-                      ? _Segment.chosenWeight
-                      : _Segment.weight,
-                ]),
-            ],
-            // Both weights, so a segment keeps its width as the choice moves.
-            naturals: [
-              for (final segment in segments)
-                _width(context, segment, label, const [
-                  _Segment.weight,
-                  _Segment.chosenWeight,
-                ]).ceilToDouble(),
+            needs: [
+              for (final segment in segments) _need(context, segment, label),
             ],
             gap: ForgeSegmentedControl._gap,
             children: [
@@ -158,31 +149,27 @@ class _ForgeSegmentedControlState<T> extends State<ForgeSegmentedControl<T>> {
   }
 }
 
-/// The segments in a row in reading order, [gap] apart: equal while each
-/// fits its share as [drawn] now, else as wide as [ForgeSegmentedControl]
-/// says from their [naturals] widths.
+/// The segments in a row in reading order, [gap] apart, as wide as
+/// [ForgeSegmentedControl] says from what each [needs].
 class _Segments extends MultiChildRenderObjectWidget {
   const _Segments({
     super.key,
-    required this.drawn,
-    required this.naturals,
+    required this.needs,
     required this.gap,
     required super.children,
   });
 
-  final List<double> drawn;
-  final List<double> naturals;
+  final List<double> needs;
   final double gap;
 
   @override
   _RenderSegments createRenderObject(BuildContext context) =>
-      _RenderSegments(drawn, naturals, gap, Directionality.of(context));
+      _RenderSegments(needs, gap, Directionality.of(context));
 
   @override
   void updateRenderObject(BuildContext context, _RenderSegments renderObject) =>
       renderObject
-        ..drawn = drawn
-        ..naturals = naturals
+        ..needs = needs
         ..gap = gap
         ..textDirection = Directionality.of(context);
 }
@@ -193,19 +180,12 @@ class _RenderSegments extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _SegmentParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _SegmentParentData> {
-  _RenderSegments(this._drawn, this._naturals, this._gap, this._textDirection);
+  _RenderSegments(this._needs, this._gap, this._textDirection);
 
-  List<double> _drawn;
-  set drawn(List<double> value) {
-    if (listEquals(value, _drawn)) return;
-    _drawn = value;
-    markNeedsLayout();
-  }
-
-  List<double> _naturals;
-  set naturals(List<double> value) {
-    if (listEquals(value, _naturals)) return;
-    _naturals = value;
+  List<double> _needs;
+  set needs(List<double> value) {
+    if (listEquals(value, _needs)) return;
+    _needs = value;
     markNeedsLayout();
   }
 
@@ -230,33 +210,33 @@ class _RenderSegments extends RenderBox
     }
   }
 
-  double get _gaps => _gap * math.max(0, _naturals.length - 1);
+  double get _gaps => _gap * math.max(0, _needs.length - 1);
 
   /// Each segment's width in a row [width] wide.
   List<double> _widths(double width) {
-    final count = _naturals.length;
-    final room = width - _gaps;
+    final count = _needs.length;
+    final room = math.max(0.0, width - _gaps);
     final share = room / count;
-    if (_drawn.every((width) => width <= share)) {
+    if (_needs.every((need) => need <= share)) {
       return List.filled(count, share);
     }
-    final total = _naturals.fold<double>(0, (sum, natural) => sum + natural);
+    final total = _needs.fold<double>(0, (sum, need) => sum + need);
     if (total <= room) {
       final extra = (room - total) / count;
-      return [for (final natural in _naturals) natural + extra];
+      return [for (final need in _needs) need + extra];
     }
     // Cut the widest down to the width at which all add up to the room.
-    final ascending = [..._naturals]..sort();
+    final ascending = [..._needs]..sort();
     var left = room;
     var cap = 0.0;
-    for (final (i, natural) in ascending.indexed) {
-      if (natural * (count - i) >= left) {
+    for (final (i, need) in ascending.indexed) {
+      if (need * (count - i) >= left) {
         cap = left / (count - i);
         break;
       }
-      left -= natural;
+      left -= need;
     }
-    return [for (final natural in _naturals) math.min(natural, cap)];
+    return [for (final need in _needs) math.min(need, cap)];
   }
 
   /// The index of the segment nearest [dx], in reading order.
@@ -315,7 +295,7 @@ class _RenderSegments extends RenderBox
     );
   }
 
-  /// Equal segments of the widest natural width, as a [Row] of [Expanded]
+  /// Equal segments as wide as the widest needs, as a [Row] of [Expanded]
   /// would ask for them.
   @override
   double computeMinIntrinsicWidth(double height) =>
@@ -323,7 +303,7 @@ class _RenderSegments extends RenderBox
 
   @override
   double computeMaxIntrinsicWidth(double height) =>
-      _naturals.fold<double>(0, math.max) * _naturals.length + _gaps;
+      _needs.fold<double>(0, math.max) * _needs.length + _gaps;
 
   @override
   double computeMinIntrinsicHeight(double width) => getChildrenAsList().fold(
@@ -336,6 +316,26 @@ class _RenderSegments extends RenderBox
     0,
     (tallest, child) => math.max(tallest, child.getMaxIntrinsicHeight(width)),
   );
+
+  @override
+  double? computeDistanceToActualBaseline(TextBaseline baseline) =>
+      defaultComputeDistanceToHighestActualBaseline(baseline);
+
+  /// The highest of the segments' baselines; they all sit at the top.
+  @override
+  double? computeDryBaseline(
+    covariant BoxConstraints constraints,
+    TextBaseline baseline,
+  ) {
+    var highest = BaselineOffset.noBaseline;
+    _layout(constraints, (child, childConstraints) {
+      highest = highest.minOf(
+        BaselineOffset(child.getDryBaseline(childConstraints, baseline)),
+      );
+      return ChildLayoutHelper.dryLayoutChild(child, childConstraints);
+    });
+    return highest.offset;
+  }
 
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>

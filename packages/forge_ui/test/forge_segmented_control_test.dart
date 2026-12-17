@@ -233,6 +233,9 @@ void main() {
     Rect track(WidgetTester tester) =>
         tester.getRect(find.byType(ForgeSegmentedControl<int>)).deflate(3);
 
+    Widget wrap(bool intrinsic, Widget row) =>
+        intrinsic ? IntrinsicHeight(child: row) : row;
+
     const fitting = ['2 weeks', '6 months', '1 year', 'All'];
     const finnish = ['2 viikkoa', '6 kuukautta', '1 vuosi', 'Kaikki'];
 
@@ -276,14 +279,23 @@ void main() {
       }
       expect(widths[1], greaterThan(widths[0]));
       expect(widths[1], greaterThan(widths[3]));
-      // Each segment's room beyond its label is the same.
-      final spare = {
+      // Each segment's room beyond its label in the chosen weight is the
+      // same.
+      final style = Theme.of(tester.element(find.text(finnish.first)))
+          .textTheme
+          .bodySmall!
+          .copyWith(fontWeight: FontWeight.w600);
+      final spare = [
         for (final label in finnish)
-          (segment(tester, label).width -
-                  tester.getSize(find.text(label)).width)
-              .roundToDouble(),
-      };
-      expect(spare.length, lessThanOrEqualTo(2));
+          segment(tester, label).width -
+              (TextPainter(
+                text: TextSpan(text: label, style: style),
+                textDirection: TextDirection.ltr,
+              )..layout()).width,
+      ];
+      for (final room in spare) {
+        expect(room, closeTo(spare.first, 0.01));
+      }
       expect(widths.reduce((a, b) => a + b) + 3 * 2, closeTo(364, 0.01));
     });
 
@@ -353,6 +365,118 @@ void main() {
           }
         }
         if (bold) expect(cutWidths, isEmpty);
+      });
+    }
+
+    for (final (name, labels) in [('en', fitting), ('fi', finnish)]) {
+      for (final locked in [
+        <int>{},
+        {1, 2, 3},
+      ]) {
+        testWidgets('$name${locked.isEmpty ? '' : ', locked'}: at any width '
+            'the segments hold still as the choice moves', (tester) async {
+          for (var width = 140.0; width <= 420; width++) {
+            List<double>? first;
+            for (var selected = 0; selected < labels.length; selected++) {
+              await pumpLabels(
+                tester,
+                labels,
+                width: width,
+                selected: selected,
+                locked: locked,
+              );
+              final widths = [
+                for (final label in labels) segment(tester, label).width,
+              ];
+              first ??= widths;
+              expect(widths, first, reason: 'width $width, chosen $selected');
+            }
+          }
+        });
+      }
+    }
+
+    testWidgets('English at 370 with Premium ranges locked keeps equal shares '
+        'whichever is chosen', (tester) async {
+      for (var selected = 0; selected < fitting.length; selected++) {
+        await pumpLabels(
+          tester,
+          fitting,
+          selected: selected,
+          // As the app's range pickers pass them: the chosen one unlocked.
+          locked: {1, 2, 3}..remove(selected),
+        );
+        for (final label in fitting) {
+          expect(segment(tester, label).width, closeTo(89.5, 0.001));
+          expect(cut(tester, label), isFalse);
+        }
+      }
+    });
+
+    testWidgets('narrower than its insets and gaps it lays out without '
+        'throwing', (tester) async {
+      for (final labels in [
+        ['A', 'B'],
+        fitting,
+      ]) {
+        for (final width in const [0.0, 4.0, 10.0]) {
+          await pumpLabels(tester, labels, width: width);
+          expect(tester.takeException(), isNull, reason: '$labels at $width');
+        }
+      }
+    });
+
+    for (final intrinsic in [false, true]) {
+      testWidgets('in a baseline-aligned row'
+          '${intrinsic ? ' inside an IntrinsicHeight' : ''}, its labels sit on '
+          "the row's baseline", (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ForgeTheme.light(),
+            home: Scaffold(
+              body: wrap(
+                intrinsic,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    const Text('Range', style: TextStyle(fontSize: 48)),
+                    Expanded(
+                      child: ForgeSegmentedControl<int>(
+                        segments: const [
+                          ForgeSegment(value: 0, label: 'Week'),
+                          ForgeSegment(value: 1, label: 'Month'),
+                        ],
+                        selected: 0,
+                        onChanged: changes.add,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(tester.takeException(), isNull);
+        double baseline(String text) {
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.text(text),
+          );
+          final painter = TextPainter(
+            text: paragraph.text,
+            textDirection: paragraph.textDirection,
+            textScaler: paragraph.textScaler,
+          )..layout();
+          final distance = painter.computeDistanceToActualBaseline(
+            TextBaseline.alphabetic,
+          );
+          painter.dispose();
+          return tester.getTopLeft(find.text(text)).dy + distance;
+        }
+
+        expect(baseline('Week'), closeTo(baseline('Range'), 0.01));
+        expect(baseline('Month'), closeTo(baseline('Range'), 0.01));
       });
     }
   });
