@@ -5,6 +5,8 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_model_viewer/forge_model_viewer.dart';
+import 'package:forge_model_viewer/src/model.dart';
+import 'package:forge_model_viewer/src/render/mesh_renderer.dart';
 import 'package:forge_model_viewer/src/render/model_painter.dart';
 
 import 'glb_builder.dart';
@@ -491,6 +493,7 @@ void main() {
       bool playing = true,
       bool disableAnimations = false,
       ModelViewerController? controller,
+      EdgeInsets padding = EdgeInsets.zero,
     }) => tester.pumpWidget(
       inApp(
         MediaQuery(
@@ -503,6 +506,7 @@ void main() {
               motion: motion,
               playing: playing,
               controller: controller,
+              padding: padding,
             ),
           ),
         ),
@@ -563,9 +567,10 @@ void main() {
       final motion = _Lift();
       await pumpMotion(tester, motion, disableAnimations: true);
       final rest = rightCorner(tester);
+      final samples = motion.samples;
       await play(tester, const Duration(milliseconds: 250));
       expect(rightCorner(tester), rest);
-      expect(motion.samples, 1);
+      expect(motion.samples, samples);
     });
 
     testWidgets('holds its frame while not playing, then goes on', (
@@ -597,6 +602,63 @@ void main() {
       expect(rightCorner(tester).dy, lessThan(rest.dy - 20));
       await play(tester, const Duration(milliseconds: 150));
       expect(rightCorner(tester).dy, lessThan(held.dy - 5));
+    });
+
+    // Every painted vertex over one loop.
+    Future<Rect> paintedBox(WidgetTester tester) async {
+      Rect? box;
+      for (var t = Duration.zero; t <= const Duration(seconds: 1); t += frame) {
+        final screen =
+            (tester.widget<CustomPaint>(painted()).painter! as ModelPainter)
+                .renderer
+                .screen;
+        for (var i = 0; i < screen.length; i += 2) {
+          final point = Rect.fromLTWH(screen[i], screen[i + 1], 0, 0);
+          box = box?.expandToInclude(point) ?? point;
+        }
+        await tester.pump(frame);
+      }
+      return box!;
+    }
+
+    testWidgets('keeps a motion that would leave the viewer inside it', (
+      tester,
+    ) async {
+      final controller = ModelViewerController(zoom: 2);
+      addTearDown(controller.dispose);
+      await pumpMotion(tester, _Lift(), controller: controller);
+      final box = await paintedBox(tester);
+      expect(box.top, greaterThanOrEqualTo(-1e-3));
+      expect(box.bottom, lessThanOrEqualTo(200 + 1e-3));
+      expect(box.left, greaterThanOrEqualTo(-1e-3));
+      expect(box.right, lessThanOrEqualTo(200 + 1e-3));
+      // Only as far out as needed: it fills the height.
+      expect(box.height, closeTo(200, 1));
+    });
+
+    testWidgets('keeps a motion clear of its padding', (tester) async {
+      await pumpMotion(
+        tester,
+        _Lift(),
+        padding: const EdgeInsets.only(top: 60),
+      );
+      final box = await paintedBox(tester);
+      expect(box.top, greaterThanOrEqualTo(60 - 1e-3));
+      expect(box.bottom, lessThanOrEqualTo(200 + 1e-3));
+    });
+
+    testWidgets('leaves a motion that fits where its bounds put it', (
+      tester,
+    ) async {
+      final motion = _Lift();
+      await pumpMotion(tester, motion);
+      final plain = MeshRenderer(meshOf(skinned), bounds: motion.bounds);
+      final pose = Float32List(24);
+      motion.sample(Duration.zero, pose);
+      plain
+        ..pose(pose)
+        ..update(200, 200, 0, 0, 1);
+      expect(rightCorner(tester), Offset(plain.screen[8], plain.screen[9]));
     });
 
     testWidgets('rings its markers where they are on the model', (

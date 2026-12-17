@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../model.dart';
@@ -36,7 +36,10 @@ import 'viewer_gesture_recognizer.dart';
 /// it cuts short a running `animateTo`.
 ///
 /// With a [motion] the model plays it in a loop, framed by the motion's
-/// bounds, and rings each of its markers with a [markerColor] circle of
+/// bounds. Where that framing would let any of the motion but its
+/// [groundParts], seen from the starting camera, leave the viewer less
+/// [padding], the viewer zooms out
+/// and moves the model down or up only as far as needed. It rings each of its markers with a [markerColor] circle of
 /// [markerRadius] over the model. It holds the current frame while not
 /// [playing] or while the viewer's tickers are muted, and the first frame
 /// when the platform asks for reduced motion.
@@ -63,6 +66,7 @@ class ModelViewer extends StatefulWidget {
     this.groundParts = const {},
     this.markerColor,
     this.markerRadius = 14,
+    this.padding = EdgeInsets.zero,
     this.semanticLabel,
   });
 
@@ -121,6 +125,10 @@ class ModelViewer extends StatefulWidget {
   /// In logical pixels.
   final double markerRadius;
 
+  /// Room a [motion] leaves free at the viewer's edges, as for controls
+  /// drawn over it.
+  final EdgeInsets padding;
+
   /// Describes the model to screen readers.
   final String? semanticLabel;
 
@@ -163,8 +171,12 @@ class _ModelViewerState extends State<ModelViewer>
   @override
   void didUpdateWidget(ModelViewer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.model != oldWidget.model || widget.motion != oldWidget.motion) {
+    if (widget.model != oldWidget.model ||
+        widget.motion != oldWidget.motion ||
+        !setEquals(widget.groundParts, oldWidget.groundParts)) {
       _load();
+    } else if (widget.padding != oldWidget.padding) {
+      _keepMotion();
     }
     _syncTickers();
     if (widget.controller != null && _ownController != null) {
@@ -221,7 +233,45 @@ class _ModelViewerState extends State<ModelViewer>
     final markerCount = motion?.markerCount ?? 0;
     _markers = Float32List(markerCount * 3);
     _markerPoints = Float32List(markerCount * 2);
+    _motionBox = null;
+    if (motion != null) {
+      // Sampled 30 times a second, from the camera it starts at, without
+      // the ground: a floor may run off the view.
+      final controller = _controller;
+      final ground = Uint8List.fromList([
+        for (final name in widget.model.partNames)
+          widget.groundParts.contains(name) ? 1 : 0,
+      ]);
+      final steps = math.max(1, motion.duration.inMilliseconds * 30 ~/ 1000);
+      for (var i = 0; i <= steps; i++) {
+        motion.sample(motion.duration * i ~/ steps, _pose);
+        _renderer.pose(_pose);
+        final box = _renderer.extent(
+          controller.initialYaw,
+          controller.initialPitch,
+          ground,
+        );
+        _motionBox = _motionBox?.expandToInclude(box) ?? box;
+      }
+    }
+    _keepMotion();
     _sample(Duration.zero);
+  }
+
+  Rect? _motionBox;
+
+  void _keepMotion() {
+    final box = _motionBox;
+    final padding = widget.padding;
+    _renderer.keep = box == null
+        ? null
+        : (
+            box: box,
+            startZoom: _controller.initialZoom,
+            top: padding.top,
+            bottom: padding.bottom,
+            side: math.max(padding.left, padding.right),
+          );
   }
 
   /// Poses the model and places the markers at [time]. Skinning happens only

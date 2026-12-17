@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show Rect;
 
 import '../model.dart';
 
@@ -95,6 +96,22 @@ class MeshRenderer {
   double _focal = 0, _halfW = 0, _halfH = 0;
   double? _lastWidth, _lastHeight, _lastYaw, _lastPitch, _lastZoom;
 
+  /// A screen [box] as [extent] gives it that [update] keeps inside the
+  /// view, as seen at [startZoom], with [top], [bottom] and [side] logical
+  /// pixels free at the view's edges: it lowers the zoom and moves the
+  /// model down or up only as far as that needs. Null keeps the plain view.
+  ({Rect box, double startZoom, double top, double bottom, double side})?
+  get keep => _keep;
+  set keep(
+    ({Rect box, double startZoom, double top, double bottom, double side})?
+    value,
+  ) {
+    _keep = value;
+    _lastWidth = null;
+  }
+
+  ({Rect box, double startZoom, double top, double bottom, double side})? _keep;
+
   /// Blends every vertex of a skinned model by its joints' [matrices]: per
   /// joint, a 3x4 model-space affine matrix in row-major order. Normals take
   /// the 3x3 part only and are not renormalised. Does nothing for an
@@ -158,6 +175,56 @@ class MeshRenderer {
     return out;
   }
 
+  /// The screen box the mesh as last posed covers, seen at [yaw] and
+  /// [pitch], leaving out the vertices of the parts [skipped] marks
+  /// non-zero: offsets from the view's centre in units of half its shorter
+  /// side at zoom 1, y down.
+  Rect extent(double yaw, double pitch, Uint8List skipped) {
+    _view(yaw, pitch);
+    _lastWidth = null;
+    final focal = 1 / math.tan(_fieldOfView / 2);
+    final p = _positions, parts = model.vertexParts;
+    var left = double.infinity, top = double.infinity;
+    var right = double.negativeInfinity, bottom = double.negativeInfinity;
+    for (var v = 0, i = 0; v < parts.length; v++, i += 3) {
+      if (skipped[parts[v]] != 0) continue;
+      final px = p[i], py = p[i + 1], pz = p[i + 2];
+      final f = focal / (_zt - _z0 * px - _z1 * py - _z2 * pz);
+      final x = (_x0 * px + _x2 * pz + _xt) * f;
+      final y = -(_y0 * px + _y1 * py + _y2 * pz + _yt) * f;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+    }
+    return Rect.fromLTRB(left, top, right, bottom);
+  }
+
+  // The model-space to view map for [yaw] and [pitch], before the
+  // perspective divide.
+  void _view(double yaw, double pitch) {
+    final cy = math.cos(yaw), sy = math.sin(yaw);
+    final cp = math.cos(pitch), sp = math.sin(pitch);
+    // Rows of Rx(pitch) * Ry(yaw); r01 is always 0.
+    final r00 = cy, r02 = sy;
+    final r10 = sy * sp, r11 = cp, r12 = -cy * sp;
+    final r20 = -sy * cp, r21 = sp, r22 = cy * cp;
+    final lx = _lightX / _lightLength;
+    final ly = _lightY / _lightLength;
+    final lz = _lightZ / _lightLength;
+    _lmx = r00 * lx + r10 * ly + r20 * lz;
+    _lmy = r11 * ly + r21 * lz;
+    _lmz = r02 * lx + r12 * ly + r22 * lz;
+    // Centring, scaling and rotation folded into one affine map per axis.
+    final k = _scale, cx = _cx, cy0 = _cy, cz = _cz;
+    final x0 = _x0 = k * r00, x2 = _x2 = k * r02;
+    _xt = -(x0 * cx + x2 * cz);
+    final y0 = _y0 = k * r10, y1 = _y1 = k * r11, y2 = _y2 = k * r12;
+    _yt = -(y0 * cx + y1 * cy0 + y2 * cz);
+    final z0 = _z0 = k * r20, z1 = _z1 = k * r21, z2 = _z2 = k * r22;
+    _zt = _distance + z0 * cx + z1 * cy0 + z2 * cz;
+  }
+
   /// Projects every vertex and rebuilds [drawIndices] for the given view.
   /// Does nothing when the view and the pose are unchanged since the last
   /// call.
@@ -181,31 +248,32 @@ class MeshRenderer {
     _lastPitch = pitch;
     _lastZoom = zoom;
 
-    final cy = math.cos(yaw), sy = math.sin(yaw);
-    final cp = math.cos(pitch), sp = math.sin(pitch);
-    // Rows of Rx(pitch) * Ry(yaw); r01 is always 0.
-    final r00 = cy, r02 = sy;
-    final r10 = sy * sp, r11 = cp, r12 = -cy * sp;
-    final r20 = -sy * cp, r21 = sp, r22 = cy * cp;
-    final lx = _lightX / _lightLength;
-    final ly = _lightY / _lightLength;
-    final lz = _lightZ / _lightLength;
-    _lmx = r00 * lx + r10 * ly + r20 * lz;
-    _lmy = r11 * ly + r21 * lz;
-    _lmz = r02 * lx + r12 * ly + r22 * lz;
-
+    _view(yaw, pitch);
     final distance = _distance;
-    final focal = _focal =
-        zoom * math.min(width, height) / 2 / math.tan(_fieldOfView / 2);
-    final halfW = _halfW = width / 2, halfH = _halfH = height / 2;
-    // Centring, scaling and rotation folded into one affine map per axis.
-    final k = _scale, cx = _cx, cy0 = _cy, cz = _cz;
-    final x0 = _x0 = k * r00, x2 = _x2 = k * r02;
-    final xt = _xt = -(x0 * cx + x2 * cz);
-    final y0 = _y0 = k * r10, y1 = _y1 = k * r11, y2 = _y2 = k * r12;
-    final yt = _yt = -(y0 * cx + y1 * cy0 + y2 * cz);
-    final z0 = _z0 = k * r20, z1 = _z1 = k * r21, z2 = _z2 = k * r22;
-    final zt = _zt = distance + z0 * cx + z1 * cy0 + z2 * cz;
+    final unit = math.min(width, height) / 2;
+    var shift = 0.0;
+    if (keep case final keep?) {
+      final box = keep.box;
+      // The room, as offsets from the view's centre.
+      final top = keep.top - height / 2, bottom = height / 2 - keep.bottom;
+      final side = width / 2 - keep.side;
+      final size = keep.startZoom * unit;
+      final fit = math.min(
+        1.0,
+        math.min(
+          (bottom - top) / (size * box.height),
+          side / (size * math.max(-box.left, box.right)),
+        ),
+      );
+      final high = box.top * size * fit, low = box.bottom * size * fit;
+      shift = high < top ? top - high : (low > bottom ? bottom - low : 0);
+      zoom *= fit;
+    }
+    final focal = _focal = zoom * unit / math.tan(_fieldOfView / 2);
+    final halfW = _halfW = width / 2, halfH = _halfH = height / 2 + shift;
+    final x0 = _x0, x2 = _x2, xt = _xt;
+    final y0 = _y0, y1 = _y1, y2 = _y2, yt = _yt;
+    final z0 = _z0, z1 = _z1, z2 = _z2, zt = _zt;
     final positions = _positions;
     final screen = this.screen;
     final depth = _depth;
