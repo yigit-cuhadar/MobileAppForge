@@ -3,7 +3,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// The character to glyph map of a TrueType font's format 4 subtables.
+/// The character to glyph map of a TrueType font's format 4 subtables;
+/// throws on a subtable of another format, so none goes unread.
 Map<int, int> _cmap(Uint8List bytes) {
   final data = ByteData.sublistView(bytes);
   final tables = data.getUint16(4);
@@ -18,7 +19,8 @@ Map<int, int> _cmap(Uint8List bytes) {
   final subtables = data.getUint16(cmap + 2);
   for (var i = 0; i < subtables; i++) {
     final at = cmap + data.getUint32(cmap + 4 + 8 * i + 4);
-    if (data.getUint16(at) != 4) continue;
+    final format = data.getUint16(at);
+    if (format != 4) throw UnsupportedError('cmap format $format');
     final segments = data.getUint16(at + 6) ~/ 2;
     final ends = at + 14;
     final starts = ends + 2 * segments + 2;
@@ -63,6 +65,17 @@ void main() {
             'U+${c.toRadixString(16).toUpperCase()}',
       ];
       expect(shared, isEmpty);
+    });
+
+    // A Greek word would mix Geist's few Greek letters with the system
+    // font's: tools/geist_greek.py unmaps them.
+    test('${font.uri.pathSegments.last} maps no Greek letter', () {
+      final cmap = _cmap(font.readAsBytesSync());
+      expect([
+        for (final c in cmap.keys)
+          if (c >= 0x370 && c <= 0x3FF)
+            'U+${c.toRadixString(16).toUpperCase()}',
+      ], isEmpty);
     });
   }
 }
