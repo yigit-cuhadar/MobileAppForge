@@ -77,7 +77,12 @@ class RenderBalancedWrap extends RenderBox
 
   @override
   void performLayout() {
-    size = _layout(constraints, ChildLayoutHelper.layoutChild, place: true);
+    size = _layout(
+      constraints,
+      ChildLayoutHelper.layoutChild,
+      place: (child, offset) =>
+          (child.parentData! as _BalancedWrapParentData).offset = offset,
+    );
   }
 
   @override
@@ -108,10 +113,29 @@ class RenderBalancedWrap extends RenderBox
   double? computeDistanceToActualBaseline(TextBaseline baseline) =>
       defaultComputeDistanceToHighestActualBaseline(baseline);
 
+  /// The highest of the children's baselines where they would sit.
+  @override
+  double? computeDryBaseline(
+    covariant BoxConstraints constraints,
+    TextBaseline baseline,
+  ) {
+    final childConstraints = BoxConstraints(maxWidth: constraints.maxWidth);
+    var highest = BaselineOffset.noBaseline;
+    _layout(
+      constraints,
+      ChildLayoutHelper.dryLayoutChild,
+      place: (child, offset) => highest = highest.minOf(
+        BaselineOffset(child.getDryBaseline(childConstraints, baseline)) +
+            offset.dy,
+      ),
+    );
+    return highest.offset;
+  }
+
   Size _layout(
     BoxConstraints constraints,
     ChildLayouter layoutChild, {
-    bool place = false,
+    void Function(RenderBox child, Offset offset)? place,
   }) {
     final children = getChildrenAsList();
     if (children.isEmpty) return constraints.smallest;
@@ -143,7 +167,7 @@ class RenderBalancedWrap extends RenderBox
             _runSpacing * (rows.length - 1),
       ),
     );
-    if (!place) return size;
+    if (place == null) return size;
 
     // As a Wrap places them: from the left, the last child first when
     // right to left.
@@ -153,8 +177,7 @@ class RenderBalancedWrap extends RenderBox
       var x = rtl ? math.max(0.0, size.width - width) : 0.0;
       for (var i = 0; i < count; i++) {
         final index = rtl ? first + count - 1 - i : first + i;
-        (children[index].parentData! as _BalancedWrapParentData).offset =
-            Offset(x, y);
+        place(children[index], Offset(x, y));
         x += sizes[index].width + _spacing;
       }
       y += height + _runSpacing;

@@ -154,6 +154,61 @@ void main() {
     expect(actual, expected);
   });
 
+  testWidgets('in a baseline Row under IntrinsicHeight its dry baseline '
+      'is its laid-out one', (tester) async {
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 120,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  const Text('Aa', style: TextStyle(fontSize: 20)),
+                  Expanded(
+                    child: BalancedWrap(
+                      spacing: spacing,
+                      runSpacing: runSpacing,
+                      children: [
+                        for (final word in ['one', 'two', 'three'])
+                          Text(word, style: const TextStyle(fontSize: 12)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    final wrap = tester.renderObject<RenderBox>(find.byType(BalancedWrap));
+    final one = tester.renderObject<RenderBox>(find.text('one'));
+    expect(
+      wrap.getDryBaseline(wrap.constraints, TextBaseline.alphabetic),
+      tester.getTopLeft(find.text('one')).dy -
+          tester.getTopLeft(find.byType(BalancedWrap)).dy +
+          one.getDryBaseline(one.constraints, TextBaseline.alphabetic)!,
+    );
+    // Its words sit on the leading text's baseline.
+    double baselineOf(String text) {
+      final paragraph = tester.renderObject<RenderBox>(find.text(text));
+      return tester.getTopLeft(find.text(text)).dy +
+          paragraph.getDryBaseline(
+            paragraph.constraints,
+            TextBaseline.alphabetic,
+          )!;
+    }
+
+    expect(baselineOf('one'), baselineOf('Aa'));
+  });
+
   group('MonthGrid legend', () {
     const labels = ['Done', 'Light', 'Missed', 'Planned', 'Today'];
 
