@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_ui/forge_ui.dart';
@@ -75,6 +76,42 @@ void main() {
       greaterThan(band.center.dx),
     );
     expect(changes, ['a', 'c']);
+  });
+
+  testWidgets('in an IntrinsicWidth, every segment fits the widest label', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ForgeTheme.light(),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: IntrinsicWidth(
+              child: ForgeSegmentedControl<String>(
+                segments: const [
+                  ForgeSegment(value: 'a', label: 'A long first label'),
+                  ForgeSegment(value: 'b', label: 'B'),
+                ],
+                selected: 'a',
+                onChanged: changes.add,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final band = tester.getRect(find.byType(ForgeSegmentedControl<String>));
+    final long = tester.renderObject<RenderParagraph>(
+      find.text('A long first label'),
+    );
+
+    expect(long.didExceedMaxLines, isFalse);
+    // Two segments of the long label and their padding, the track's inset
+    // and the gap between them.
+    expect(band.width, closeTo(2 * (long.size.width + 2 * Gap.sm) + 8, 1));
+    await tester.tapAt(Offset(band.right - 5, band.top + 1));
+    expect(changes, ['b']);
   });
 
   testWidgets('a locked segment shows a lock and calls onLocked instead', (
