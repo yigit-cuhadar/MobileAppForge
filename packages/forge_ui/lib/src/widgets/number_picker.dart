@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../spacing.dart';
@@ -336,9 +337,12 @@ class _NumberPickerState extends State<NumberPicker>
               final shown =
                   widget.parts?.call(_valueAt(_index)) ??
                   [(_text(_index), widget.unit!)];
+              final direction = shown.isEmpty
+                  ? null
+                  : unitDirection(shown.first.$2);
               return Row(
                 mainAxisSize: MainAxisSize.min,
-                textDirection: unitDirection(shown.first.$2),
+                textDirection: direction,
                 crossAxisAlignment: CrossAxisAlignment.baseline,
                 textBaseline: TextBaseline.alphabetic,
                 spacing: Gap.xs,
@@ -347,7 +351,7 @@ class _NumberPickerState extends State<NumberPicker>
                     _tappableValue(
                       colors,
                       widget.onValueTap,
-                      Text(n, style: number),
+                      Text(n, style: number, textDirection: direction),
                     ),
                     Text(unit, style: small),
                   ],
@@ -783,8 +787,12 @@ class _ForgeDurationWheelState extends State<ForgeDurationWheel> {
     final columnWidth = secondUnit == null
         ? _columnWidth
         : _rowWidth(context, '${widget.max.inHours}'.padLeft(2, '0'));
-    Widget wheel(NumberPicker picker) =>
-        SizedBox(width: columnWidth, child: picker);
+    // Read hours first in a right-to-left page too, where the dialog's
+    // node would order the left-to-right row from its right.
+    Widget wheel(double order, NumberPicker picker) => Semantics(
+      sortKey: OrdinalSortKey(order),
+      child: SizedBox(width: columnWidth, child: picker),
+    );
     Duration at({int? h, int? m, int? s}) => Duration(
       hours: h ?? hours,
       minutes: m ?? minutes,
@@ -795,6 +803,7 @@ class _ForgeDurationWheelState extends State<ForgeDurationWheel> {
       textDirection: unitDirection(widget.hourUnit!),
       wheels: [
         wheel(
+          0,
           NumberPicker._column(
             label: words.timePickerHourLabel,
             count: widget.max.inHours + 1,
@@ -805,6 +814,7 @@ class _ForgeDurationWheelState extends State<ForgeDurationWheel> {
         ),
         unit(widget.hourUnit!),
         wheel(
+          1,
           NumberPicker._column(
             label: words.timePickerMinuteLabel,
             count: 60,
@@ -817,6 +827,7 @@ class _ForgeDurationWheelState extends State<ForgeDurationWheel> {
         unit(minuteUnit),
         if (secondUnit != null) ...[
           wheel(
+            2,
             NumberPicker._column(
               label: secondUnit,
               count: 60,
