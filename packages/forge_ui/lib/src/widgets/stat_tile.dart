@@ -10,6 +10,7 @@ import 'forge_button.dart';
 import 'progress.dart';
 import 'skeleton.dart';
 import 'trend_line.dart';
+import 'unit_direction.dart';
 import 'unit_figure.dart';
 
 /// A figure in a tile: the SectionCard title row ([title], [detail],
@@ -319,7 +320,6 @@ class StatTile extends StatelessWidget {
       color: colors.inkMuted,
       fontWeight: FontWeight.w400,
     );
-    final dash = Text('—', style: _figureStyle(text, colors.inkSubtle));
 
     switch (_form) {
       case _Form.compact ||
@@ -382,7 +382,7 @@ class StatTile extends StatelessWidget {
         );
       case _Form.tile || _Form.figure:
         final figureLines = [
-          _figureRow(context, Text(figure!, style: _figureStyle(text))),
+          _figureRow(context, figure!, _figureStyle(text)),
           if (change case final change?)
             Text(
               _minus(change),
@@ -510,7 +510,7 @@ class StatTile extends StatelessWidget {
           gap: Gap.xs,
           children: [
             _titleRow(context),
-            _figureRow(context, dash),
+            _figureRow(context, '—', _figureStyle(text, colors.inkSubtle)),
             Text(message!, style: small.copyWith(color: colors.danger)),
             Padding(
               padding: const EdgeInsets.only(top: Gap.xs),
@@ -587,16 +587,27 @@ class StatTile extends StatelessWidget {
     );
   }
 
-  Widget _figureRow(BuildContext context, Widget figure) => Row(
-    crossAxisAlignment: CrossAxisAlignment.baseline,
-    textBaseline: TextBaseline.alphabetic,
-    spacing: Gap.xs,
-    children: [
-      Flexible(child: figure),
-      if (unit != null)
-        Text(unit!, style: Theme.of(context).textTheme.bodySmall),
-    ],
-  );
+  /// The figure, its sign and its unit keep their order in a right-to-left
+  /// page ([unitDirection]) and still sit at the page's start.
+  Widget _figureRow(BuildContext context, String figure, TextStyle style) {
+    final direction = unitDirection(unit ?? '');
+    return Row(
+      textDirection: direction,
+      mainAxisAlignment: direction == Directionality.of(context)
+          ? MainAxisAlignment.start
+          : MainAxisAlignment.end,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      spacing: Gap.xs,
+      children: [
+        Flexible(
+          child: Text(figure, style: style, textDirection: direction),
+        ),
+        if (unit != null)
+          Text(unit!, style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
+  }
 }
 
 enum _Form {

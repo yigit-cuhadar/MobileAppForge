@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/forge_style.dart';
+import 'unit_direction.dart';
 
 /// A card's big figure: [value] at 34/38 semibold with tabular figures,
-/// its [unit] after it at 15 medium in ink-muted, on one baseline.
+/// its [unit] after it at 15 medium in ink-muted, on one baseline. The
+/// pair keeps its order in a right-to-left page ([unitDirection]) and the
+/// figure still sits at the page's start.
 class UnitFigure extends StatelessWidget {
   const UnitFigure(this.value, {super.key, required this.unit});
 
@@ -33,6 +36,10 @@ class UnitFigure extends StatelessWidget {
         letterSpacing: -0.68,
         color: style.colors.ink,
       ),
+      textDirection: unitDirection(unit),
+      textAlign: Directionality.of(context) == TextDirection.rtl
+          ? TextAlign.right
+          : TextAlign.left,
     );
   }
 }
