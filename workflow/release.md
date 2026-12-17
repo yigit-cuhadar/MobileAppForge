@@ -79,9 +79,11 @@ answers it on the website (the app's page › App Privacy), from
 `store/app_store_declarations.txt`.
 
 Submitting a version for review: price, content rights, review notes and the
-build can be set through the App Store Connect API, but the regulated
-medical device declaration and attaching an app's first subscriptions to the
-version exist only on the website; the owner does those and submits there.
+build can be set through the App Store Connect API; the regulated medical
+device declaration and attaching an app's first subscriptions to the version
+exist only on the website. An agent prepares the submission and submits it,
+through the API or on the website in the owner's Chrome, only on the owner's
+word: it asks once, right before pressing submit.
 
 Changing the build of a version still waiting for review goes through the
 API (an ES256 JWT, audience `appstoreconnect-v1`, from the same Keychain
