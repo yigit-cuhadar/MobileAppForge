@@ -11,7 +11,9 @@
 ///
 /// [ForgeTheme] turns a [ForgePreset] (a [ForgePalette] per brightness, the
 /// sans and mono families, [ForgeRadii]) into ThemeData; [ForgePreset.slate]
-/// uses the Geist fonts bundled here. An app ships one preset with no picker
+/// uses the Geist fonts bundled here, whose few Greek letters are unmapped
+/// so Greek text takes the system font whole: after a Geist upgrade, run
+/// `tools/geist_greek.py`. An app ships one preset with no picker
 /// for it; [AppearanceSetting] (light, dark, system) is the user's only look
 /// setting. Screens use colour roles, never colours: most through the
 /// `ColorScheme`, the rest through [ForgeStyle.of].
