@@ -62,7 +62,10 @@ the splash screen. Check an install with `devicectl device info apps
    expected; the script uses the archive. The build number is `main`'s
    commit count (`git rev-list --count`), not `pubspec.yaml`'s, so no PR
    bumps it and `git rev-list --reverse main | sed -n <build>p` names the
-   build's commit.
+   build's commit. Flutter puts the Swift packages in `build/ios/SourcePackages`;
+   a Crashlytics run-script phase that looks only under DerivedData fails the
+   archive: let it also try
+   `$SRCROOT/../build/ios/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run`.
 2. Processing takes about 15 minutes. Then delete the build files as above.
 
 A version's store entries go in through the API from the app's `store/`
