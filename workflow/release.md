@@ -66,6 +66,10 @@ the splash screen. Check an install with `devicectl device info apps
    a Crashlytics run-script phase that looks only under DerivedData fails the
    archive: let it also try
    `$SRCROOT/../build/ios/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run`.
+   That phase's `upload-symbols --build-phase` never ends and lingers idle;
+   the script's own upload after the archive is the one that counts ("Successfully
+   uploaded Crashlytics symbols"). By hand: `<that folder>/upload-symbols -gsp <prod plist>
+   -p ios build/ios/archive/Runner.xcarchive/dSYMs`; kill the lingering one before deleting `build/`.
 2. Processing takes about 15 minutes. Then delete the build files as above.
 
 A version's store entries go in through the API from the app's `store/`
