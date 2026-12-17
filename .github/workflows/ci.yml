@@ -37,6 +37,8 @@ jobs:
         run: python3 tools/studio_check.py design/studio.html
       - name: Docs match the repo
         run: python3 tools/docs_check.py
+      - name: Tools' tests
+        run: python3 -m unittest discover -s tools/tests -t tools
       - name: Packages
         if: steps.affected.outputs.packages != ''
         run: |
