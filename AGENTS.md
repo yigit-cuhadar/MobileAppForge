@@ -165,7 +165,9 @@ studios and Widgetbook are in `workflow/design.md`.
 
 Unit-test use cases with logic, repositories and cubits (`mocktail`,
 `bloc_test`, `fake_cloud_firestore`). No widget or integration tests of app
-screens before the design phase; verify screens on the simulator instead.
+screens before the design phase but the screen walk, which opens each screen
+in CI and judges nothing (`workflow/build.md` › Screens in CI); verify
+screens in its screenshots and on the simulator instead.
 Packages test their widgets' behaviour (gestures, callbacks) with widget tests.
 
 ## Git
