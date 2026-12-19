@@ -187,7 +187,8 @@ Packages test their widgets' behaviour (gestures, callbacks) with widget tests.
   package or app you touched, and after a docs change `tools/docs_check.py
   <repo root>`. CI repeats this on every PR.
 - The two main checkouts, this root and `apps/<name>`, stay on `main`: pull
-  them before reading or starting anything, and do no work in them. Work
+  them before reading or starting anything, and do no work in them but a
+  feature group's device check. Work
   happens in a git worktree (`git worktree add`): `.worktrees/<topic>` for
   the forge, `apps/<name>_<topic>` for an app, so paths that reach the forge
   root keep working. It is removed with its local branch when its PR is
@@ -211,10 +212,15 @@ The machine is in `LOCAL.md`.
   result.
 - Never two Flutter builds or simulator runs at once: sub-agents only format,
   analyze and unit-test; the Architect does every device check, one at a time.
+- A device check covers a feature group at once, on `main` after its
+  features merged; only a feature whose risk is on the device is checked
+  before it merges (`workflow/build.md` › Feature loop).
+- Where the tool has cloud sessions, the Implementer and the Reviewer run in
+  them, off this machine (`workflow/build.md` › Cloud sessions).
 - Memory turns into swap on the same disk: run tests with `--timeout 60s`,
   never build while an agent runs the full suite, and kill a runaway
   `flutter_tester` first when free disk drops. After a device check delete the
-  worktree's `build/` and its `DerivedData/Runner-*` entry.
+  checkout's `build/` and its `DerivedData/Runner-*` entry.
 - Analyze and test only what you changed; CI covers the rest.
 
 ## Roles
