@@ -65,6 +65,8 @@
      expected-results tables, back to deny-all.
    - `ios/Runner/Runner.entitlements` and the `CODE_SIGN_ENTITLEMENTS`
      lines in `ios/Runner.xcodeproj/project.pbxproj`.
+   - `integration_test/`, `test_driver/` and
+     `.github/workflows/screens.yml`: the screen walk signs in.
 
    Consent is then the app's own: it keeps the answer on the device and
    uses one fixed key in place of a uid: `telemetry.restore(<key>)` and
@@ -89,7 +91,8 @@
    when Xcode has no account signed in. Then
    confirm sign-up (email and Apple), sending feedback
    and, once functions are deployed, deleting an account work end to end.
-   Commit, push, tick nothing yet.
+   `tools/screens_account.sh apps/<name>` then makes the account of the
+   screen walk (Screens in CI, below). Commit, push, tick nothing yet.
 
 ## Feature loop
 
@@ -112,7 +115,8 @@ empty only when nothing independent is left, and say so. For each feature:
    cases, cubit states, screens, Firestore paths and rules. Ask the user only
    if the brief needs a decision the spec does not cover.
 2. **Implementer** — on branch `feat/<feature>`: domain → data → presentation
-   → module → route → security rules → tests. Run format, analyze, test.
+   → module → route → security rules → tests, and the feature's screens
+   into the walk's `_screens`. Run format, analyze, test.
 3. **Reviewer** — review the diff: layer boundaries, failure handling, rules
    that match the data model, tests that would catch a real regression, no
    dead or speculative code. Implementer fixes; repeat until clean. Only
@@ -121,7 +125,7 @@ empty only when nothing independent is left, and say so. For each feature:
 4. A feature whose risk is on the device (a permission, a native plugin,
    notifications, background work) is run on the simulator now, failure and
    empty states included. Every other feature waits for its group's device
-   check.
+   check; until then its PR's Screens run shows its screens.
 5. Tick the feature in `SPEC.md` in the same branch, open the PR with auto-merge on and move to
    the next feature without waiting for CI. A red CI comes back to this
    slot first.
@@ -134,6 +138,27 @@ starts without waiting for either, and the user's corrections go to the
 front of the queue. Record scope changes in `SPEC.md` first, then build them.
 
 A bug that survives two fix attempts goes back to the Architect.
+
+## Screens in CI
+
+Every app has a screen walk, `integration_test/screens_test.dart`: it signs
+in on the `-dev` project and opens each route its `_screens` map lists. The
+Screens workflow runs it on an iOS simulator of a macOS runner for every PR
+that touches the app, its iOS project or the walk, and keeps a screenshot
+per screen as the run's `screens` artifact.
+
+- Looking at a PR's screens is `gh run download <run id> -n screens`, not a
+  build on the owner's machine. The walk fails when the app does not build
+  or cannot sign in; it judges no look.
+- It is not a required check and a PR does not wait for it: a run takes
+  about twenty minutes, and macOS runners are not always free.
+- `tools/screens_account.sh apps/<name>` makes the account, once per app;
+  its password lives only in the repo's `SCREENS_PASSWORD` secret. An app
+  that gates its screens (onboarding, a profile) puts the account past them
+  with a tool of its own, named in the walk.
+- It shows only what Flutter draws, with that account's data and plan.
+  System dialogs, permissions, native screens, purchases and anything timed
+  stay for the device check.
 
 ## Cloud sessions
 
