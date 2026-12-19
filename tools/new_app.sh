@@ -77,7 +77,8 @@ else
     lib/features/account/presentation/delete_account.dart
   printf '{\n  "firestore": {\n    "rules": "firestore.rules"\n  }\n}\n' > firebase.json
 fi
-sed -i.bak "s/{{APP_NAME}}/$name/g" SPEC.md AGENTS.md $(grep -rl '{{APP_NAME}}' test)
+sed -i.bak "s/{{APP_NAME}}/$name/g" SPEC.md AGENTS.md \
+  $(grep -rl '{{APP_NAME}}' test integration_test)
 find . -name '*.bak' -not -path './ios/*' -not -path './android/*' -delete
 printf '\n# MobileAppForge\npubspec_overrides.yaml\nfirebase-debug.log\n.firebase/\n' >> .gitignore
 
@@ -186,7 +187,8 @@ else
 fi
 flutter pub remove cupertino_icons >/dev/null
 flutter pub add "${deps[@]}" firebase_core flutter_bloc get_it go_router material_ui \
-  dev:bloc_test dev:fake_cloud_firestore dev:mocktail >/dev/null
+  dev:bloc_test dev:fake_cloud_firestore dev:mocktail \
+  'dev:integration_test:{"sdk":"flutter"}' >/dev/null
 
 # Cloud Functions on forge_functions: the latest tag's release asset, or the
 # local package (built first) installed as a copy, so one firebase-admin and
