@@ -118,16 +118,50 @@ empty only when nothing independent is left, and say so. For each feature:
    dead or speculative code. Implementer fixes; repeat until clean. Only
    code features get a Reviewer: content batches, docs and small fixes of
    one or two files rest on their own checks and CI.
-4. Run the app on the simulator and exercise the feature, including the
-   failure and empty states.
+4. A feature whose risk is on the device (a permission, a native plugin,
+   notifications, background work) is run on the simulator now, failure and
+   empty states included. Every other feature waits for its group's device
+   check.
 5. Tick the feature in `SPEC.md` in the same branch, open the PR with auto-merge on and move to
    the next feature without waiting for CI. A red CI comes back to this
    slot first.
 
-After each feature group, show the user a short demo; the next group starts
-without waiting, and the user's corrections go to the front of the queue. Record scope changes in `SPEC.md` first, then build them.
+After each feature group the Architect pulls the app's `main`, builds it
+once in that checkout and exercises every feature of the group on the
+simulator, failure and empty states included; what it finds goes to the
+front of the queue as fixes. Then show the user a short demo. The next group
+starts without waiting for either, and the user's corrections go to the
+front of the queue. Record scope changes in `SPEC.md` first, then build them.
 
 A bug that survives two fix attempts goes back to the Architect.
+
+## Cloud sessions
+
+Where the tool has cloud sessions, the Implementer and the Reviewer each run
+in one, off the owner's machine: steps 2 and 3 of the feature loop, and a
+package change. The Architect stays the main session and starts them. A tool
+without cloud sessions runs both roles as sub-agents here.
+
+- The environment is made once by the owner (Claude Code: at claude.ai/code;
+  its name is in `LOCAL.md`): limited network access with package managers
+  allowed, and the setup script `curl -fsSL
+  https://raw.githubusercontent.com/yigit-cuhadar/MobileAppForge/main/tools/cloud_setup.sh
+  | bash`, which installs the Flutter version CI pins.
+- A session clones one repo from GitHub, so push the base it starts from
+  first. It has no `LOCAL.md`, no secret, no simulator and none of this
+  machine's files: its brief carries everything else it needs and names its
+  role, whose instructions are in `.claude/agents/`. An app's `AGENTS.md`
+  leads it to the forge's rules.
+- The Implementer's session ticks the feature in `SPEC.md`, pushes
+  `feat/<feature>` and opens the PR without auto-merge. The Reviewer's
+  session reviews that PR and writes its findings as one comment on it; the
+  Implementer's session gets them as a follow-up and fixes. When the review
+  is clean the Architect turns auto-merge on.
+- A decision is still the owner's: the session stops and reports it, and the
+  Architect asks.
+- These stay on this machine: every device check, whatever needs a secret or
+  the `-dev` project (deploys, seeding, store work), and a package developed
+  together with an app through `pubspec_overrides.yaml`.
 
 ## Changing a Forge package
 
