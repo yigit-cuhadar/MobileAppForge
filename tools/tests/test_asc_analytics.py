@@ -1,9 +1,12 @@
 import datetime
 import gzip
+import io
 import os
 import re
 import sys
 import unittest
+import urllib.error
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import asc_analytics as tool  # noqa: E402
@@ -18,6 +21,13 @@ DL_DET = DL_STD[:8] + ["Source Info", "Campaign", "Page Type", "Page Title", "Pr
                        "Territory", "Counts"]
 
 
+class Paged:
+    """An answer Apple splits in two pages."""
+
+    def __init__(self, first, second):
+        self.first, self.second = first, second
+
+
 class FakeApi:
     """Answers GETs from a path table (prefix match, longest first) and records writes."""
 
@@ -27,9 +37,14 @@ class FakeApi:
 
     def __call__(self, method, path, body=None):
         if method == "GET":
+            if path.startswith("https://next.test"):
+                return {"data": self.gets[path[len("https://next.test"):]].second}
             for prefix in sorted(self.gets, key=len, reverse=True):
                 if path.startswith(prefix):
-                    return {"data": self.gets[prefix]}
+                    answer = self.gets[prefix]
+                    if isinstance(answer, Paged):
+                        return {"data": answer.first, "links": {"next": "https://next.test" + prefix}}
+                    return {"data": answer}
             raise AssertionError("unexpected GET " + path)
         self.writes.append((method, path, body))
         return {"data": {"id": "new", "attributes": {"accessType": "ONGOING",
@@ -49,18 +64,21 @@ NAMES = {"e": "App Store Discovery and Engagement Standard", "d": "App Downloads
 
 
 def api_with(segments):
-    """segments: {report key: [(processing date, gzip bytes), ...]}; returns (api, fetch)."""
+    """segments: {report key: [(processing date, gzip bytes or a list of them), ...]};
+    returns (api, fetch)."""
     gets = dict(REQUEST)
     gets["/v1/analyticsReportRequests/req/reports"] = [
         {"id": key, "attributes": {"name": name, "category": "X"}} for key, name in NAMES.items()]
     files = {}
     for key in NAMES:
         instances = []
-        for n, (day, blob) in enumerate(segments.get(key, [])):
+        for n, (day, blobs) in enumerate(segments.get(key, [])):
             iid = f"{key}-i{n}"
             instances.append({"id": iid, "attributes": {"granularity": "DAILY", "processingDate": day}})
-            gets[f"/v1/analyticsReportInstances/{iid}/segments"] = [{"attributes": {"url": iid}}]
-            files[iid] = blob
+            blobs = blobs if isinstance(blobs, list) else [blobs]
+            urls = [f"{iid}-s{m}" for m in range(len(blobs))]
+            gets[f"/v1/analyticsReportInstances/{iid}/segments"] = [{"attributes": {"url": u}} for u in urls]
+            files.update(zip(urls, blobs))
         gets[f"/v1/analyticsReports/{key}/instances"] = instances
     return FakeApi(gets), files.__getitem__
 
@@ -186,7 +204,7 @@ class FunnelTest(unittest.TestCase):
                                      "Source Type": "App referrer", "Territory": "US",
                                      "Page Type": "No page", "Counts": n}])
         lines = funnel({"d": [("2026-03-10", dl(7)), ("2026-03-09", dl(3))]})
-        self.assertEqual(row_of(lines, "total", "total")[2], "7")
+        self.assertEqual(row_of(lines, "total", "total")[3], "7")
 
     def test_territory_top_ten_then_other(self):
         rows = [{"Date": "2026-03-09", "Download Type": "First-time download", "Source Type": "x",
@@ -195,23 +213,66 @@ class FunnelTest(unittest.TestCase):
         start = next(i for i, line in enumerate(lines) if line.startswith("Territory "))
         names = [line.split()[0] for line in lines[start + 1:start + 12]]
         self.assertEqual(names, [f"T{n:02}" for n in range(10)] + ["other"])
-        self.assertEqual(row_of(lines, "Territory", "other")[2], str(90 + 89))
+        self.assertEqual(row_of(lines, "Territory", "other")[3], str(90 + 89))
 
     def test_product_pages_and_campaigns_from_detailed(self):
         eng = tsv(ENG_DET, [
             {"Date": "2026-03-09", "Event": "Page view", "Page Title": "Default Product Page",
-             "Counts": 30},
+             "Page Type": "Product page", "Counts": 30},
             {"Date": "2026-03-09", "Event": "Page view", "Page Title": "Smart alarm",
-             "Campaign": "spring", "Counts": 12},
+             "Page Type": "Product page", "Campaign": "spring", "Counts": 12},
         ])
         dl = tsv(DL_DET, [
             {"Date": "2026-03-09", "Download Type": "First-time download",
              "Page Title": "Smart alarm", "Campaign": "spring", "Counts": 6},
         ])
         lines = funnel({"ed": [("2026-03-10", eng)], "dd": [("2026-03-10", dl)]})
-        self.assertEqual(row_of(lines, "Page Title", "Smart alarm")[1:3], ["12", "6"])
-        self.assertEqual(row_of(lines, "Page Title", "Default Product Page")[1:3], ["30", "0"])
-        self.assertEqual(row_of(lines, "Campaign", "spring")[1:3], ["12", "6"])
+        self.assertEqual(row_of(lines, "Page Title", "Smart alarm")[2:4], ["12", "6"])
+        self.assertEqual(row_of(lines, "Page Title", "Default Product Page")[2:4], ["30", "0"])
+        self.assertEqual(row_of(lines, "Campaign", "spring")[2:4], ["12", "6"])
+
+    def test_only_product_page_views_count(self):
+        eng = tsv(ENG_STD, [
+            {"Date": "2026-03-09", "Event": "Page view", "Source Type": "s", "Territory": "US",
+             "Page Type": "Product page", "Counts": 4, "Unique Counts": 4},
+            {"Date": "2026-03-09", "Event": "Page view", "Source Type": "s", "Territory": "US",
+             "Page Type": "Store sheet", "Counts": 2, "Unique Counts": 2},
+            {"Date": "2026-03-09", "Event": "Page view", "Source Type": "s", "Territory": "US",
+             "Page Type": "Media view", "Counts": 50, "Unique Counts": 50},
+        ])
+        lines = funnel({"e": [("2026-03-10", eng)]})
+        self.assertEqual(row_of(lines, "total", "total")[2], "6")
+        self.assertFalse(any(line.startswith("Media view") for line in lines))
+
+    def test_page_types_spelt_two_ways_are_one_row(self):
+        eng = tsv(ENG_STD, [{"Date": "2026-03-09", "Event": "Impression", "Source Type": "s",
+                             "Territory": "US", "Page Type": "No page", "Counts": 9,
+                             "Unique Counts": 9}])
+        dl = tsv(DL_STD, [{"Date": "2026-03-09", "Download Type": "First-time download",
+                           "Source Type": "s", "Territory": "US", "Page Type": "No Page",
+                           "Counts": 3}])
+        lines = funnel({"e": [("2026-03-10", eng)], "d": [("2026-03-10", dl)]})
+        self.assertEqual(row_of(lines, "Page Type", "No page")[:4], ["9", "9", "0", "3"])
+        self.assertFalse(any(line.startswith("No Page") for line in lines))
+
+    def test_totals_are_the_standard_sums_only(self):
+        row = {"Date": "2026-03-09", "Download Type": "First-time download", "Source Type": "s",
+               "Territory": "US", "Page Type": "Product page", "Page Title": "Default Product Page",
+               "Counts": 5}
+        lines = funnel({"d": [("2026-03-10", tsv(DL_STD, [row]))],
+                        "dd": [("2026-03-10", tsv(DL_DET, [row]))]})
+        self.assertEqual(row_of(lines, "total", "total")[3], "5")
+
+    def test_two_segments_of_one_instance_both_count(self):
+        part = lambda n: tsv(DL_STD, [{"Date": "2026-03-09", "Download Type": "Redownload",
+                                       "Source Type": "s", "Territory": "US",
+                                       "Page Type": "No page", "Counts": n}])
+        lines = funnel({"d": [("2026-03-10", [part(2), part(3)])]})
+        self.assertEqual(row_of(lines, "total", "total")[4], "5")
+
+    def test_follows_the_next_page(self):
+        api = FakeApi({"/v1/x": Paged([{"id": 1}], [{"id": 2}])})
+        self.assertEqual(tool.every(api, "/v1/x?limit=1"), [{"id": 1}, {"id": 2}])
 
     def test_missing_column_fails_naming_the_header(self):
         bad = tsv(["Date", "Download Type", "Counts"], [])
@@ -220,10 +281,22 @@ class FunnelTest(unittest.TestCase):
         self.assertIn("no column Source Type, Territory, Page Type", str(stop.exception))
         self.assertIn("the header is: Date, Download Type, Counts", str(stop.exception))
 
-    def test_old_instances_are_not_read(self):
-        old = tsv(DL_STD, [{"Date": "2026-01-01", "Download Type": "First-time download", "Counts": 9}])
-        lines = funnel({"d": [("2026-01-02", old)]})
-        self.assertIn("App Downloads Standard: no daily instances for the period yet.", lines)
+    def test_asks_only_for_instances_processed_in_the_period(self):
+        api, fetch = api_with({})
+        paths = []
+        tool.run(lambda method, path, body=None: paths.append(path) or api(method, path),
+                 ["funnel", "1", "--days", "2"], out=lambda line: None, fetch=fetch, today=TODAY)
+        self.assertIn("/v1/analyticsReports/d/instances?filter[granularity]=DAILY"
+                      "&filter[processingDate]=2026-03-09,2026-03-10,2026-03-11&limit=200", paths)
+
+
+class DownloadTest(unittest.TestCase):
+    def test_refused_segment_exits_with_code_and_text(self):
+        refused = urllib.error.HTTPError("u", 403, "Forbidden", {}, io.BytesIO(b"Request has expired"))
+        with mock.patch("urllib.request.urlopen", side_effect=refused):
+            with self.assertRaises(SystemExit) as stop:
+                tool.download("https://signed.test/segment")
+        self.assertEqual(str(stop.exception), "segment download: 403 Request has expired")
 
 
 if __name__ == "__main__":

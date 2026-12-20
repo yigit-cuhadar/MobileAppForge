@@ -13,10 +13,11 @@ reports lists the reports the request offers, by category, with the
 newest instance of each granularity (one call per report: minutes).
 funnel reads the daily instances of the last N days (default 30, ending
 yesterday) of "App Store Discovery and Engagement" and "App Downloads":
-impressions, product page views, first-time downloads, redownloads and
-their conversion rates, in total and by source type, territory and page
-type (the Standard reports), and by page title and campaign (the Detailed
-reports, which withhold rows under Apple's privacy thresholds).
+impressions, product page views (the product page and its store sheet),
+first-time downloads, redownloads and their conversion rates, in total
+and by source type, territory and page type (the Standard reports), and
+by page title and campaign (the Detailed reports, which withhold rows
+under Apple's privacy thresholds).
 Needs what asc_screenshots.py needs: PyJWT and the keychain secrets
 ASC_API_KEY_P8, ASC_KEY_ID and ASC_ISSUER_ID.
 """
@@ -26,6 +27,7 @@ import datetime
 import gzip
 import io
 import sys
+import urllib.error
 import urllib.request
 
 import asc_screenshots as asc
@@ -34,6 +36,9 @@ ENGAGEMENT = "App Store Discovery and Engagement"
 DOWNLOADS = "App Downloads"
 DIMENSIONS = ("Source Type", "Territory", "Page Type")
 METRICS = ("impressions", "unique", "page views", "first-time", "redownloads")
+# The app's own product page, in the App Store or as a sheet in another app;
+# not its version history, privacy, media or developer pages.
+PRODUCT_PAGES = {"product page", "store sheet"}
 STOPPED = ("Apple stopped making reports because none were read for a long time; "
            "only a new request resumes them.")
 
@@ -114,17 +119,25 @@ def reports(call, app, out):
 
 def download(url):
     # A signed URL: Apple refuses it with the API's Authorization header.
-    with urllib.request.urlopen(url, timeout=120) as r:
-        return r.read()
+    try:
+        with urllib.request.urlopen(url, timeout=120) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        sys.exit(f"segment download: {e.code} {e.read().decode(errors='replace')}")
+    except (urllib.error.URLError, TimeoutError) as e:
+        sys.exit(f"segment download: {e}")
 
 
-def read(call, fetch, report, start, need):
+def read(call, fetch, report, start, end, need):
     """The report's rows dated from start on, one instance per Date: the
     latest processed one, as Apple asks (an instance repeats the days it
     completes). Stops naming the header when a column in need is missing."""
-    instances = [i for i in every(call, f"/v1/analyticsReports/{report['id']}/instances"
-                                        "?filter[granularity]=DAILY&limit=200")
-                 if i["attributes"]["processingDate"] >= start]
+    day, dates = datetime.date.fromisoformat(start), []
+    while day <= end:
+        dates.append(day.isoformat())
+        day += datetime.timedelta(days=1)
+    instances = every(call, f"/v1/analyticsReports/{report['id']}/instances"
+                            f"?filter[granularity]=DAILY&filter[processingDate]={','.join(dates)}&limit=200")
     instances.sort(key=lambda i: i["attributes"]["processingDate"])
     by_date = {}
     for instance in instances:
@@ -151,18 +164,25 @@ def count(row, column="Counts"):
 
 
 def tally(engagement, downloads, column):
-    """{value of column, or "total": [impressions, unique, page views, first-time, redownloads]}."""
-    groups = {}
+    """{value of column, or "total": [impressions, unique, page views, first-time, redownloads]}.
+    Values that differ only in case are one group (the two reports spell
+    "No page" and "No Page"), named as first seen."""
+    groups, names = {}, {}
+
+    def group(row):
+        value = row[column] if column else "total"
+        return groups.setdefault(names.setdefault(value.casefold(), value), [0] * 5)
+
     for row in engagement:
-        g = groups.setdefault(row[column] if column else "total", [0] * 5)
+        g = group(row)
         event = row["Event"].lower()
         if event == "impression":
             g[0] += count(row)
             g[1] += count(row, "Unique Counts")
-        elif event == "page view":
+        elif event == "page view" and row["Page Type"].lower() in PRODUCT_PAGES:
             g[2] += count(row)
     for row in downloads:
-        g = groups.setdefault(row[column] if column else "total", [0] * 5)
+        g = group(row)
         kind = row["Download Type"].lower()
         if kind == "first-time download":
             g[3] += count(row)
@@ -175,7 +195,7 @@ def rate(part, whole):
     return f"{100 * part / whole:.1f}%" if whole else "-"
 
 
-def table(out, title, groups, unique, top=None):
+def table(out, title, groups, top=None):
     """Rows by first-time downloads; past top, the rest summed as "other"."""
     names = sorted((k for k in groups if any(groups[k])), key=lambda k: (-groups[k][3], -groups[k][0], k))
     if not names:
@@ -183,9 +203,8 @@ def table(out, title, groups, unique, top=None):
     rows = [(k or "(blank)", groups[k]) for k in names[:top]]
     if top and len(names) > top:
         rows.append(("other", [sum(groups[k][i] for k in names[top:]) for i in range(5)]))
-    head = [title] + [m for m in METRICS if unique or m != "unique"] + ["view/impr", "first/view"]
-    body = [[name] + [str(v) for i, v in enumerate(m) if unique or i != 1]
-            + [rate(m[2], m[0]), rate(m[3], m[2])] for name, m in rows]
+    head = [title, *METRICS, "view/impr", "first/view"]
+    body = [[name] + [str(v) for v in m] + [rate(m[2], m[0]), rate(m[3], m[2])] for name, m in rows]
     widths = [max(len(r[i]) for r in [head] + body) for i in range(len(head))]
     out("")
     for r in [head] + body:
@@ -198,9 +217,10 @@ def funnel(call, app, days, out, fetch, today):
     end = today - datetime.timedelta(days=1)
     start = (today - datetime.timedelta(days=days)).isoformat()
     need = {
-        f"{ENGAGEMENT} Standard": ["Date", "Event", "Counts", *DIMENSIONS],
+        f"{ENGAGEMENT} Standard": ["Date", "Event", "Counts", "Unique Counts", *DIMENSIONS],
         f"{DOWNLOADS} Standard": ["Date", "Download Type", "Counts", *DIMENSIONS],
-        f"{ENGAGEMENT} Detailed": ["Date", "Event", "Counts", "Page Title", "Campaign"],
+        f"{ENGAGEMENT} Detailed": ["Date", "Event", "Counts", "Unique Counts", "Page Type",
+                                   "Page Title", "Campaign"],
         f"{DOWNLOADS} Detailed": ["Date", "Download Type", "Counts", "Page Title", "Campaign"],
     }
     out(f"App {app}, {start} to {end.isoformat()} ({days} days)")
@@ -208,7 +228,7 @@ def funnel(call, app, days, out, fetch, today):
     for name, columns in need.items():
         if name not in named:
             sys.exit(f"The request offers no report named {name!r}.")
-        n, rows[name] = read(call, fetch, named[name], start, columns)
+        n, rows[name] = read(call, fetch, named[name], start, today, columns)
         if not n:
             out(f"{name}: no daily instances for the period yet.")
     if not any(rows.values()):
@@ -216,7 +236,6 @@ def funnel(call, app, days, out, fetch, today):
         return
     std = rows[f"{ENGAGEMENT} Standard"], rows[f"{DOWNLOADS} Standard"]
     det = rows[f"{ENGAGEMENT} Detailed"], rows[f"{DOWNLOADS} Detailed"]
-    unique = any("Unique Counts" in r for r in std[0])
     seen = {r["Date"] for r in std[0] + std[1]}
     day = datetime.date.fromisoformat(start)
     absent = []
@@ -227,16 +246,16 @@ def funnel(call, app, days, out, fetch, today):
     if absent:
         out(f"Days with no Standard rows (none delivered yet, or nothing happened): {', '.join(absent)}")
     out("Apple completes a day within two to three days: the newest days may still grow.")
-    if unique:
-        out("unique is summed over rows and days: a person in two rows counts twice.")
-    table(out, "total", tally(*std, None), unique)
+    out("unique is summed over rows and days: a person in two rows counts twice. "
+        "page views are of the product page and its store sheet only.")
+    table(out, "total", tally(*std, None))
     for column in DIMENSIONS:
-        table(out, column, tally(*std, column), unique, top=10 if column == "Territory" else None)
+        table(out, column, tally(*std, column), top=10 if column == "Territory" else None)
     out("")
     out("From the Detailed reports: Apple withholds rows under its privacy thresholds "
         "and adds noise, so small numbers read low.")
-    table(out, "Page Title", tally(*det, "Page Title"), unique)
-    table(out, "Campaign", tally(*([r for r in part if r["Campaign"]] for part in det), "Campaign"), unique)
+    table(out, "Page Title", tally(*det, "Page Title"))
+    table(out, "Campaign", tally(*([r for r in part if r["Campaign"]] for part in det), "Campaign"))
 
 
 def run(call, argv, out=print, fetch=download, today=None):
