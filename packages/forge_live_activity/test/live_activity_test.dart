@@ -10,17 +10,17 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const methods = MethodChannel('forge_live_activity');
   const pressMethods = MethodChannel('forge_live_activity/presses');
-  const activity = LiveActivity();
+  const activity = LiveActivity('timer');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late List<MethodCall> calls;
   late bool? shows;
-  late bool tapped;
+  late String? tapped;
 
   setUp(() {
     calls = [];
     shows = true;
-    tapped = false;
+    tapped = null;
     messenger.setMockMethodCallHandler(methods, (call) async {
       calls.add(call);
       switch (call.method) {
@@ -28,7 +28,7 @@ void main() {
           throw PlatformException(code: 'boom');
         case 'takeTap':
           final was = tapped;
-          tapped = false;
+          tapped = null;
           return was;
       }
       return shows;
@@ -51,6 +51,7 @@ void main() {
       expect(result.isOk, isTrue);
       final arguments = calls.single.arguments as Map;
       expect(calls.single.method, 'show');
+      expect(arguments['id'], 'timer');
       expect(jsonDecode(arguments['json'] as String), {
         'title': 'Item',
         'at': 1000,
@@ -80,6 +81,7 @@ void main() {
   test('a native failure is a failure, not a throw', () async {
     final result = await activity.end();
     expect(calls.single.method, 'end');
+    expect(calls.single.arguments, {'id': 'timer'});
     expect(result.failureOrNull, isA<UnknownFailure>());
   });
 
@@ -91,66 +93,76 @@ void main() {
     );
 
     test('the one that launched the app is taken on listening', () async {
-      tapped = true;
-      final taps = <void>[];
-      final subscription = activity.taps().listen(taps.add);
+      tapped = 'app://timer';
+      final taps = <Uri>[];
+      final subscription = LiveActivity.taps().listen(taps.add);
       await pumpEventQueue();
-      expect(taps, hasLength(1));
+      expect(taps, [Uri.parse('app://timer')]);
       expect(calls.single.method, 'takeTap');
       await subscription.cancel();
     });
 
     test('a later one is taken when the plugin says so, once', () async {
-      final taps = <void>[];
-      final subscription = activity.taps().listen(taps.add);
+      final taps = <Uri>[];
+      final subscription = LiveActivity.taps().listen(taps.add);
       await pumpEventQueue();
       expect(taps, isEmpty);
 
-      tapped = true;
+      tapped = 'app://other';
       await nativeSays('tapped');
       await nativeSays('tapped');
       await pumpEventQueue();
-      expect(taps, hasLength(1));
+      expect(taps, [Uri.parse('app://other')]);
       await subscription.cancel();
     });
   });
 
   group('presses', () {
     const maxAge = Duration(minutes: 1);
-    late List<String> kept;
+    late Map<String, List<String>> kept;
     late int now;
 
     setUp(() {
-      kept = [];
+      kept = {};
       now = DateTime.now().millisecondsSinceEpoch;
       messenger.setMockMethodCallHandler(pressMethods, (call) async {
         calls.add(call);
-        final taken = kept;
-        kept = [];
-        return taken;
+        return kept.remove(call.arguments) ?? <String>[];
       });
     });
 
     tearDown(() => messenger.setMockMethodCallHandler(pressMethods, null));
 
-    Future<void> nativeSays(Object? action, {Object? at}) =>
+    /// Completes with whether the press was taken (the plugin keeps it
+    /// otherwise).
+    Future<bool> nativeSays(Object? action, {Object? at, String id = 'timer'}) {
+      final answer = Completer<bool>();
+      unawaited(
         messenger.handlePlatformMessage(
           pressMethods.name,
           pressMethods.codec.encodeMethodCall(
-            MethodCall('press', {'action': action, 'at': at ?? now}),
+            MethodCall('press', {'id': id, 'action': action, 'at': at ?? now}),
           ),
-          (_) {},
-        );
+          (reply) => answer.complete(reply != null),
+        ),
+      );
+      return answer.future;
+    }
 
     test('those pressed while the app did not run are taken on '
         'listening', () async {
       final extendAt = now - 20000;
       final skipAt = now - 5000;
-      kept = ['$extendAt:extend', '$skipAt:skip', 'soon:lost', 'nothing'];
+      kept = {
+        'timer': ['$extendAt:extend', '$skipAt:skip', 'soon:lost', 'nothing'],
+        'other': ['$skipAt:skip'],
+      };
       final presses = <LiveActivityPress>[];
       final subscription = activity.presses(maxAge: maxAge).listen(presses.add);
       await pumpEventQueue();
       expect(calls.single.method, 'takePresses');
+      expect(calls.single.arguments, 'timer');
+      expect(kept.keys, ['other']);
       expect([for (final press in presses) press.action], ['extend', 'skip']);
       expect(
         [for (final press in presses) press.at.millisecondsSinceEpoch],
@@ -160,7 +172,9 @@ void main() {
     });
 
     test('kept ones older than maxAge are dropped', () async {
-      kept = ['${now - 61000}:skip', '${now - 1000}:extend'];
+      kept = {
+        'timer': ['${now - 61000}:skip', '${now - 1000}:extend'],
+      };
       final presses = <LiveActivityPress>[];
       final subscription = activity.presses(maxAge: maxAge).listen(presses.add);
       await pumpEventQueue();
@@ -210,6 +224,40 @@ void main() {
       presses.single.handled();
       await pumpEventQueue();
       expect(answered, isTrue);
+      await subscription.cancel();
+    });
+
+    test('each goes to its own activity\'s listener', () async {
+      const other = LiveActivity('other');
+      final timer = <String>[];
+      final others = <String>[];
+      final timerSubscription = activity.presses(maxAge: maxAge).listen((p) {
+        timer.add(p.action);
+        p.handled();
+      });
+      final otherSubscription = other.presses(maxAge: maxAge).listen((p) {
+        others.add(p.action);
+        p.handled();
+      });
+      await pumpEventQueue();
+      expect(await nativeSays('extend'), isTrue);
+      expect(await nativeSays('pause', id: 'other'), isTrue);
+      expect(timer, ['extend']);
+      expect(others, ['pause']);
+
+      await otherSubscription.cancel();
+      expect(await nativeSays('skip'), isTrue);
+      expect(timer, ['extend', 'skip']);
+      await timerSubscription.cancel();
+    });
+
+    test('one of an id nobody listens to is left to the plugin to '
+        'keep', () async {
+      final subscription = activity
+          .presses(maxAge: maxAge)
+          .listen((p) => p.handled());
+      await pumpEventQueue();
+      expect(await nativeSays('pause', id: 'other'), isFalse);
       await subscription.cancel();
     });
   });

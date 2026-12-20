@@ -1,5 +1,5 @@
 name: forge_live_activity
-description: One iOS Live Activity started, updated and ended from Dart, with its taps and button presses.
+description: iOS Live Activities, each named by an id, started, updated and ended from Dart, with their taps and button presses.
 version: 0.1.0
 publish_to: none
 

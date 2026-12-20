@@ -23,16 +23,30 @@ final class LiveActivityPress {
   void handled() => _onHandled?.call();
 }
 
-/// The app's one Live Activity on iOS 16.2+; below that nothing shows and
-/// nothing fails. Only for iOS: there is no other platform side.
+/// One of the app's Live Activities on iOS 16.2+, the one named [id]; below
+/// that nothing shows and nothing fails. Only for iOS: there is no other
+/// platform side.
+///
+/// Each id has at most one activity, and every call acts only on its id's,
+/// so activities of different ids show side by side. The extension gets the
+/// id as `ForgeLiveActivityAttributes.id` and draws by it.
 class LiveActivity {
-  const LiveActivity();
+  const LiveActivity(this.id);
+
+  /// The app's name for this activity; it must not change between
+  /// versions, or one left from an older version is never ended.
+  final String id;
 
   static const _channel = MethodChannel('forge_live_activity');
   static const _presses = MethodChannel('forge_live_activity/presses');
 
   /// How long a press is waited for before it is answered anyway.
   static const pressWait = Duration(seconds: 5);
+
+  /// The listeners to presses, by id; the channel's handler is set while
+  /// there is one.
+  static final _pressListeners =
+      <String, Future<void> Function(Object? arguments)>{};
 
   /// Starts the activity or updates the one running with [content], which
   /// the extension decodes as JSON (dates as milliseconds since the
@@ -51,6 +65,7 @@ class LiveActivity {
     DateTime? staleAt,
   }) => guard(() async {
     final shown = await _channel.invokeMethod<bool>('show', {
+      'id': id,
       'json': jsonEncode(content),
       'staleAt': staleAt?.millisecondsSinceEpoch,
     });
@@ -60,19 +75,21 @@ class LiveActivity {
   });
 
   /// Removes the activity, if any.
-  Future<Result<void>> end() => guard(() => _channel.invokeMethod<void>('end'));
+  Future<Result<void>> end() =>
+      guard(() => _channel.invokeMethod<void>('end', {'id': id}));
 
-  /// Taps that open the app through the activity's widgetURL, including
-  /// the one that launched it; for one listener. The plugin keeps a tap
-  /// until it is taken: taken when listening starts and whenever the
+  /// Taps that open the app through one of the activities' widgetURLs
+  /// (the plugin's `tapURLs`), each with the URL tapped, including the one
+  /// that launched the app; for one listener. The plugin keeps the last
+  /// tap until it is taken: taken when listening starts and whenever the
   /// plugin says one came.
-  Stream<void> taps() {
-    late final StreamController<void> controller;
+  static Stream<Uri> taps() {
+    late final StreamController<Uri> controller;
     Future<void> take() async {
       try {
-        if (await _channel.invokeMethod<bool>('takeTap') ?? false) {
-          controller.add(null);
-        }
+        final tapped = await _channel.invokeMethod<String>('takeTap');
+        final url = tapped == null ? null : Uri.tryParse(tapped);
+        if (url != null) controller.add(url);
       } on PlatformException catch (error) {
         Log.e('live_activity', 'Tap not taken: ${error.message}');
       }
@@ -90,23 +107,25 @@ class LiveActivity {
     return controller.stream;
   }
 
-  /// Its buttons pressed, each with the time it was pressed; for one
-  /// listener. Those pressed more than [maxAge] ago are dropped, so a
-  /// press kept for long is never applied to what shows later.
+  /// This activity's buttons pressed, each with the time it was pressed;
+  /// for one listener per id. Those pressed more than [maxAge] ago are
+  /// dropped, so a press kept for long is never applied to what shows
+  /// later.
   ///
-  /// A press reaches Dart at once while Flutter runs, the app in front or
-  /// suspended in the background. One that launched the app in the
-  /// background did not start Flutter (no scene, so no engine): the
-  /// activity shows `contentAfterPress` at once and the press is kept
-  /// until this next listens, which may be only when the user opens the
-  /// app. So are those pressed before this listened; all kept ones are
-  /// taken when listening starts, oldest first.
+  /// A press reaches Dart at once while Flutter runs and this id's presses
+  /// are listened to, the app in front or suspended in the background. One
+  /// that launched the app in the background did not start Flutter (no
+  /// scene, so no engine): the activity shows `contentAfterPress` at once
+  /// and the press is kept until this next listens, which may be only when
+  /// the user opens the app. So are those pressed before this listened;
+  /// all kept ones of this id are taken when listening starts, oldest
+  /// first.
   Stream<LiveActivityPress> presses({required Duration maxAge}) {
     late final StreamController<LiveActivityPress> controller;
     bool fresh(DateTime at) => DateTime.now().difference(at) <= maxAge;
     Future<void> takeKept() async {
       try {
-        final kept = await _presses.invokeListMethod<String>('takePresses');
+        final kept = await _presses.invokeListMethod<String>('takePresses', id);
         for (final entry in kept ?? const <String>[]) {
           // "<milliseconds since the epoch>:<action>".
           final split = entry.indexOf(':');
@@ -121,33 +140,48 @@ class LiveActivity {
       }
     }
 
+    Future<void> onPress(Object? arguments) async {
+      if (arguments is! Map) return;
+      final action = arguments['action'];
+      final ms = arguments['at'];
+      if (action is! String || ms is! int) return;
+      final at = DateTime.fromMillisecondsSinceEpoch(ms);
+      if (!fresh(at)) return;
+      final handled = Completer<void>();
+      controller.add(
+        LiveActivityPress(
+          action,
+          at: at,
+          onHandled: () {
+            if (!handled.isCompleted) handled.complete();
+          },
+        ),
+      );
+      await handled.future.timeout(pressWait, onTimeout: () {});
+    }
+
     controller = StreamController(
       onListen: () {
-        _presses.setMethodCallHandler((call) async {
-          if (call.method != 'press') return;
-          final arguments = call.arguments;
-          if (arguments is! Map) return;
-          final action = arguments['action'];
-          final ms = arguments['at'];
-          if (action is! String || ms is! int) return;
-          final at = DateTime.fromMillisecondsSinceEpoch(ms);
-          if (!fresh(at)) return;
-          final handled = Completer<void>();
-          controller.add(
-            LiveActivityPress(
-              action,
-              at: at,
-              onHandled: () {
-                if (!handled.isCompleted) handled.complete();
-              },
-            ),
-          );
-          await handled.future.timeout(pressWait, onTimeout: () {});
-        });
+        _pressListeners[id] = onPress;
+        _presses.setMethodCallHandler(_onPressCall);
         unawaited(takeKept());
       },
-      onCancel: () => _presses.setMethodCallHandler(null),
+      onCancel: () {
+        _pressListeners.remove(id);
+        if (_pressListeners.isEmpty) _presses.setMethodCallHandler(null);
+      },
     );
     return controller.stream;
+  }
+
+  /// A press of an id nobody listens to is answered as not implemented, so
+  /// the plugin keeps it until its listener comes.
+  static Future<void> _onPressCall(MethodCall call) async {
+    if (call.method != 'press') return;
+    final arguments = call.arguments;
+    final id = arguments is Map ? arguments['id'] : null;
+    final listener = _pressListeners[id];
+    if (listener == null) throw MissingPluginException();
+    await listener(arguments);
   }
 }
