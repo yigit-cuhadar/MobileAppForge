@@ -4,13 +4,15 @@ their promotional text and search keywords.
 
   tools/asc_pages.py [--dry-run] <app id> <pages json> [page name ...]
   e.g. tools/asc_pages.py --dry-run 1234567890 apps/<name>/store/custom_product_pages.json
-       tools/asc_pages.py 1234567890 apps/<name>/store/custom_product_pages.json "Gym log"
+       tools/asc_pages.py 1234567890 apps/<name>/store/custom_product_pages.json "Page A"
 
 The JSON's `pages` each hold `name` (the page's reference name),
-`promotionalText` ({App Store locale: text}) and, to have search keywords
-lead to the page, `keywords` ({App Store locale: [terms]}); any other key,
-and a `keywords` that is no such table, is left alone. Without page names
-every page of the JSON is handled.
+`promotionalText` ({App Store locale: text}), once the page exists its
+`id` in App Store Connect and, to have search keywords lead to the page,
+`keywords` ({App Store locale: [terms]}); any other key, and a `keywords`
+that is no such table, is left alone. Without page names every page of
+the JSON is handled. A page with an `id` is found by it and must carry
+the JSON's name; one without is found by name.
 
 A page App Store Connect does not have is created with one localization
 per locale. On a page it has, a version that can still change (prepare
@@ -18,12 +20,17 @@ for submission, rejected) gets the localizations it lacks and the texts
 that differ; an approved version takes no text, so differences are only
 reported. Each locale's keywords become the JSON's: Apple accepts only
 terms of the live app version's keyword field in that locale, so a term
-that is not one yet is reported and skipped, and an assigned term the
-JSON does not list is removed. Keywords are removed on every page before
-any is added, so a term can move from one page to another. A page with a
-version in review is left alone. Screenshots go in with
-asc_screenshots.py --page; adding a page to a review submission is not
-done here.
+that is not one yet is named and skipped, and an assigned term the JSON
+does not list is removed. A page with a version in review is left alone.
+Whether Apple takes a keyword change on an approved page without a new
+page version is not proven yet.
+
+Everything is read and checked before the first write: the run stops
+when a term to add stays assigned on another page of the app (one this
+run does not handle, or cannot change). Then texts go in and keywords
+are removed on every page before any is added, so a term can move from
+one page to another. Screenshots go in with asc_screenshots.py --page;
+adding a page to a review submission is not done here.
 --dry-run prints what would change and changes nothing.
 Needs what asc_screenshots.py needs: PyJWT and the keychain secrets
 ASC_API_KEY_P8, ASC_KEY_ID and ASC_ISSUER_ID.
@@ -61,6 +68,8 @@ def load(path, names):
         sys.exit("Not in the JSON: " + ", ".join(unknown))
     seen = {}
     for page in pages:
+        if not page.get("promotionalText"):
+            sys.exit(f"{page['name']}: no promotionalText.")
         for locale, text in page["promotionalText"].items():
             if len(text) > TEXT_LIMIT:
                 sys.exit(f"{page['name']} {locale}: promotional text is {len(text)} characters, "
@@ -71,6 +80,118 @@ def load(path, names):
                 if other != page["name"]:
                     sys.exit(f"{locale} {term!r} is on two pages: {other} and {page['name']}.")
     return [p for p in pages if not names or p["name"] in names]
+
+
+def page_id_of(page, names):
+    """The id of the JSON page in App Store Connect ({id: name}), or None."""
+    if "id" not in page:
+        return next((i for i, name in names.items() if name == page["name"]), None)
+    if page["id"] not in names:
+        sys.exit(f"{page['name']}: App Store Connect has no page with its id {page['id']}.")
+    if names[page["id"]] != page["name"]:
+        sys.exit(f"{page['name']}: the page with its id is named {names[page['id']]!r} in App Store Connect.")
+    return page["id"]
+
+
+def versions_of(call, page_id):
+    """The page's versions that count, each with its localizations:
+    [(version, {locale: [id, promotional text, [assigned keywords]]})]."""
+    result = []
+    for v in call("GET", f"/v1/appCustomProductPages/{page_id}/appCustomProductPageVersions?limit=200")["data"]:
+        if v["attributes"]["state"] == "REPLACED_WITH_NEW_VERSION":
+            continue
+        data = call("GET", f"/v1/appCustomProductPageVersions/{v['id']}/{LOCALIZATION}"
+                           "?include=searchKeywords&limit[searchKeywords]=50&limit=200")["data"]
+        result.append((v, {l["attributes"]["locale"]: [
+            l["id"], l["attributes"].get("promotionalText"),
+            [k["id"] for k in l["relationships"]["searchKeywords"]["data"]]] for l in data}))
+    return result
+
+
+def target(versions):
+    """(version, localizations) that take changes, or (None, the state that stops them)."""
+    for v, _ in versions:
+        if v["attributes"]["state"] not in asc.PAGE_EDITABLE | {"APPROVED"}:
+            return None, v["attributes"]["state"]
+    editable = [x for x in versions if x[0]["attributes"]["state"] in asc.PAGE_EDITABLE]
+    return (editable or versions)[0]
+
+
+def text_changes(page, locs):
+    """The locales whose promotional text is missing or differs."""
+    return [l for l, text in page["promotionalText"].items() if l not in locs or locs[l][1] != text]
+
+
+def keyword_changes(page, locs, coming, pool):
+    """(removes, adds, waiting, absent): per locale the assigned terms the
+    JSON does not list, the listed terms Apple takes and those it does not
+    take yet; and the listed locales the page will not have. coming: the
+    locales this run creates."""
+    wanted = keywords_of(page)
+    removes, adds, waiting = {}, {}, {}
+    if wanted is None:
+        return removes, adds, waiting, []
+    for locale in list(locs) + [l for l in coming if l not in locs]:
+        have = locs[locale][2] if locale in locs else []
+        want = wanted.get(locale, [])
+        new = [t for t in want if t not in have]
+        take = [t for t in new if t in pool(locale)] if new else []
+        for table, terms in ((removes, [t for t in have if t not in want]), (adds, take),
+                             (waiting, [t for t in new if t not in take])):
+            if terms:
+                table[locale] = terms
+    return removes, adds, waiting, [l for l in wanted if l not in locs and l not in coming]
+
+
+def plan_of(page, page_id, versions, pool, out):
+    """Reads and prints what the page needs; None when nothing can change."""
+    name = page["name"]
+    if page_id is None:
+        out(f"page {name!r}: to create, with {len(page['promotionalText'])} localizations")
+        version, locs, editable, texts = None, {}, True, list(page["promotionalText"])
+    else:
+        version, locs = target(versions)
+        if version is None:
+            out(f"page {name!r}: a version is {locs}, nothing can change now")
+            return None
+        out(f"page {name!r} version {version['attributes']['version']} {version['attributes']['state']}")
+        editable = version["attributes"]["state"] in asc.PAGE_EDITABLE
+        texts = text_changes(page, locs)
+        if texts:
+            said = "promotional text" if editable else "an approved version takes no promotional text; it differs in"
+            out(f"  {said}: {', '.join(texts)}")
+    removes, adds, waiting, absent = keyword_changes(page, locs, texts if editable else [], pool)
+    if absent:
+        out(f"  keywords for locales the page does not have: {', '.join(absent)}")
+    for locale in list(locs) + [l for l in page["promotionalText"] if l not in locs]:
+        if locale in removes:
+            out(f"  {locale} keywords: - {', '.join(removes[locale])}")
+        if locale in adds:
+            out(f"  {locale} keywords: + {', '.join(adds[locale])}")
+        if locale in waiting:
+            out(f"  {locale} not keywords of the live version yet: {', '.join(waiting[locale])}")
+    return {"page": page, "id": page_id, "version": version, "locs": locs, "editable": editable,
+            "removes": removes, "adds": adds}
+
+
+def conflicts(plans, assigned):
+    """Stops when a term to add stays assigned on another page.
+    assigned: {page name: [localizations of each version]}."""
+    removed = {(p["page"]["name"], locale, t) for p in plans for locale, ts in p["removes"].items() for t in ts}
+    held = {}
+    for name, versions in assigned.items():
+        for locs in versions:
+            for locale, (_, _, terms) in locs.items():
+                for term in terms:
+                    if (name, locale, term) not in removed:
+                        held[(locale, term)] = name
+    for plan in plans:
+        for locale, terms in plan["adds"].items():
+            for term in terms:
+                other = held.get((locale, term), plan["page"]["name"])
+                if other != plan["page"]["name"]:
+                    sys.exit(f"{plan['page']['name']} {locale}: {term!r} stays assigned on page {other!r}, "
+                             "which this run does not change. Nothing was changed.")
 
 
 def create(call, app, name, locale, text):
@@ -95,91 +216,43 @@ def create(call, app, name, locale, text):
     })["data"]["id"]
 
 
-def version_of(call, page_id):
-    """The page's version that takes changes, or (None, the state that stops them)."""
-    versions = [v for v in call("GET", f"/v1/appCustomProductPages/{page_id}"
-                                       "/appCustomProductPageVersions?limit=200")["data"]
-                if v["attributes"]["state"] != "REPLACED_WITH_NEW_VERSION"]
-    for v in versions:
-        if v["attributes"]["state"] not in asc.PAGE_EDITABLE | {"APPROVED"}:
-            return None, v["attributes"]["state"]
-    editable = [v for v in versions if v["attributes"]["state"] in asc.PAGE_EDITABLE]
-    return (editable or versions)[0], None
-
-
-def localizations(call, version_id):
-    """{locale: [id, promotional text, [assigned keywords]]} of a page version."""
-    data = call("GET", f"/v1/appCustomProductPageVersions/{version_id}/{LOCALIZATION}"
-                       "?include=searchKeywords&limit[searchKeywords]=50&limit=200")["data"]
-    return {l["attributes"]["locale"]: [
-        l["id"], l["attributes"].get("promotionalText"),
-        [k["id"] for k in l["relationships"]["searchKeywords"]["data"]]] for l in data}
-
-
-def texts(call, page, version, locs, dry, out):
-    """Enters the page's promotional texts into a version that can change."""
-    editable = version["attributes"]["state"] in asc.PAGE_EDITABLE
-    differing = []
-    for locale, text in page["promotionalText"].items():
-        loc = locs.get(locale)
-        if loc and loc[1] == text:
-            continue
-        differing.append(locale)
-        if not editable or dry:
-            continue
-        if loc:
-            call("PATCH", f"/v1/{LOCALIZATION}/{loc[0]}", {"data": {
-                "type": LOCALIZATION, "id": loc[0], "attributes": {"promotionalText": text}}})
-            loc[1] = text
+def write_texts(call, app, plan):
+    """Creates the page when it is new, then enters the texts that differ."""
+    page = plan["page"]
+    if plan["id"] is None:
+        locale, text = next(iter(page["promotionalText"].items()))
+        plan["id"] = create(call, app, page["name"], locale, text)
+        plan["version"], plan["locs"] = target(versions_of(call, plan["id"]))
+    if not plan["editable"]:
+        return
+    locs = plan["locs"]
+    for locale in text_changes(page, locs):
+        text = page["promotionalText"][locale]
+        if locale in locs:
+            call("PATCH", f"/v1/{LOCALIZATION}/{locs[locale][0]}", {"data": {
+                "type": LOCALIZATION, "id": locs[locale][0], "attributes": {"promotionalText": text}}})
         else:
             locs[locale] = [call("POST", f"/v1/{LOCALIZATION}", {"data": {
                 "type": LOCALIZATION,
                 "attributes": {"locale": locale, "promotionalText": text},
                 "relationships": {"appCustomProductPageVersion": {
-                    "data": {"type": "appCustomProductPageVersions", "id": version["id"]}}},
+                    "data": {"type": "appCustomProductPageVersions", "id": plan["version"]["id"]}}},
             }})["data"]["id"], text, []]
-    if differing:
-        said = "promotional text" if editable else "an approved version takes no promotional text; it differs in"
-        out(f"  {said}: {', '.join(differing)}")
 
 
-def keywords(call, pool, page, locs, coming, dry, out):
-    """Removes the keywords the JSON does not list; returns those to add as
-    (localization id, locale, terms). coming: the locales a dry run would
-    have created."""
-    wanted = keywords_of(page)
-    if wanted is None:
-        return []
-    absent = [l for l in wanted if l not in locs and l not in coming]
-    if absent:
-        out(f"  keywords for locales the page does not have: {', '.join(absent)}")
-    adds, waiting = [], {}
-    for locale in list(locs) + [l for l in wanted if l in coming and l not in locs]:
-        loc_id, _, have = locs.get(locale, (None, None, []))
-        want = wanted.get(locale, [])
-        remove = [t for t in have if t not in want]
-        new = [t for t in want if t not in have]
-        add = [t for t in new if t in pool(locale)] if new else []
-        if len(add) < len(new):
-            waiting[locale] = [t for t in new if t not in add]
-        if remove:
-            out(f"  {locale} keywords: - {', '.join(remove)}")
-            if not dry:
-                call("DELETE", f"/v1/{LOCALIZATION}/{loc_id}/relationships/searchKeywords",
-                     {"data": [{"type": "appKeywords", "id": t} for t in remove]})
-        if add:
-            adds.append((loc_id, locale, add))
-    if waiting:
-        out(f"  not keywords of the live version yet: {sum(map(len, waiting.values()))} terms in "
-            f"{len(waiting)} locales ({', '.join(waiting)})")
-    return adds
+def write_keywords(call, method, plan, table):
+    for locale, terms in plan[table].items():
+        call(method, f"/v1/{LOCALIZATION}/{plan['locs'][locale][0]}/relationships/searchKeywords",
+             {"data": [{"type": "appKeywords", "id": t} for t in terms]})
 
 
 def run(call, argv, out=print):
     dry, app, path, names = parse(argv)
     pages = load(path, names)
-    ids = {p["attributes"]["name"]: p["id"]
-           for p in call("GET", f"/v1/apps/{app}/appCustomProductPages?limit=200")["data"]}
+    existing = {p["id"]: p["attributes"]["name"]
+                for p in call("GET", f"/v1/apps/{app}/appCustomProductPages?limit=200")["data"]}
+    ids = {page["name"]: page_id_of(page, existing) for page in pages}
+    versions = {page_id: versions_of(call, page_id) for page_id in existing}
     pools = {}
 
     def pool(locale):
@@ -189,33 +262,18 @@ def run(call, argv, out=print):
                        f"&filter[locale]={locale}&limit=200")["data"]}
         return pools[locale]
 
-    adds = []
-    for page in pages:
-        name, page_id = page["name"], ids.get(page["name"])
-        if page_id is None and dry:
-            out(f"page {name!r}: would be created with {len(page['promotionalText'])} localizations")
-            adds.append((name, keywords(call, pool, page, {}, page["promotionalText"], dry, out)))
-            continue
-        if page_id is None:
-            locale, text = next(iter(page["promotionalText"].items()))
-            page_id = create(call, app, name, locale, text)
-            out(f"page {name!r}: created")
-        version, stopped = version_of(call, page_id)
-        if version is None:
-            out(f"page {name!r}: a version is {stopped}, nothing can change now")
-            continue
-        out(f"page {name!r} version {version['attributes']['version']} {version['attributes']['state']}"
-            + (" (dry run)" if dry else ""))
-        locs = localizations(call, version["id"])
-        texts(call, page, version, locs, dry, out)
-        coming = page["promotionalText"] if dry and version["attributes"]["state"] in asc.PAGE_EDITABLE else ()
-        adds.append((name, keywords(call, pool, page, locs, coming, dry, out)))
-    for name, page_adds in adds:
-        for loc_id, locale, terms in page_adds:
-            out(f"  {name} {locale} keywords: + {', '.join(terms)}")
-            if not dry:
-                call("POST", f"/v1/{LOCALIZATION}/{loc_id}/relationships/searchKeywords",
-                     {"data": [{"type": "appKeywords", "id": t} for t in terms]})
+    plans = [plan_of(page, ids[page["name"]], versions.get(ids[page["name"]]), pool, out)
+             for page in pages]
+    plans = [p for p in plans if p]
+    conflicts(plans, {existing[i]: [locs for _, locs in versions[i]] for i in existing})
+    if dry:
+        out("dry run: nothing changed")
+        return
+    for plan in plans:
+        write_texts(call, app, plan)
+        write_keywords(call, "DELETE", plan, "removes")
+    for plan in plans:
+        write_keywords(call, "POST", plan, "adds")
 
 
 def main():
