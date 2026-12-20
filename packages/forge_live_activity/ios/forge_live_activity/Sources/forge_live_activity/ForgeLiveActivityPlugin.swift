@@ -16,19 +16,21 @@ import UIKit
 ///     var json: String
 ///   }
 ///
-///   var id: String
+///   var id: String?
 /// }
 /// ```
 ///
-/// `id` is the one Dart's `LiveActivity` was made with; `json` is the
-/// content Dart passed to `show`, JSON-encoded.
+/// `id` is the one Dart's `LiveActivity` was made with, nil in an activity
+/// started by a version before ids (drawn as before, and ended by the next
+/// `show` or `end` of any id); `json` is the content Dart passed to
+/// `show`, JSON-encoded.
 @available(iOS 16.1, *)
 struct ForgeLiveActivityAttributes: ActivityAttributes {
   struct ContentState: Codable, Hashable {
     var json: String
   }
 
-  var id: String
+  var id: String?
 }
 
 /// Channels: `forge_live_activity` ("show", "end" with an id, "takeTap";
@@ -80,6 +82,7 @@ public class ForgeLiveActivityPlugin: NSObject, FlutterPlugin, FlutterSceneLifeC
       result(KeptPresses.take(id))
     }
     MainActor.assumeIsolated { Self.presses = presses }
+    KeptPresses.dropUnsorted()
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -193,6 +196,7 @@ private enum Activities {
   /// Whether it shows; false with Live Activities turned off. Throws when
   /// the app may not start one (not in front).
   @MainActor static func show(id: String, json: String, staleDate: Date?) async throws -> Bool {
+    await endUnnamed()
     let content = ActivityContent(state: Attributes.ContentState(json: json), staleDate: staleDate)
     let running = activities(id).filter {
       $0.activityState == .active || $0.activityState == .stale
@@ -230,7 +234,15 @@ private enum Activities {
   }
 
   @MainActor static func end(id: String) async {
+    await endUnnamed()
     for activity in activities(id) {
+      await activity.end(nil, dismissalPolicy: .immediate)
+    }
+  }
+
+  /// Those started by a version before ids, which no id reaches.
+  @MainActor private static func endUnnamed() async {
+    for activity in Activity<Attributes>.activities where activity.attributes.id == nil {
       await activity.end(nil, dismissalPolicy: .immediate)
     }
   }
@@ -259,5 +271,10 @@ private enum KeptPresses {
   static func take(_ id: String) -> [String] {
     defer { kept[id] = nil }
     return kept[id] ?? []
+  }
+
+  /// Drops those a version before ids kept, which name no activity.
+  static func dropUnsorted() {
+    UserDefaults.standard.removeObject(forKey: "forgeLiveActivityPresses")
   }
 }

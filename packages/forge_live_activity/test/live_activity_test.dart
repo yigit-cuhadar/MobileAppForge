@@ -95,7 +95,7 @@ void main() {
     test('the one that launched the app is taken on listening', () async {
       tapped = 'app://timer';
       final taps = <Uri>[];
-      final subscription = LiveActivity.taps().listen(taps.add);
+      final subscription = activity.taps().listen(taps.add);
       await pumpEventQueue();
       expect(taps, [Uri.parse('app://timer')]);
       expect(calls.single.method, 'takeTap');
@@ -104,7 +104,7 @@ void main() {
 
     test('a later one is taken when the plugin says so, once', () async {
       final taps = <Uri>[];
-      final subscription = LiveActivity.taps().listen(taps.add);
+      final subscription = activity.taps().listen(taps.add);
       await pumpEventQueue();
       expect(taps, isEmpty);
 
@@ -115,6 +115,23 @@ void main() {
       expect(taps, [Uri.parse('app://other')]);
       await subscription.cancel();
     });
+
+    test(
+      'a later listener keeps them when an earlier one is cancelled',
+      () async {
+        final first = activity.taps().listen((_) {});
+        final taps = <Uri>[];
+        final second = activity.taps().listen(taps.add);
+        await pumpEventQueue();
+        await first.cancel();
+
+        tapped = 'app://timer';
+        await nativeSays('tapped');
+        await pumpEventQueue();
+        expect(taps, [Uri.parse('app://timer')]);
+        await second.cancel();
+      },
+    );
   });
 
   group('presses', () {
@@ -259,6 +276,44 @@ void main() {
       await pumpEventQueue();
       expect(await nativeSays('pause', id: 'other'), isFalse);
       await subscription.cancel();
+    });
+
+    test('a later listener of an id keeps them when an earlier one is '
+        'cancelled', () async {
+      final first = activity.presses(maxAge: maxAge).listen((_) {});
+      final presses = <String>[];
+      final second = activity.presses(maxAge: maxAge).listen((p) {
+        presses.add(p.action);
+        p.handled();
+      });
+      await pumpEventQueue();
+      await first.cancel();
+      expect(await nativeSays('extend'), isTrue);
+      expect(presses, ['extend']);
+      await second.cancel();
+    });
+
+    test('each id keeps its own maxAge', () async {
+      const other = LiveActivity('other');
+      final timer = <String>[];
+      final others = <String>[];
+      final timerSubscription = activity
+          .presses(maxAge: const Duration(seconds: 10))
+          .listen((p) {
+            timer.add(p.action);
+            p.handled();
+          });
+      final otherSubscription = other.presses(maxAge: maxAge).listen((p) {
+        others.add(p.action);
+        p.handled();
+      });
+      await pumpEventQueue();
+      await nativeSays('skip', at: now - 20000);
+      await nativeSays('pause', at: now - 20000, id: 'other');
+      expect(timer, isEmpty);
+      expect(others, ['pause']);
+      await timerSubscription.cancel();
+      await otherSubscription.cancel();
     });
   });
 }

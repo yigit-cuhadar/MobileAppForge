@@ -13,7 +13,7 @@
 ///   `id`, and decodes its `json` into the app's content type for that id
 ///   (dates with `.millisecondsSince1970`), drawing from its `isStale` past
 ///   `staleAt`. One `ActivityConfiguration` serves every id: it picks the
-///   view by `context.attributes.id`.
+///   view by `context.attributes.id`, nil in one started before ids.
 /// - Taps: each widgetURL uses a scheme in `CFBundleURLTypes`,
 ///   `FlutterDeepLinkingEnabled` is false, and `AppDelegate` sets
 ///   `ForgeLiveActivityPlugin.tapURLs` to those URLs in

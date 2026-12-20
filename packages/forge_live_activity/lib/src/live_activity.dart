@@ -45,6 +45,9 @@ class LiveActivity {
 
   /// The listeners to presses, by id; the channel's handler is set while
   /// there is one.
+  /// The channel's handler of taps while one listens.
+  static Future<void> Function(MethodCall call)? _tapHandler;
+
   static final _pressListeners =
       <String, Future<void> Function(Object? arguments)>{};
 
@@ -78,12 +81,12 @@ class LiveActivity {
   Future<Result<void>> end() =>
       guard(() => _channel.invokeMethod<void>('end', {'id': id}));
 
-  /// Taps that open the app through one of the activities' widgetURLs
-  /// (the plugin's `tapURLs`), each with the URL tapped, including the one
-  /// that launched the app; for one listener. The plugin keeps the last
-  /// tap until it is taken: taken when listening starts and whenever the
-  /// plugin says one came.
-  static Stream<Uri> taps() {
+  /// Taps that open the app through a widgetURL (the plugin's `tapURLs`),
+  /// each with the URL tapped, of whichever activity it was, not only this
+  /// one's; including the one that launched the app; for one listener in
+  /// the app. The plugin keeps the last tap until it is taken: taken when
+  /// listening starts and whenever the plugin says one came.
+  Stream<Uri> taps() {
     late final StreamController<Uri> controller;
     Future<void> take() async {
       try {
@@ -95,14 +98,24 @@ class LiveActivity {
       }
     }
 
+    Future<void> handler(MethodCall call) async {
+      if (call.method == 'tapped') await take();
+    }
+
+    // One closure, so a later listener is told apart.
+    final onTap = handler;
     controller = StreamController(
       onListen: () {
-        _channel.setMethodCallHandler((call) async {
-          if (call.method == 'tapped') await take();
-        });
+        _tapHandler = onTap;
+        _channel.setMethodCallHandler(onTap);
         unawaited(take());
       },
-      onCancel: () => _channel.setMethodCallHandler(null),
+      onCancel: () {
+        // A later listener replaced this one: it stays.
+        if (!identical(_tapHandler, onTap)) return;
+        _tapHandler = null;
+        _channel.setMethodCallHandler(null);
+      },
     );
     return controller.stream;
   }
@@ -140,7 +153,7 @@ class LiveActivity {
       }
     }
 
-    Future<void> onPress(Object? arguments) async {
+    Future<void> listener(Object? arguments) async {
       if (arguments is! Map) return;
       final action = arguments['action'];
       final ms = arguments['at'];
@@ -160,6 +173,8 @@ class LiveActivity {
       await handled.future.timeout(pressWait, onTimeout: () {});
     }
 
+    // One closure, so a later listener of the same id is told apart.
+    final onPress = listener;
     controller = StreamController(
       onListen: () {
         _pressListeners[id] = onPress;
@@ -167,6 +182,8 @@ class LiveActivity {
         unawaited(takeKept());
       },
       onCancel: () {
+        // A later listener of the same id replaced this one: it stays.
+        if (!identical(_pressListeners[id], onPress)) return;
         _pressListeners.remove(id);
         if (_pressListeners.isEmpty) _presses.setMethodCallHandler(null);
       },
