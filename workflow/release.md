@@ -70,7 +70,10 @@ the splash screen. Check an install with `devicectl device info apps
    the script's own upload after the archive is the one that counts ("Successfully
    uploaded Crashlytics symbols"). By hand: `<that folder>/upload-symbols -gsp <prod plist>
    -p ios build/ios/archive/Runner.xcarchive/dSYMs`; kill the lingering one before deleting `build/`.
-2. Processing takes about 15 minutes. Then delete the build files as above.
+2. Processing takes about 15 minutes. Check the archive before its build
+   goes on a version: version and build number, the production Firebase
+   project, no debug-only code (a store-capture mode) in the binary. Then
+   delete the build files as above.
 
 A version's store entries go in through the API from the app's `store/`
 files, each tool with `--dry-run` first: `tools/asc_listing.py` (names,
@@ -82,23 +85,52 @@ plan labels and their description per locale) and `tools/asc_app_info.py`
 answers it on the website (the app's page › App Privacy), from
 `store/app_store_declarations.txt`.
 
+Balance keyword fields per storefront, not per locale: a storefront indexes
+every locale it shows (Apple's "App Store localizations" table: Australia
+and New Zealand en-AU and en-GB, never en-US; India en-GB and the Indic
+locales), so a word repeated between two of them, or from a name or
+subtitle shown there, is wasted. Only terms the app really does, no person
+it lacks (coach, trainer).
+
 After an app's first release, `tools/asc_analytics.py request <app id>`
 starts its App Store analytics reports once, and `funnel <app id>` then
 shows where downloads come from (source, territory, product page,
-campaign). Custom product pages are defined in a JSON file in the app's
-`store/` and created, with their promotional texts and search keywords, by
+campaign). Do both before spending on acquisition: no baseline exists until
+the reports hold data, and App Analytics hides what is under its privacy
+thresholds. Each channel's campaign link goes in a small file in the app's
+`store/`:
+`https://apps.apple.com/app/apple-store/id<app id>?pt=<provider token>&ct=<campaign>&mt=8`,
+`ct` at most 30 characters, the token the account's (`LOCAL.md`; from App
+Analytics › Acquisition › Campaigns › Generate a Campaign Link). A campaign
+shows after first-time downloads from five Apple Accounts.
+
+Custom product pages are defined in a JSON file in the app's `store/` and
+created, with their promotional texts and search keywords, by
 `tools/asc_pages.py` (`--dry-run` first); their screenshots go up with
 `tools/asc_screenshots.py --page`. A page may only take keywords that are in
 the live version's keyword field of that locale, so keywords are assigned
-after the version carrying them is live. Submitting pages for review has no
-tool.
+after the version carrying them is live, no term on two pages, and the run
+names its pages: without names the tool also creates every page that has no
+id. Submitting pages for review has no tool; a new page can go in a
+submission of its own, without an app version.
 
 Submitting a version for review: price, content rights, review notes and the
 build can be set through the App Store Connect API; the regulated medical
 device declaration and attaching an app's first subscriptions to the version
-exist only on the website. An agent prepares the submission and submits it,
-through the API or on the website in the owner's Chrome, only on the owner's
-word: it asks once, right before pressing submit.
+exist only on the website. One review submission carries the version and
+all reviewed with it (subscription group and subscription versions with new
+texts, custom product page versions); promoted in-app purchases cannot be
+added through the API and enter review with their subscription's version.
+An agent drafts it through the API (`reviewSubmissions`,
+`reviewSubmissionItems`), reads every item back and asks the owner once,
+right before submitting: what it carries, that release is manual, what is
+unchecked (a build never opened on a device). The session holding the
+owner's answer submits, through the API or on the website in the owner's
+Chrome; a sub-agent never does on a relayed approval.
+
+A version ready for or waiting for review has its screenshots and keyword
+field locked (the review notes stay editable): to change them its item
+leaves the submission first.
 
 Changing the build of a version still waiting for review goes through the
 API (an ES256 JWT, audience `appstoreconnect-v1`, from the same Keychain
@@ -122,7 +154,30 @@ build through the API as in step 3 above, then on the website open the
 version page, press Update Review and Continue, and on its submission
 (App Review) press Resubmit to App Review. The API's `submitted: true` on
 the rejected submission answers "Version is not ready to be submitted"
-until Update Review has run.
+until Update Review has run. Its review notes then open by naming the
+guideline and what changed, each claim checked against that build's code,
+none resting on something never seen on a device.
+
+## App Store audit
+
+To find what is left unentered, walk the API GET only, section by section:
+app info, each version's localizations, media per display type and locale
+(product page header and search image too), availability, subscriptions and
+offers, custom pages, experiments, events, nominations, accessibility
+declarations, reviews, TestFlight, analytics report requests. Never print
+the review notes (they hold the review account's password) or the
+server-notification URL.
+
+Only the website shows the App Privacy labels, agreements, tax and banking,
+the trader status review, compliance declarations, promo codes, Apple Ads,
+the App Analytics and Trends screens, review messages and account banners
+(new age-rating questions). An agent walks it in the owner's signed-in
+browser, looking only: no save, submit, accept or toggle; on business pages
+statuses only. The session lasts about an hour, and a cold deep link lands
+on the sign-in page: open the apps list and navigate from there.
+
+EU storefronts stay closed until the trader status is verified; a territory
+switched on before shows "cannot sell".
 
 ## Google Play
 
