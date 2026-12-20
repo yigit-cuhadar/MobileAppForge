@@ -82,6 +82,17 @@ plan labels and their description per locale) and `tools/asc_app_info.py`
 answers it on the website (the app's page › App Privacy), from
 `store/app_store_declarations.txt`.
 
+After an app's first release, `tools/asc_analytics.py request <app id>`
+starts its App Store analytics reports once, and `funnel <app id>` then
+shows where downloads come from (source, territory, product page,
+campaign). Custom product pages are defined in a JSON file in the app's
+`store/` and created, with their promotional texts and search keywords, by
+`tools/asc_pages.py` (`--dry-run` first); their screenshots go up with
+`tools/asc_screenshots.py --page`. A page may only take keywords that are in
+the live version's keyword field of that locale, so keywords are assigned
+after the version carrying them is live. Submitting pages for review has no
+tool.
+
 Submitting a version for review: price, content rights, review notes and the
 build can be set through the App Store Connect API; the regulated medical
 device declaration and attaching an app's first subscriptions to the version
