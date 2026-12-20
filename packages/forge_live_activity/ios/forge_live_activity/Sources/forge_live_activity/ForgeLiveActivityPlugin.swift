@@ -172,7 +172,9 @@ public class ForgeLiveActivityPlugin: NSObject, FlutterPlugin, FlutterSceneLifeC
   }
 
   private func open(_ contexts: Set<UIOpenURLContext>) -> Bool {
-    guard let url = contexts.map(\.url).first(where: Self.tapURLs.contains) else { return false }
+    guard let url = contexts.map(\.url).first(where: { Self.tapURLs.contains($0) }) else {
+      return false
+    }
     tapped = url
     channel.invokeMethod("tapped", arguments: nil)
     return true
