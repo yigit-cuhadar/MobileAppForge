@@ -139,19 +139,20 @@ class SoundscapeEngine {
     }),
   );
 
-  /// Fades out over [SoundscapeTiming.stopFade] and stops. The mix and the
-  /// timer stay for the next [play]. Stopped even when it fails.
-  Future<Result<void>> stop() => _run(
-    () => guard(() async {
-      if (!_state.isPlaying) return;
-      _endTimer?.cancel();
-      _generation++;
-      _emit(status: SoundscapeStatus.fadingOut);
-      _fadeMaster(0, SoundscapeTiming.stopFade);
-      await Future<void>.delayed(SoundscapeTiming.stopFade);
-      await _teardown();
-    }),
-  );
+  /// Fades out over [fade] and stops. The mix and the timer stay for the
+  /// next [play], which waits for the fade. Stopped even when it fails.
+  Future<Result<void>> stop({Duration fade = SoundscapeTiming.stopFade}) =>
+      _run(
+        () => guard(() async {
+          if (!_state.isPlaying) return;
+          _endTimer?.cancel();
+          _generation++;
+          _emit(status: SoundscapeStatus.fadingOut);
+          _fadeMaster(0, fade);
+          await Future<void>.delayed(fade);
+          await _teardown();
+        }),
+      );
 
   /// Stops at once and closes [states]. Never throws.
   Future<void> dispose() => _run(() async {

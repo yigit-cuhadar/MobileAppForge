@@ -389,7 +389,38 @@ final class ModePlanTests: XCTestCase {
     night.hear(140, 150)
     XCTAssertEqual(night.plan.mode, .measurement, "proven at the start")
     night.play(true, 160)
-    XCTAssertEqual(night.plan.mode, .measurement, "its last trial was cut short")
+    XCTAssertEqual(night.plan.mode, .playback, "and not disproven")
+  }
+
+  /// Play pressed right after the change back, then the phone locked.
+  func testATrialCutShortKeepsTheProofFromBefore() {
+    var night = Night()
+    night.hear(0, 10)
+    night.play(true, 10)
+    night.hear(10, 20)
+    night.play(false, 20)
+    night.hear(20, 23.3)
+    XCTAssertEqual(night.plan.mode, .measurement)
+    night.play(true, 23.4)
+    night.hear(23.5, 30)
+    night.lock(30)
+    night.play(false, 40)
+    night.hear(40, 50)
+    XCTAssertEqual(night.plan.mode, .measurement)
+  }
+
+  func testAChangeThatFailsTakesItsProofBack() {
+    var night = locked()
+    night.play(true, 100)
+    night.rebuild(100.2)
+    XCTAssertEqual(night.plan.mode, .playback, "the new engine's")
+    night.hear(100.4, 110)
+    night.play(false, 110)
+    night.hear(110, 120)
+    XCTAssertEqual(night.plan.mode, .measurement, "proven, and not by the change that failed")
+    night.play(true, 130)
+    XCTAssertEqual(night.plan.mode, .measurement)
+    XCTAssertTrue(night.plan.waits(at: 130, inFront: false))
   }
 
   func testARouteThatFollowsTheModeEndsTheProbe() {

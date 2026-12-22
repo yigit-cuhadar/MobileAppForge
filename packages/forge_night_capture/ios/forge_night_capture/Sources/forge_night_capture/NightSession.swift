@@ -309,11 +309,25 @@ final class NightSession {
     try session.setActive(true)
   }
 
-  /// Always the whole category: a mode set alone drops `defaultToSpeaker`,
-  /// and the next route change could send the app's sounds to the receiver.
   private func setCategory(_ mode: SessionMode) throws {
     try AVAudioSession.sharedInstance().setCategory(
       .playAndRecord, mode: mode.audioMode, options: [.mixWithOthers, .defaultToSpeaker])
+  }
+
+  /// A mode set alone drops `defaultToSpeaker`, which is of use only when a
+  /// route is chosen, as when headphones are taken out: where that sends
+  /// the app's sounds to the receiver, the option is set again.
+  private func leaveReceiver() {
+    let session = AVAudioSession.sharedInstance()
+    guard engine != nil, !session.categoryOptions.contains(.defaultToSpeaker),
+      session.currentRoute.outputs.contains(where: { $0.portType == .builtInReceiver })
+    else { return }
+    do {
+      try setCategory(plan.mode)
+      note("Audio session set to the speaker again")
+    } catch {
+      note("Audio session not set to the speaker: \(error.localizedDescription)")
+    }
   }
 
   /// Gives back the session as the night found it, so nothing played
@@ -425,11 +439,12 @@ final class NightSession {
   }
 
   /// Changes the mode under the running engine, which is not stopped for
-  /// it: it runs on, or stops by itself and is built again.
+  /// it: it runs on, or stops by itself and is built again. The mode alone:
+  /// the whole category takes three times as long, all of it silent.
   private func change(to mode: SessionMode) {
     let began = Self.hostNow
     do {
-      try setCategory(mode)
+      try AVAudioSession.sharedInstance().setMode(mode.audioMode)
     } catch {
       note("Audio session not changed to \(mode.rawValue): \(error.localizedDescription)")
       plan.refused(mode, at: elapsed)
@@ -438,6 +453,7 @@ final class NightSession {
     plan.change(to: mode, at: elapsed)
     let took = NightLog.number(Self.hostNow - began, 2)
     note("Audio session set to \(mode.rawValue) in \(took) s")
+    leaveReceiver()
   }
 
   /// The microphone was heard for long enough after an engine's start or a
@@ -629,6 +645,7 @@ final class NightSession {
   }
 
   private func lookAtRoute() {
+    leaveReceiver()
     guard plan.routed(to: Self.route) else { return }
     logAudioSession("Audio route")
     if inFront { plan.probe() }

@@ -19,8 +19,9 @@ public enum SessionMode: String {
 /// - Behind (locked, or another app in front) the mode changes only in a
 ///   direction proven on the present audio route: a change after which the
 ///   microphone was heard for [settle]. Each change is on trial until
-///   then, and a trial the engine stops in proves nothing. A pause forgets
-///   every proof; a route change needs its own.
+///   then. One that fails takes the proof back; one cut short by the next
+///   change says nothing. A pause forgets every proof; a route needs its
+///   own.
 /// - Unproven, the session stays in the mode it has: a sound started
 ///   behind plays quietly, and after one the night records on in
 ///   `playback`, where loud stretches are cut all the same.
@@ -119,7 +120,6 @@ public struct ModePlan {
   /// The session changed to [mode] under the running engine.
   public mutating func change(to mode: SessionMode, at: Double) {
     self.mode = mode
-    proofs.remove(Proof(mode: mode, route: route))
     trial = (.change, at, 0)
   }
 
@@ -158,6 +158,7 @@ public struct ModePlan {
   /// that says nothing about changes.
   public mutating func stopped() {
     guard trial?.kind == .change else { return }
+    proofs.remove(Proof(mode: mode, route: route))
     failures[route, default: 0] += 1
     trial = nil
     probing = false
