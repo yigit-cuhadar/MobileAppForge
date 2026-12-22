@@ -209,9 +209,10 @@ Packages test their widgets' behaviour (gestures, callbacks) with widget tests.
   result.
 - Never two Flutter builds or simulator runs at once, uploads and phone
   installs included: the Tester does every device check, one at a time; the
-  Implementer and Reviewer only format, analyze and unit-test.
-- When a device check is due, and what it covers: `workflow/build.md` ›
-  Feature loop.
+  other sub-agents only format, analyze and unit-test, the Scaffolder's
+  uploads aside.
+- When a device check is due and its scope: `workflow/build.md` › Feature
+  loop.
 - Where the tool has cloud sessions, the Implementer and the Reviewer run in
   them, off this machine (`workflow/build.md` › Cloud sessions).
 - Memory turns into swap on the same disk: run tests with `--timeout 60s`,
@@ -229,21 +230,20 @@ the other two a mid-tier one.
 | Role | Does | In Claude Code |
 |---|---|---|
 | Architect | Discovery, data model, feature breakdown, briefs, putting decisions to the owner, checking what comes back, final call. Hands code, device checks and mechanical work to the other roles. | The main session: Opus 5.6, effort the owner's |
-| Implementer | One feature or fix end to end, with tests; hard bugs | `claude-opus-5-6`, high |
+| Implementer | One feature or fix end to end, with tests; hard bugs; drawings | `claude-opus-5-6`, high |
 | Reviewer | Reviews each code feature diff against this file and the spec | `claude-opus-5-6`, high |
 | Tester | Device checks and capture runs; edits no code | `claude-sonnet-5-6`, high |
 | Scaffolder | Mechanical, fully specified work | `claude-sonnet-5-6`, medium |
 
-In Claude Code (2.1.354 or later, which these models need) `.claude/agents/`
-defines the roles:
+In Claude Code (2.1.354 or later) `.claude/agents/` defines the roles:
 
 - Nothing runs on Fable, and no role on a model but its row's. A definition's
   `model` is a full id: an alias moves to a newer version by itself, and one
   of the main session's family runs on the main session's version.
 - Start a role without a per-call `model`: it overrides the definition and
   sticks when the agent is resumed. So work that fits a role never goes to a
-  general-purpose agent, which would need one; a built-in agent used anyway
-  gets `opus` or `sonnet`.
+  general-purpose agent; a built-in agent used anyway gets `opus` or
+  `sonnet`.
 - The Architect may raise one call's effort to `xhigh` for a hard bug, a data
-  model, security rules or the review of one of those; nothing goes higher
-  unless the owner asks.
+  model, security rules or the review of one of those; it sticks on resume
+  too. Nothing goes higher unless the owner asks.

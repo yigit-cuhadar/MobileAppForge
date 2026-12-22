@@ -92,8 +92,10 @@
    when Xcode has no account signed in. Then
    confirm sign-up (email and Apple), sending feedback
    and, once functions are deployed, deleting an account work end to end.
-   `tools/screens_account.sh apps/<name>` then makes the account of the
-   screen walk (Screens in CI, below). Commit, push, tick nothing yet.
+   A defect goes to the Implementer. Then the Scaffolder makes the account
+   of the screen walk (Screens in CI, below) with
+   `tools/screens_account.sh apps/<name>`, commits and pushes; tick nothing
+   yet.
 
 ## Feature loop
 
@@ -125,11 +127,12 @@ empty only when nothing independent is left, and say so. For each feature:
    one or two files rest on their own checks and CI.
 4. A feature whose risk is on the device (a permission, a native plugin,
    notifications, background work) goes to the **Tester** now, failure and
-   empty states included. Every other feature waits for its group's device
+   empty states included. A defect goes back to the Implementer, then the
+   Tester checks again. Every other feature waits for its group's device
    check; until then its PR's Screens run shows its screens.
-5. Tick the feature in `SPEC.md` in the same branch, open the PR with auto-merge on and move to
-   the next feature without waiting for CI. A red CI comes back to this
-   slot first.
+5. The Implementer ticks the feature in `SPEC.md` in the same branch and
+   opens the PR with auto-merge on. The slot moves to the next feature
+   without waiting for CI; a red CI comes back to it first.
 
 After each feature group the Tester pulls the app's `main`, builds it
 once in that checkout and exercises every feature of the group on the
@@ -185,7 +188,8 @@ without cloud sessions runs both roles as sub-agents here.
   `feat/<feature>` and opens the PR without auto-merge. The Reviewer's
   session reviews that PR and writes its findings as one comment on it; the
   Implementer's session gets them as a follow-up and fixes. When the review
-  is clean the Architect turns auto-merge on.
+  is clean and step 4, where it applies, has passed, the Architect turns
+  auto-merge on.
 - A decision is still the owner's: the session stops and reports it, and the
   Architect asks.
 - These stay on this machine: the Tester with every device check, whatever

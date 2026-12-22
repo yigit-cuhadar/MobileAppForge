@@ -5,9 +5,9 @@ and account facts of this machine are in `LOCAL.md` at the forge root; the
 app's own targets, secrets and prerequisites are under Operations in its
 `SPEC.md`.
 
-The Architect gets the owner's go-ahead before anything public and says so in
-the brief. It does the App Store review submission itself, and every other
-step here that rests on the owner's answer.
+The Architect asks the owner before anything public and then does that step
+itself: an App Store review submission or resubmission, a Google Play
+`production` upload, a `-prod` deploy.
 
 ## Credentials
 
@@ -196,7 +196,8 @@ Signing holds the key the store signs with; the upload key's SHA is not the
 one Firebase needs for Google sign-in in release: that is the app signing
 key's, under Play Console › Test and release › App integrity.
 
-The Scaffolder runs the upload script:
+The Scaffolder runs the upload script, except to `production`, which the
+Architect runs:
 
 1. The owner creates the app in Play Console and invites the service
    account behind `PLAY_SERVICE_ACCOUNT_JSON` under Users and permissions.
