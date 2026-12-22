@@ -184,26 +184,46 @@ void main() {
         verifyNever(() => local.releaseWrites(any()));
       });
 
-      test('the lost call\'s Apple code is kept until Apple refuses it as '
-          'used, which does not say that it deleted', () async {
-        const used = AppleNotRevokedFailure('used', null, true);
-        for (final refusal in const [
-          used,
-          // As the repository says it of its own second call.
-          DeletionUnknownFailure('lost', used),
-        ]) {
+      test(
+        'the lost call\'s Apple code refused as used asks for a new one, '
+        'and is kept, as the server takes it once the user is gone',
+        () async {
+          const used = Err<void>(AppleNotRevokedFailure('used', null, true));
           answers = [
             const Err(DeletionUnknownFailure()),
-            const Err(DeletionUnknownFailure()),
-            Err(refusal),
+            used,
+            used,
+            const Ok(null),
           ];
-          for (final code in ['code-1', 'code-1', null]) {
-            expect(await attempt('code-1'), isA<DeletionUnknownFailure>());
-            expect(memory.begun, (uid: 'u1', dataGone: false, lostCode: code));
+          const begun = (uid: 'u1', dataGone: false, lostCode: 'code-1');
+          expect(await attempt('code-1'), isA<DeletionUnknownFailure>());
+          expect(memory.begun, begun);
+          for (var i = 0; i < 2; i++) {
+            expect(
+              await attempt('code-1'),
+              isA<AuthFailure>().having(
+                (f) => f.code,
+                'code',
+                recentLoginRequiredCode,
+              ),
+            );
+            expect(memory.begun, begun);
           }
-        }
-        verifyNever(() => local.clear(any()));
-        verifyNever(() => local.releaseWrites(any()));
+          verifyNever(() => local.clear(any()));
+          verifyNever(() => local.releaseWrites(any()));
+          expect(await attempt('code-1'), isNull);
+          verify(() => local.clear('u1')).called(1);
+        },
+      );
+
+      test('another code refused as used is the one to send next', () async {
+        answers = const [
+          Err(DeletionUnknownFailure()),
+          Err(AppleNotRevokedFailure('used', null, true)),
+        ].toList();
+        await attempt('code-1');
+        expect(await attempt('code-2'), isA<DeletionUnknownFailure>());
+        expect(memory.begun?.lostCode, 'code-2');
       });
     });
 

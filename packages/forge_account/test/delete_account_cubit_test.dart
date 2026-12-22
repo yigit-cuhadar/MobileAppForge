@@ -111,6 +111,7 @@ void main() {
   final finishing = after(DeleteStatus.partlyDeleted, DeleteStatus.deleting);
   final unknown = after(DeleteStatus.unknown, DeleteStatus.unknown);
   final askingAgain = after(DeleteStatus.unknown, DeleteStatus.deleting);
+  final askingSignIn = after(DeleteStatus.unknown, DeleteStatus.needsSignIn);
 
   test('the page may be left before and after a deletion, not during', () {
     expect(const DeleteAccountState(DeleteStatus.idle).canLeave, isTrue);
@@ -273,7 +274,7 @@ void main() {
       askingAgain,
       unknown,
       askingAgain,
-      after(DeleteStatus.unknown, DeleteStatus.needsSignIn),
+      askingSignIn,
       unknown,
       askingAgain,
       done,
@@ -624,24 +625,31 @@ void main() {
     );
 
     blocTest<DeleteAccountCubit, DeleteAccountState>(
-      "after a lost answer, trying again sends the lost call's code, then "
-      'none once that was used, which tells nothing',
+      "after a lost answer, trying again sends the lost call's code; once "
+      'that is refused as used, signs in with Apple again for a new one',
       setUp: () {
+        const used = Err<void>(AppleNotRevokedFailure('used', null, true));
         final answers = <Result<void>>[
           const Err(DeletionUnknownFailure()),
           const Err(DeletionUnknownFailure()),
-          const Err(AppleNotRevokedFailure('used', null, true)),
+          used,
+          used,
           const Ok(null),
         ];
         when(() => account.deleteAccount(appleCode: any(named: 'appleCode')))
             .thenAnswer((_) async => answers.removeAt(0));
+        final codes = ['code-1', 'code-2'];
+        when(() => auth.reauthenticateWithAppleCode())
+            .thenAnswer((_) async => Ok(codes.removeAt(0)));
       },
       build: build,
       act: (cubit) async {
         await cubit.deleteWithApple();
         await cubit.delete();
         await cubit.delete();
+        cubit.cancel();
         await cubit.delete();
+        await cubit.confirmWithProvider(SocialProvider.apple);
       },
       expect: () => [
         deleting,
@@ -649,18 +657,18 @@ void main() {
         askingAgain,
         unknown,
         askingAgain,
+        askingSignIn,
         unknown,
+        askingAgain,
+        askingSignIn,
         askingAgain,
         done,
       ],
       verify: (_) {
-        verifyInOrder([
-          () => account.deleteAccount(appleCode: 'code-1'),
-          () => account.deleteAccount(appleCode: 'code-1'),
-          () => account.deleteAccount(appleCode: 'code-1'),
-          () => account.deleteAccount(),
-        ]);
-        verify(() => auth.reauthenticateWithAppleCode()).called(1);
+        verify(() => account.deleteAccount(appleCode: 'code-1')).called(4);
+        verify(() => account.deleteAccount(appleCode: 'code-2')).called(1);
+        verifyNever(() => account.deleteAccount());
+        expect(writes, isNot(contains('release u1')));
       },
     );
 

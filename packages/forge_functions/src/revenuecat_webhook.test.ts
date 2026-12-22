@@ -1003,6 +1003,10 @@ describe("with RevenueCat's customer", () => {
   for (const [name, changes] of [
     ["refund", { type: "CANCELLATION", cancel_reason: "CUSTOMER_SUPPORT" }],
     ["expiration", { type: "EXPIRATION" }],
+    [
+      "transfer",
+      { type: "TRANSFER", transferred_from: ["u1"], transferred_to: ["u2"] },
+    ],
   ] as const) {
     test(`${name}: read before the older purchase's read is written, it still ends Premium`, async (t) => {
       const start = readAt;
@@ -1037,6 +1041,8 @@ describe("with RevenueCat's customer", () => {
         Reason.applied,
       );
       assert.deepEqual(doc(fake), ends);
+      // Nor does a transfer's new owner get a record without Premium.
+      assert.equal(fake.docs.size, 1);
     });
   }
 

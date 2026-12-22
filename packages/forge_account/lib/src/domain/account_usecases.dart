@@ -16,7 +16,7 @@ typedef AccountDeletion = ({String? uid, String? appleCode});
 
 /// A deletion begun and not known to be finished: whose, whether data is
 /// known to be gone, and, while it is not, the Apple code of the call whose
-/// answer was lost, unless Apple refused it as used.
+/// answer was lost.
 typedef BegunDeletion = ({String uid, bool dataGone, String? lostCode});
 
 /// Keeps the deletion begun while the app runs, whatever becomes of the page
@@ -83,8 +83,11 @@ class ApplyAnalyticsConsent implements UseCase<void, StoredConsentAnswer> {
 /// did ([DeletionUnknownFailure]) nothing is cleared. After either the
 /// writes stay held and only deleting again leads on: that finishes, needs a
 /// recent sign-in, or fails with one of the two again, whatever refused it,
-/// for a refusal says nothing of the deletion begun before. A local
-/// leftover is logged, not reported: the account is gone.
+/// for a refusal says nothing of the deletion begun before. Except of the
+/// lost call's Apple code: the server uses a code only while the user
+/// exists, so its refusal as used asks for a new one
+/// ([recentLoginRequiredCode]). A local leftover is logged, not reported:
+/// the account is gone.
 ///
 /// Firebase ends the session of a deleted user itself, and the app may have
 /// started a guest since. Deleting again then clears the device of the user
@@ -123,20 +126,15 @@ class DeleteUserAccount implements UseCase<void, AccountDeletion> {
     final deleted = reached.isOk
         ? await _repository.deleteAccount(appleCode: params.appleCode)
         : reached;
-    final failure = _sinceBegun(begun, deleted.failureOrNull);
+    final failure = _sinceBegun(begun, deleted.failureOrNull, params);
     switch (failure) {
       case null:
         break;
       case PartlyDeletedFailure():
         // Cleared by the attempt that found the data gone.
         if (begun?.dataGone ?? false) return Err(failure);
-      case DeletionUnknownFailure(:final cause):
-        final codeUsed = cause is AppleNotRevokedFailure && cause.codeUsed;
-        _memory.begun = (
-          uid: uid,
-          dataGone: false,
-          lostCode: codeUsed ? null : params.appleCode,
-        );
+      case DeletionUnknownFailure():
+        _memory.begun = (uid: uid, dataGone: false, lostCode: params.appleCode);
         return Err(failure);
       default:
         if (begun == null) await _local.releaseWrites(uid);
@@ -160,13 +158,24 @@ class DeleteUserAccount implements UseCase<void, AccountDeletion> {
   }
 
   /// What [failure] of this attempt leaves the deletion [begun] before at.
-  static Failure? _sinceBegun(BegunDeletion? begun, Failure? failure) {
+  static Failure? _sinceBegun(
+    BegunDeletion? begun,
+    Failure? failure,
+    AccountDeletion params,
+  ) {
     if (failure == null || begun == null) return failure;
     return switch (failure) {
       PartlyDeletedFailure() ||
       AuthFailure(code: recentLoginRequiredCode) => failure,
       _ when begun.dataGone => PartlyDeletedFailure(failure.message, failure),
       DeletionUnknownFailure() => failure,
+      AppleNotRevokedFailure(codeUsed: true)
+          when params.appleCode == begun.lostCode =>
+        AuthFailure(
+          failure.message,
+          code: recentLoginRequiredCode,
+          cause: failure,
+        ),
       _ => DeletionUnknownFailure(failure.message, failure),
     };
   }

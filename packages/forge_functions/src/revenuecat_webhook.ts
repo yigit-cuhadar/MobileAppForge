@@ -306,6 +306,10 @@ const isRefund = (event: RevenueCatEvent) =>
 const endsPremium = (event: RevenueCatEvent) =>
   event.type === "EXPIRATION" || isRefund(event);
 
+/** Whether [event] ends [uid]'s Premium, a TRANSFER its old owner's. */
+const endsPremiumOf = (event: RevenueCatEvent, uid: string) =>
+  endsPremium(event) || event.transferredFrom.includes(uid);
+
 const billingProblemOf = (
   event: RevenueCatEvent,
 ): BillingProblem | undefined =>
@@ -550,12 +554,12 @@ const newerThanRead = (stored: StoredEntitlement, readAtMs: number) =>
  * What RevenueCat's customers, as [read], write by uid: each customer's
  * Premium as it is ([customerPremium]), whatever was stored or the event
  * says, ending at [atMs] when it ended. A customer without Premium and
- * without a record gets one only from an [event] that ends Premium, so that
- * a purchase read before it, and written after, finds a newer state. A read
- * that took long keeps the newer state stored meanwhile ([newerThanRead]).
- * Every change at RevenueCat sends an event, whose read begins after it, so
- * the latest begun has it. [event], when one led to the read, is noted as
- * applied.
+ * without a record gets one only from an [event] that ends their Premium,
+ * so that a purchase read before it, and written after, finds a newer
+ * state. A read that took long keeps the newer state stored meanwhile
+ * ([newerThanRead]). Every change at RevenueCat sends an event, whose read
+ * begins after it, so the latest begun has it. [event], when one led to the
+ * read, is noted as applied.
  */
 export function planSync(
   read: CustomersRead,
@@ -572,7 +576,7 @@ export function planSync(
     } else {
       state = { ...customerPremium(customer, atMs), readAtMs: read.atMs };
       if (!state.premium) {
-        if (!before && !(event && endsPremium(event))) continue;
+        if (!before && !(event && endsPremiumOf(event, uid))) continue;
         state.expiresAtMs = Math.min(before?.expiresAtMs ?? atMs, atMs);
       }
     }

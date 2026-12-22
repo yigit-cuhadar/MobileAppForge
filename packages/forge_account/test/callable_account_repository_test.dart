@@ -212,15 +212,7 @@ void main() {
           .thenAnswer((_) async => throw answers.removeAt(0));
       expect(
         (await repository.deleteAccount(appleCode: 'code-1')).failureOrNull,
-        isA<DeletionUnknownFailure>().having(
-          (f) => f.cause,
-          'cause',
-          isA<AppleNotRevokedFailure>().having(
-            (f) => f.codeUsed,
-            'codeUsed',
-            isTrue,
-          ),
-        ),
+        isA<DeletionUnknownFailure>(),
       );
       verify(() => callable.call<void>({'appleCode': 'code-1'})).called(2);
     });

@@ -94,10 +94,7 @@ class CallableAccountRepository implements AccountRepository {
           // Any other refusal is about this call, not the lost one: an Apple
           // code refused as used may have been spent on a revocation that
           // failed.
-          final failure => DeletionUnknownFailure(
-            again.message ?? again.code,
-            failure ?? again,
-          ),
+          _ => DeletionUnknownFailure(again.message ?? again.code, again),
         };
       }
     }

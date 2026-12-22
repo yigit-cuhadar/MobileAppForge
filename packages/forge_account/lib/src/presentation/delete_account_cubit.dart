@@ -24,7 +24,9 @@ enum DeleteStatus {
   /// deleting again, which tells, is offered.
   unknown,
 
-  /// Deleted and signed out.
+  /// Deleted and signed out. A session that ended by itself during a
+  /// deletion begun is taken as this too, whatever ended it: Firebase's SDK
+  /// gives the app no reason.
   done,
 }
 
@@ -112,7 +114,8 @@ class DeleteAccountCubit extends Cubit<DeleteAccountState> {
 
   /// Deletes, or tries again once a deletion is begun; then with the Apple
   /// code of a call whose answer was lost, which still revokes the sign-in
-  /// if that call never arrived.
+  /// if that call never arrived, and is refused if that call used it but
+  /// left the user: then [DeleteStatus.needsSignIn], for a new code.
   Future<void> delete() async {
     if (state.status case DeleteStatus.deleting || DeleteStatus.done) return;
     _emit(DeleteStatus.deleting);
