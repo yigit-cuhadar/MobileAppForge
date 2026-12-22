@@ -20,11 +20,13 @@ class MockAuth extends Mock implements AuthRepository {}
 class MockFirestore extends Mock implements FirebaseFirestore {}
 
 class FunctionsError extends FirebaseFunctionsException {
-  FunctionsError(String code, {String? reason})
+  FunctionsError(String code, {String? reason, bool? invalidGrant})
     : super(
         code: code,
         message: 'error',
-        details: reason == null ? null : {'reason': reason},
+        details: reason == null
+            ? null
+            : {'reason': reason, 'invalidGrant': ?invalidGrant},
       );
 }
 
@@ -150,18 +152,40 @@ void main() {
         (await repository.deleteAccount()).failureOrNull,
         isA<PartlyDeletedFailure>(),
       );
-      when(() => callable.call<void>()).thenThrow(FunctionsError('internal'));
-      expect(
-        (await repository.deleteAccount()).failureOrNull,
-        isA<UnknownFailure>(),
-      );
-      verify(() => callable.call<void>()).called(4);
+      verify(() => callable.call<void>()).called(2);
+    });
+
+    test('after a lost answer, a refusal of the second call does not tell '
+        'how the first went', () async {
+      for (final (code, reason) in [
+        ('unknown', null),
+        ('internal', null),
+        ('unauthenticated', null),
+        ('failed-precondition', 'recent-sign-in'),
+        ('internal', 'nothing-deleted'),
+        // Apple out of reach, or a server that does not say why.
+        ('failed-precondition', 'apple-revoke-failed'),
+      ]) {
+        final answers = [
+          FunctionsError('unavailable'),
+          FunctionsError(code, reason: reason),
+        ];
+        when(() => callable.call<void>(any()))
+            .thenAnswer((_) async => throw answers.removeAt(0));
+        expect(
+          (await repository.deleteAccount(appleCode: 'code-1')).failureOrNull,
+          isA<DeletionUnknownFailure>(),
+          reason: '$code $reason',
+        );
+        expect(answers, isEmpty);
+      }
     });
 
     test('a refusal is an answer, not asked again', () async {
       for (final (code, reason) in [
         ('failed-precondition', 'recent-sign-in'),
         ('internal', 'sign-in-not-deleted'),
+        ('internal', 'nothing-deleted'),
         ('failed-precondition', 'apple-revoke-failed'),
         ('unauthenticated', null),
         ('not-found', null),
@@ -177,7 +201,11 @@ void main() {
         'delete', () async {
       final answers = [
         FunctionsError('unknown'),
-        FunctionsError('failed-precondition', reason: 'apple-revoke-failed'),
+        FunctionsError(
+          'failed-precondition',
+          reason: 'apple-revoke-failed',
+          invalidGrant: true,
+        ),
       ];
       when(() => callable.call<void>(any()))
           .thenAnswer((_) async => throw answers.removeAt(0));
@@ -188,13 +216,30 @@ void main() {
       verify(() => callable.call<void>({'appleCode': 'code-1'})).called(2);
     });
 
+    test(
+      'a code Apple refused in the only call is no more than that',
+      () async {
+        for (final invalidGrant in [true, false, null]) {
+          when(() => callable.call<void>(any())).thenThrow(
+            FunctionsError(
+              'failed-precondition',
+              reason: 'apple-revoke-failed',
+              invalidGrant: invalidGrant,
+            ),
+          );
+          expect(
+            (await repository.deleteAccount(appleCode: 'code-1')).failureOrNull,
+            isA<AppleNotRevokedFailure>().having(
+              (f) => f.codeUsed,
+              'codeUsed',
+              invalidGrant ?? false,
+            ),
+          );
+        }
+      },
+    );
+
     test('other errors map as Firebase errors', () async {
-      when(() => callable.call<void>())
-          .thenThrow(FunctionsError('unavailable'));
-      expect(
-        (await repository.deleteAccount()).failureOrNull,
-        isA<NetworkFailure>(),
-      );
       when(() => callable.call<void>())
           .thenThrow(FunctionsError('failed-precondition'));
       expect(

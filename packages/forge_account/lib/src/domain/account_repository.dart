@@ -24,13 +24,28 @@ final class PartlyDeletedFailure extends Failure {
   ]) : super(cause: cause);
 }
 
-/// The server could not revoke the app's Apple sign-in at Apple, so it
-/// deleted nothing; deleting again with a fresh Apple code may succeed.
+/// The server's answers were lost, so nobody here can tell whether it
+/// deleted the account; deleting again tells. Until then nothing may be
+/// sent for the user, nor anything of theirs cleared from the device.
+final class DeletionUnknownFailure extends Failure {
+  const DeletionUnknownFailure([
+    super.message = 'the answer to the deletion was lost',
+    Object? cause,
+  ]) : super(cause: cause);
+}
+
+/// The server could not revoke the app's Apple sign-in at Apple, so this
+/// call deleted nothing; deleting again with a fresh Apple code may succeed.
 final class AppleNotRevokedFailure extends Failure {
   const AppleNotRevokedFailure([
     super.message = 'Apple sign-in not revoked',
     Object? cause,
+    this.codeUsed = false,
   ]) : super(cause: cause);
+
+  /// Apple refused the code itself: used before, or expired. Of a code sent
+  /// in a call whose answer was lost, it says that call got past Apple.
+  final bool codeUsed;
 }
 
 /// The signed-in user's account on the server.
@@ -41,8 +56,9 @@ abstract interface class AccountRepository {
   /// included. With an [appleCode] (`forge_auth`'s
   /// `ReauthenticateWithAppleCode`) the server first revokes the app's
   /// Apple sign-in with it. When the server's answer is lost, asks once
-  /// more. Fails with [DeletionUnavailableFailure] while the server cannot,
-  /// [recentLoginRequiredCode] when the sign-in is too old,
+  /// more, and fails with [DeletionUnknownFailure] unless that says how it
+  /// went. Else fails with [DeletionUnavailableFailure] while the server
+  /// cannot, [recentLoginRequiredCode] when the sign-in is too old,
   /// [AppleNotRevokedFailure] when Apple refused and [PartlyDeletedFailure]
   /// when it did not finish.
   Future<Result<void>> deleteAccount({String? appleCode});

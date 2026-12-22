@@ -122,11 +122,77 @@ void main() {
           ),
         );
         verifyNever(() => account.signOut());
+        // Nor clears again a device that was cleared.
+        verify(() => local.clear('u1')).called(1);
+        verify(() => events.accountDelete()).called(1);
         expect(await attempt(), isNull);
         verify(() => account.signOut()).called(1);
         verifyNever(() => local.releaseWrites(any()));
       },
     );
+
+    group('while nobody can tell what the server did', () {
+      late List<Result<void>> answers;
+      late DeleteUserAccount deletion;
+
+      Future<Failure?> attempt([String? code]) async =>
+          (await deletion((uid: 'u1', appleCode: code))).failureOrNull;
+
+      setUp(() {
+        deletion = delete();
+        when(() => account.deleteAccount(appleCode: any(named: 'appleCode')))
+            .thenAnswer((_) async => answers.removeAt(0));
+      });
+
+      test('the writes stay held and nothing is cleared, whatever refuses '
+          'the next attempts', () async {
+        answers = const [
+          Err(DeletionUnknownFailure()),
+          Err(NetworkFailure()),
+          Err(DeletionUnavailableFailure()),
+          Err(AppleNotRevokedFailure()),
+          Err(AuthFailure('old', code: recentLoginRequiredCode)),
+        ].toList();
+        for (var i = 0; i < 4; i++) {
+          expect(await attempt('code-1'), isA<DeletionUnknownFailure>());
+        }
+        expect(await attempt(), isA<AuthFailure>());
+        verifyNever(() => local.releaseWrites(any()));
+        verifyNever(() => local.clear(any()));
+        verifyNever(() => telemetry.forget(any()));
+        verifyNever(() => events.accountDelete());
+        verifyNever(() => account.signOut());
+      });
+
+      test('an attempt that gets its answer finishes', () async {
+        answers = const <Result<void>>[
+          Err(DeletionUnknownFailure()),
+          Ok(null),
+        ].toList();
+        expect(await attempt(), isA<DeletionUnknownFailure>());
+        expect(await attempt(), isNull);
+        verifyInOrder([
+          () => local.clear('u1'),
+          () => telemetry.forget('u1'),
+          () => account.signOut(),
+        ]);
+        verifyNever(() => local.releaseWrites(any()));
+      });
+
+      test('only the lost call\'s own code refused as used says that it '
+          'deleted', () async {
+        answers = const [
+          Err(DeletionUnknownFailure()),
+          Err(AppleNotRevokedFailure('used', null, true)),
+          Err(AppleNotRevokedFailure('used', null, true)),
+        ].toList();
+        expect(await attempt('code-1'), isA<DeletionUnknownFailure>());
+        expect(await attempt('code-2'), isA<DeletionUnknownFailure>());
+        verifyNever(() => local.clear(any()));
+        expect(await attempt('code-2'), isA<PartlyDeletedFailure>());
+        verify(() => local.clear('u1')).called(1);
+      });
+    });
 
     test('a local leftover does not undo a done deletion', () async {
       when(() => local.clear(any()))

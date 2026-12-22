@@ -11,7 +11,12 @@ class DeleteAccountStrings {
     this.almostDone =
         'Almost done: your data is deleted, but your sign-in is not yet. '
         'Try again to finish.',
+    this.unknown =
+        "The connection was lost, so we can't tell whether your account is "
+        'deleted. Connect to the internet and try again.',
     this.finish = 'Try again',
+    this.finishOffline =
+        "Couldn't finish. Check your internet connection and try again.",
     this.confirmTitle = 'Delete everything?',
     this.confirmBody = 'Your data will be gone for good.',
     this.confirmAppleBody =
@@ -58,7 +63,17 @@ class DeleteAccountStrings {
 
   /// Over a retry when only the sign-in is left.
   final String almostDone;
+
+  /// Over a retry when the server's answer was lost: the account may be
+  /// deleted or not.
+  final String unknown;
+
+  /// The retry under [almostDone] and [unknown].
   final String finish;
+
+  /// When that retry, or the sign-in it asks for, found no connection;
+  /// unlike [offline] it does not say that nothing was deleted.
+  final String finishOffline;
 
   final String confirmTitle;
   final String confirmBody;

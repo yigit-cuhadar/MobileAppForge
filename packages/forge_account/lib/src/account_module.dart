@@ -60,7 +60,12 @@ class AccountModule implements FeatureModule {
         () => FirestoreSyncRepository(FirebaseFirestore.instance),
       )
       ..registerFactory(() => WatchBackedUp(sl()))
-      ..registerFactory(() => SyncStatusCubit(watchBackedUp: sl()))
+      ..registerFactory(
+        () => SyncStatusCubit(
+          watchBackedUp: sl(),
+          deletionUnderway: sl<DeletionUnderway>(),
+        ),
+      )
       ..registerFactory(() => WatchAnalyticsConsent(sl()))
       ..registerFactory(() => SaveAnalyticsConsent(sl()))
       ..registerFactory(() => FollowAnalyticsUser(sl()))

@@ -87,11 +87,28 @@ void main() {
   const deleting = DeleteAccountState(DeleteStatus.deleting);
   const needsSignIn = DeleteAccountState(DeleteStatus.needsSignIn);
   const done = DeleteAccountState(DeleteStatus.done);
-  final partlyDeleted = isA<DeleteAccountState>().having(
-    (s) => s.status,
-    'status',
+
+  /// [status] after an attempt that left [begun] behind: the page stays.
+  Matcher after(DeleteStatus begun, DeleteStatus status) =>
+      isA<DeleteAccountState>()
+          .having((s) => s.status, 'status', status)
+          .having((s) => s.begun, 'begun', begun)
+          .having((s) => s.canLeave, 'canLeave', isFalse);
+  final partlyDeleted = after(
+    DeleteStatus.partlyDeleted,
     DeleteStatus.partlyDeleted,
   );
+  final finishing = after(DeleteStatus.partlyDeleted, DeleteStatus.deleting);
+  final unknown = after(DeleteStatus.unknown, DeleteStatus.unknown);
+  final askingAgain = after(DeleteStatus.unknown, DeleteStatus.deleting);
+
+  test('the page may be left before and after a deletion, not during', () {
+    expect(const DeleteAccountState(DeleteStatus.idle).canLeave, isTrue);
+    expect(const DeleteAccountState(DeleteStatus.failed).canLeave, isTrue);
+    expect(needsSignIn.canLeave, isTrue);
+    expect(done.canLeave, isTrue);
+    expect(deleting.canLeave, isFalse);
+  });
 
   blocTest<DeleteAccountCubit, DeleteAccountState>(
     "holds the device's writes, deletes, clears the device, signs out",
@@ -161,8 +178,9 @@ void main() {
       const DeleteAccountState(
         DeleteStatus.partlyDeleted,
         failure: PartlyDeletedFailure(),
+        begun: DeleteStatus.partlyDeleted,
       ),
-      deleting,
+      finishing,
       done,
     ],
     verify: (_) {
@@ -200,12 +218,12 @@ void main() {
     expect: () => [
       deleting,
       partlyDeleted,
-      deleting,
+      finishing,
       partlyDeleted,
-      deleting,
-      needsSignIn,
+      finishing,
+      after(DeleteStatus.partlyDeleted, DeleteStatus.needsSignIn),
       partlyDeleted,
-      deleting,
+      finishing,
       done,
     ],
     verify: (_) {
@@ -213,6 +231,69 @@ void main() {
       expect(writes, isNot(contains('release u1')));
     },
   );
+
+  blocTest<DeleteAccountCubit, DeleteAccountState>(
+    'with the answer lost, the user stays held and nothing is cleared until '
+    'an attempt tells',
+    setUp: () {
+      final answers = <Result<void>>[
+        const Err(DeletionUnknownFailure()),
+        const Err(NetworkFailure()),
+        const Err(recentLogin),
+        const Ok(null),
+      ];
+      when(() => account.deleteAccount())
+          .thenAnswer((_) async => answers.removeAt(0));
+    },
+    build: build,
+    act: (cubit) async {
+      for (var i = 0; i < 3; i++) {
+        await cubit.delete();
+        expect(underway.value, isTrue);
+      }
+      cubit.cancel();
+      expect(underway.value, isTrue);
+      expect(writes, everyElement('hold u1'));
+      verifyNever(() => local.clear(any()));
+      await cubit.delete();
+    },
+    expect: () => [
+      deleting,
+      unknown,
+      askingAgain,
+      unknown,
+      askingAgain,
+      after(DeleteStatus.unknown, DeleteStatus.needsSignIn),
+      unknown,
+      askingAgain,
+      done,
+    ],
+    verify: (_) {
+      expect(underway.value, isFalse);
+      expect(writes, everyElement('hold u1'));
+      verifyInOrder([() => local.clear('u1'), () => account.signOut()]);
+    },
+  );
+
+  for (final next in [null, const AuthUser(id: 'g2', isAnonymous: true)]) {
+    blocTest<DeleteAccountCubit, DeleteAccountState>(
+      'once Firebase ended the session of the user being deleted, trying '
+      'again lets the app go on and deletes nobody else ($next)',
+      setUp: () => failWith(const DeletionUnknownFailure()),
+      build: build,
+      act: (cubit) async {
+        await cubit.delete();
+        when(() => auth.currentUser).thenReturn(next);
+        await cubit.delete();
+      },
+      expect: () => [deleting, unknown, askingAgain, done],
+      verify: (_) {
+        verify(() => account.deleteAccount()).called(1);
+        expect(underway.value, isFalse);
+        verifyNever(() => local.clear(any()));
+      },
+    );
+  }
 
   blocTest<DeleteAccountCubit, DeleteAccountState>(
     'asks for the password when the sign-in is too old, then deletes',
@@ -429,6 +510,47 @@ void main() {
       verify: (_) => verifyNever(
         () => account.deleteAccount(appleCode: any(named: 'appleCode')),
       ),
+    );
+
+    blocTest<DeleteAccountCubit, DeleteAccountState>(
+      "after a lost answer, trying again sends the lost call's code, then "
+      'none once that was used',
+      setUp: () {
+        final answers = <Result<void>>[
+          const Err(DeletionUnknownFailure()),
+          const Err(DeletionUnknownFailure()),
+          const Err(AppleNotRevokedFailure('used', null, true)),
+          const Ok(null),
+        ];
+        when(() => account.deleteAccount(appleCode: any(named: 'appleCode')))
+            .thenAnswer((_) async => answers.removeAt(0));
+      },
+      build: build,
+      act: (cubit) async {
+        await cubit.deleteWithApple();
+        await cubit.delete();
+        await cubit.delete();
+        await cubit.delete();
+      },
+      expect: () => [
+        deleting,
+        unknown,
+        askingAgain,
+        unknown,
+        askingAgain,
+        partlyDeleted,
+        finishing,
+        done,
+      ],
+      verify: (_) {
+        verifyInOrder([
+          () => account.deleteAccount(appleCode: 'code-1'),
+          () => account.deleteAccount(appleCode: 'code-1'),
+          () => account.deleteAccount(appleCode: 'code-1'),
+          () => account.deleteAccount(),
+        ]);
+        verify(() => auth.reauthenticateWithAppleCode()).called(1);
+      },
     );
 
     blocTest<DeleteAccountCubit, DeleteAccountState>(

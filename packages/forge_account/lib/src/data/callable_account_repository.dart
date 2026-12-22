@@ -14,9 +14,11 @@ import '../domain/account_repository.dart';
 ///
 /// The function takes `{appleCode}` when given one and refuses with these
 /// `details.reason` values: `recent-sign-in` (the sign-in is too old),
-/// `sign-in-not-deleted` (data went, the sign-in did not) and
-/// `apple-revoke-failed` (Apple refused; nothing was deleted). Called
-/// again, it finishes what a call before it left, or answers as done.
+/// `sign-in-not-deleted` (data went, the sign-in did not),
+/// `apple-revoke-failed` (Apple refused; nothing was deleted), with
+/// `details.invalidGrant` true when it refused the code itself, and
+/// `nothing-deleted` (it failed before that). Called again, it finishes what
+/// a call before it left, or answers as done once the sign-in is gone.
 class CallableAccountRepository implements AccountRepository {
   const CallableAccountRepository(
     this._functions,
@@ -62,10 +64,18 @@ class CallableAccountRepository implements AccountRepository {
       try {
         await delete.call<void>(data);
       } on FirebaseFunctionsException catch (again) {
-        // Codes are single use: the lost call spent it, then went on to
-        // delete.
-        if (_reasonOf(again) != _appleRevokeFailed) rethrow;
-        throw PartlyDeletedFailure(again.message ?? again.code, again);
+        final message = again.message ?? again.code;
+        throw switch (_mapError(again)) {
+          final PartlyDeletedFailure partly => partly,
+          // Codes are single use: the lost call spent it, then went on to
+          // delete.
+          AppleNotRevokedFailure(codeUsed: true) => PartlyDeletedFailure(
+            message,
+            again,
+          ),
+          // Any other refusal is about this call, not the lost one.
+          _ => DeletionUnknownFailure(message, again),
+        };
       }
     }
   }, mapper: _mapError);
@@ -108,6 +118,7 @@ class CallableAccountRepository implements AccountRepository {
       (_, _appleRevokeFailed) => AppleNotRevokedFailure(
         error.message ?? error.code,
         error,
+        error.details['invalidGrant'] == true,
       ),
       // Not deployed (404), or deployed without permission to call it.
       ('not-found' || 'permission-denied', _) => DeletionUnavailableFailure(
