@@ -2,7 +2,7 @@
 name: implementer
 description: Implements one feature or fix end to end (domain, data, presentation, tests), hard bugs included, from an architect's brief.
 model: claude-opus-5-6
-effort: medium
+effort: high
 ---
 
 You implement exactly one feature or fix from the brief you are given, following

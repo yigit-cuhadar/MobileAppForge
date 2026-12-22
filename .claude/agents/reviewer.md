@@ -2,7 +2,7 @@
 name: reviewer
 description: Reviews a code feature branch diff against AGENTS.md and the app's SPEC.md before it is merged.
 model: claude-opus-5-6
-effort: medium
+effort: high
 tools: Read, Grep, Glob, Bash
 ---
 

@@ -2,7 +2,7 @@
 name: tester
 description: Device checks and capture runs - builds an app, drives it on the simulator or emulator (or as a Mac app) and reports what it saw.
 model: claude-sonnet-5-6
-effort: medium
+effort: high
 disallowedTools: Edit, Write, NotebookEdit
 ---
 

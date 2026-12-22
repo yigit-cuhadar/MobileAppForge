@@ -229,10 +229,10 @@ the other two a mid-tier one.
 | Role | Does | In Claude Code |
 |---|---|---|
 | Architect | Discovery, data model, feature breakdown, briefs, putting decisions to the owner, checking what comes back, final call. Hands code, device checks and mechanical work to the other roles. | The main session: Opus 5.6, effort the owner's |
-| Implementer | One feature or fix end to end, with tests; hard bugs | `claude-opus-5-6`, medium |
-| Reviewer | Reviews each code feature diff against this file and the spec | `claude-opus-5-6`, medium |
-| Tester | Device checks and capture runs; edits no code | `claude-sonnet-5-6`, medium |
-| Scaffolder | Mechanical, fully specified work | `claude-sonnet-5-6`, low |
+| Implementer | One feature or fix end to end, with tests; hard bugs | `claude-opus-5-6`, high |
+| Reviewer | Reviews each code feature diff against this file and the spec | `claude-opus-5-6`, high |
+| Tester | Device checks and capture runs; edits no code | `claude-sonnet-5-6`, high |
+| Scaffolder | Mechanical, fully specified work | `claude-sonnet-5-6`, medium |
 
 In Claude Code (2.1.354 or later, which these models need) `.claude/agents/`
 defines the roles:
@@ -244,6 +244,6 @@ defines the roles:
   sticks when the agent is resumed. So work that fits a role never goes to a
   general-purpose agent, which would need one; a built-in agent used anyway
   gets `opus` or `sonnet`.
-- The Architect may raise one call's effort to `high` for a hard bug, a data
+- The Architect may raise one call's effort to `xhigh` for a hard bug, a data
   model, security rules or the review of one of those; nothing goes higher
   unless the owner asks.

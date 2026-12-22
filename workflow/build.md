@@ -135,7 +135,8 @@ once in that checkout and exercises every feature of the group on the
 simulator, failure and empty states included; what it finds goes to the
 front of the queue as fixes, each briefed by the Architect to an Implementer.
 Then the Architect shows the user a short demo. The next group starts without
-waiting for either, and the user's corrections go to the front of the queue. Record scope changes in `SPEC.md` first, then build them.
+waiting for either, and the user's corrections go to the front of the queue.
+Record scope changes in `SPEC.md` first, then build them.
 
 A bug that survives two fix attempts goes back to the Architect for a new
 brief.

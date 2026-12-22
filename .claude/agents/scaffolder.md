@@ -2,7 +2,7 @@
 name: scaffolder
 description: Mechanical, well-specified work - scaffolding, renames, moving files, test boilerplate, config edits, running tools scripts.
 model: claude-sonnet-5-6
-effort: low
+effort: medium
 ---
 
 Do exactly the mechanical task described, following `AGENTS.md`. Make no
