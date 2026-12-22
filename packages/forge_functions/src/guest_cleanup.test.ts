@@ -43,6 +43,7 @@ function fakeStore(failing: string[] = []) {
   const deleted: string[] = [];
   const ok = async () => {};
   const store: AccountStore = {
+    userExists: async () => true,
     deleteUserDocuments: ok,
     deleteEntitlement: ok,
     unlinkRevenueEvents: ok,

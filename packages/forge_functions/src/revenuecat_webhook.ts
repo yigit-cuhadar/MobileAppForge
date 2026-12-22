@@ -92,7 +92,7 @@ export const Reason = {
   noPremium: "no-premium",
   /** A transfer with nothing known to move. */
   nothingToTransfer: "nothing-to-transfer",
-  /** Firestore or Auth failed; RevenueCat retries. */
+  /** Firestore, Auth or reading RevenueCat failed; RevenueCat retries. */
   retry: "retry",
 } as const;
 
@@ -710,8 +710,9 @@ export async function readCustomers(
  * from RevenueCat's customers, so they hold the customer's whole state
  * (every subscription and promotional grant), whatever the event's
  * payload says or the order events arrive in. When RevenueCat cannot be
- * read, an event other than TRANSFER is applied from its payload, and a
- * TRANSFER, whose payload names no entitlement, fails to be retried.
+ * read, an event other than TRANSFER is applied from its payload, a TRANSFER,
+ * whose payload names no entitlement, not at all; either is then retried, so
+ * a payload, which knows one subscription only, never has the last word.
  */
 async function applyEvent(
   event: RevenueCatEvent,
@@ -780,16 +781,19 @@ async function applyEvent(
     reason: plan.reason,
     synced: read !== undefined,
   });
-  return respond(200, plan.reason);
+  return revenueCat && !read
+    ? respond(500, Reason.retry)
+    : respond(200, plan.reason);
 }
 
 /**
  * Handles one webhook delivery. RevenueCat counts only 200 as delivered
- * and retries anything else, so every event handled or deliberately
- * ignored answers 200, a request that is not RevenueCat's 4xx, and only a
- * failure a retry may fix 500. Sandbox and production events are treated
- * alike: with a release build only testers and App Review can buy in the
- * sandbox, and their purchases must unlock what they paid for. Every
+ * and retries anything else, 5 times over some 80 minutes, so every event
+ * handled or deliberately ignored answers 200, a request that is not
+ * RevenueCat's 4xx, and only a failure a retry may fix 500. A retry has the
+ * event's id, so nothing is counted twice. Sandbox and production events are
+ * treated alike: with a release build only testers and App Review can buy
+ * in the sandbox, and their purchases must unlock what they paid for. Every
  * event read is also kept in `revenueEvents` before it is applied.
  */
 export async function revenueCatWebhookOf(

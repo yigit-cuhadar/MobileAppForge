@@ -30,6 +30,16 @@ export class AppleError extends Error {
   ) {
     super(`Apple ${endpoint} answered ${status}`);
   }
+
+  /** Whether Apple refused the code itself: used before, or expired. */
+  get invalidGrant(): boolean {
+    try {
+      const { error } = JSON.parse(this.body) as { error?: unknown };
+      return this.endpoint === "token" && error === "invalid_grant";
+    } catch {
+      return false;
+    }
+  }
 }
 
 const base64url = (value: object): string =>

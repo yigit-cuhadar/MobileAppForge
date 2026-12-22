@@ -38,7 +38,10 @@ const caller = (provider: string, authTime: number): Auth =>
     rawToken: "",
   }) as unknown as Auth;
 
-/** Records the steps; fails the steps named in [failing]. */
+/**
+ * Records the steps; fails the steps named in [failing]. Auth has the user
+ * until its step ran.
+ */
 function fakeStore(failing: string[] = []) {
   const done: string[] = [];
   const step = (name: string) => async (uid: string) => {
@@ -46,6 +49,10 @@ function fakeStore(failing: string[] = []) {
     done.push(`${name} ${uid}`);
   };
   const store: AccountStore = {
+    async userExists(uid) {
+      if (failing.includes("lookup")) throw new Error("lookup failed");
+      return !done.includes(`auth ${uid}`);
+    },
     deleteUserDocuments: step("documents"),
     deleteEntitlement: step("entitlement"),
     unlinkRevenueEvents: step("revenue"),
@@ -133,16 +140,31 @@ describe("deleteAccountOf", () => {
     });
   }
 
-  test("a failure before anything is deleted is told as no more than that", async () => {
-    const { store, done } = fakeStore(["entitlement"]);
-    await assert.rejects(
-      deleteOf(caller("password", now), store, now),
-      (error: Error) => !(error instanceof HttpsError),
-    );
-    assert.deepEqual(done, []);
+  for (const first of ["lookup", "entitlement"]) {
+    test(`says that nothing was deleted when the ${first} fails`, async () => {
+      const { store, done } = fakeStore([first]);
+      await assert.rejects(
+        deleteOf(caller("password", now), store, now),
+        (error: HttpsError) =>
+          error.code === "internal" &&
+          (error.details as { reason: string }).reason ===
+            Reason.nothingDeleted,
+      );
+      assert.deepEqual(done, []);
+    });
+  }
+
+  test("a user Auth no longer has is done, however old the sign-in", async () => {
+    const { store, done } = fakeStore();
+    await deleteOf(caller("password", now - 290), store, now);
+    done.length = 0;
+    store.userExists = async () => false;
+    await deleteOf(caller("password", now - 290), store, now + 20);
+    // What a late event may have written again goes too.
+    assert.ok(done.includes("entitlement u1") && done.includes("revenue u1"));
   });
 
-  test("answers a failure only once every other step has ended", async () => {
+  test("answers a failure only once every other step has settled", async () => {
     const { store, done } = fakeStore(["files"]);
     store.deleteUserDocuments = async (uid) => {
       await new Promise((resolve) => setImmediate(resolve));
@@ -200,7 +222,8 @@ describe("deleteAccountOf with an Apple code", () => {
       (error: HttpsError) =>
         error.code === "failed-precondition" &&
         (error.details as { reason: string }).reason ===
-          Reason.appleRevokeFailed,
+          Reason.appleRevokeFailed &&
+        (error.details as { invalidGrant: boolean }).invalidGrant,
     );
     assert.deepEqual(done, []);
     const [, fields] = logged.mock.calls[0].arguments;
@@ -211,6 +234,47 @@ describe("deleteAccountOf with an Apple code", () => {
       body: '{"error":"invalid_grant"}',
     });
     assert.ok(!JSON.stringify(logged.mock.calls).includes("code-1"));
+  });
+
+  test("only the code itself refused reads as an invalid grant", async () => {
+    for (const refusal of [
+      new AppleError("token", 400, '{"error":"invalid_client"}'),
+      new AppleError("token", 503, "<html>"),
+      new AppleError("revoke", 400, '{"error":"invalid_grant"}'),
+      new Error("fetch failed"),
+    ]) {
+      const { store, done } = fakeStore();
+      await assert.rejects(
+        deleteAccountOf(
+          caller("apple.com", now),
+          "code-1",
+          store,
+          fakeApple(refusal).revoke,
+          now,
+        ),
+        (error: HttpsError) => {
+          assert.deepEqual(error.details, {
+            reason: Reason.appleRevokeFailed,
+            invalidGrant: false,
+          });
+          return true;
+        },
+      );
+      assert.deepEqual(done, []);
+    }
+  });
+
+  test("called again with the spent code once done, it answers as done", async () => {
+    const { store } = fakeStore();
+    let spent = false;
+    const revoke = async () => {
+      if (spent) throw new AppleError("token", 400, '{"error":"invalid_grant"}');
+      spent = true;
+    };
+    const again = () =>
+      deleteAccountOf(caller("apple.com", now), "code-1", store, revoke, now);
+    await again();
+    await again();
   });
 
   test("an old sign-in is refused before asking Apple", async () => {

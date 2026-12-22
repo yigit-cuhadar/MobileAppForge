@@ -384,12 +384,24 @@ const writeSynced = async (
   uid: string,
   read: CustomersRead,
 ): Promise<ServerPremium | null> => {
-  const plan = await deps.entitlements.apply([uid], (stored) =>
-    planSync(read, stored, deps.nowMillis),
-  );
+  let isNew = false;
+  const plan = await deps.entitlements.apply([uid], (stored) => {
+    isNew = stored.get(uid) === undefined;
+    return planSync(read, stored, deps.nowMillis);
+  });
   const written = plan.writes.get(uid);
   if (!written) return null;
-  if (!(await deps.entitlements.userExists(uid))) {
+  let exists: boolean;
+  try {
+    exists = await deps.entitlements.userExists(uid);
+  } catch (error) {
+    // The user may be gone, and a record made only now would stay behind. One
+    // that was there before stays: the deletion has yet to delete it, and
+    // without a deletion it may be a payer's.
+    if (isNew) await deps.entitlements.delete(uid);
+    throw error;
+  }
+  if (!exists) {
     await deps.entitlements.delete(uid);
     return null;
   }

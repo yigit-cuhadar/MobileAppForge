@@ -114,6 +114,7 @@ function fakeDeps(
     changes.push(`${name} ${uid}`);
   };
   const account: AccountStore = {
+    userExists: async (uid) => byUid.has(uid),
     deleteUserDocuments: step("documents"),
     deleteEntitlement: step("entitlement"),
     unlinkRevenueEvents: step("revenue"),
@@ -559,6 +560,28 @@ describe("syncPremium", () => {
       server: null,
     });
     assert.equal(stored.size, 0);
+  });
+
+  test("Auth failing after the write leaves no new record, and keeps an old one", async () => {
+    const before: StoredEntitlement = {
+      premium: true,
+      expiresAtMs: now + day,
+      productId: "monthly",
+      lastEventMs: now - day,
+      lastEventIds: ["e1"],
+    };
+    for (const old of [undefined, before]) {
+      const { deps, stored } = fakeDeps([user("u1")], {
+        stored: new Map(old ? [["u1", old]] : []),
+      });
+      deps.entitlements.userExists = async () => {
+        throw new Error("auth down");
+      };
+      await assert.rejects(syncPremium(caller(), { uid: "u1" }, deps), {
+        message: "auth down",
+      });
+      assert.equal(stored.has("u1"), old !== undefined);
+    }
   });
 
   test("refuses an unknown user; RevenueCat failing writes nothing", async () => {

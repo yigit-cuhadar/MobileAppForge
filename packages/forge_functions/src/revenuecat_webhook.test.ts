@@ -883,6 +883,12 @@ async function expect200With(
   assert.deepEqual(response, { status: 200, body: { reason } });
 }
 
+/** Delivers [payload] while RevenueCat cannot be read: a retry is asked. */
+async function expectRetry(fake: Fake, payload: Event) {
+  const response = await deliverWith(fake, failingCustomers, payload);
+  assert.deepEqual(response, { status: 500, body: { reason: Reason.retry } });
+}
+
 describe("with RevenueCat's customer", () => {
   const purchase = samples.INITIAL_PURCHASE;
   const until = purchase.expiration_at_ms + 30 * day;
@@ -971,7 +977,7 @@ describe("with RevenueCat's customer", () => {
     const slow: CustomerSource = {
       async customer() {
         t.mock.timers.setTime(start + 2000);
-        await expect200With(fake, failingCustomers, bought, Reason.applied);
+        await expectRetry(fake, bought);
         return null;
       },
     };
@@ -996,10 +1002,61 @@ describe("with RevenueCat's customer", () => {
     assert.equal(fake.docs.size, 0);
   });
 
-  test("RevenueCat failing applies the payload", async () => {
+  test("RevenueCat failing applies the payload until the retry has read it", async () => {
     const fake = fakeStore();
-    await expect200With(fake, failingCustomers, purchase, Reason.applied);
-    assert.equal(doc(fake)?.expiresAtMs, purchase.expiration_at_ms);
+    // Every delivery again of the same event leaves the same behind.
+    for (let delivery = 0; delivery < 6; delivery++) {
+      await expectRetry(fake, purchase);
+      assert.equal(doc(fake)?.expiresAtMs, purchase.expiration_at_ms);
+      assert.deepEqual(doc(fake)?.lastEventIds, [purchase.id]);
+      assert.equal(fake.records.size, 1);
+    }
+    const revenueCat = customersOf({ u1: premiumCustomer });
+    await expect200With(fake, revenueCat, purchase, Reason.applied);
+    assert.equal(doc(fake)?.expiresAtMs, until);
+    assert.equal(fake.records.size, 1);
+  });
+
+  test("a plan change read slowly beside the old plan's end keeps Premium", async (t) => {
+    const start = readAt;
+    t.mock.timers.enable({ apis: ["Date"], now: start });
+    const fake = fakeStore();
+    fake.docs.set("u1", {
+      premium: true,
+      expiresAtMs: start + 500,
+      productId: "com.subscription.monthly",
+      lastEventMs: start - 30 * day,
+      lastEventIds: ["monthly"],
+    });
+    const yearly = event(purchase, {
+      id: "yearly",
+      product_id: "com.subscription.yearly",
+      event_timestamp_ms: start - 1000,
+    });
+    const ended = event(samples.EXPIRATION, {
+      id: "ended",
+      app_user_id: "u1",
+      product_id: "com.subscription.monthly",
+      event_timestamp_ms: start + 500,
+      expiration_at_ms: start + 500,
+    });
+    // The purchase's read is on its way when the old plan ends, and the
+    // read for that fails.
+    const slow: CustomerSource = {
+      async customer() {
+        t.mock.timers.setTime(start + 1000);
+        await expectRetry(fake, ended);
+        return premiumCustomer;
+      },
+    };
+    await expect200With(fake, slow, yearly, Reason.applied);
+    // The ended plan's payload held meanwhile; its retry reads the truth.
+    t.mock.timers.setTime(start + 150_000);
+    const revenueCat = customersOf({ u1: premiumCustomer });
+    await expect200With(fake, revenueCat, ended, Reason.applied);
+    assert.equal(doc(fake)?.premium, true);
+    assert.equal(doc(fake)?.expiresAtMs, until);
+    assert.equal(doc(fake)?.productId, "com.subscription.yearly");
   });
 
   test("TRANSFER rewrites both owners from RevenueCat", async () => {
@@ -1242,8 +1299,9 @@ describe("revenueEvents", () => {
     const fake = fakeStore();
     const { record } = fake.store;
     fake.store.record = async (id, value) => {
-      // `deleteAccount` clears the uid from what it finds, then this lands.
-      fake.users.delete("u1");
+      // `deleteAccount` clears the uid from what it finds, then the write
+      // of it lands: the user was still there when it was decided.
+      if (value.appUserId !== null) fake.users.delete("u1");
       await record(id, value);
     };
     await expect200(fake, samples.INITIAL_PURCHASE, Reason.deletedUser);

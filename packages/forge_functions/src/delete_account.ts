@@ -23,14 +23,17 @@ export const RECENT_SIGN_IN_SECONDS = 5 * 60;
 
 /**
  * `details.reason` of a refusal, which the app maps on (never the message):
- * sign in again first, data was deleted but the sign-in is left, so call
- * again to finish, or Apple did not revoke the app's tokens, so nothing was
- * deleted.
+ * sign in again first; data was deleted but the sign-in is left, so call
+ * again to finish; Apple did not revoke the app's tokens, so this call
+ * deleted nothing; or it failed before it deleted anything. With
+ * [appleRevokeFailed], `details.invalidGrant` says whether Apple refused
+ * the code itself: used before, by a call whose answer was lost, or expired.
  */
 export const Reason = {
   recentSignIn: "recent-sign-in",
   signInNotDeleted: "sign-in-not-deleted",
   appleRevokeFailed: "apple-revoke-failed",
+  nothingDeleted: "nothing-deleted",
 } as const;
 
 /** Where an account's data is, as the app keeps it. */
@@ -45,6 +48,8 @@ export interface AccountData extends PremiumData {
 
 /** What is deleted for a user; each step does nothing when already done. */
 export interface AccountStore {
+  /** Whether Auth has the user. */
+  userExists(uid: string): Promise<boolean>;
   /** [AccountData.userDocument] with every subcollection. */
   deleteUserDocuments(uid: string): Promise<void>;
   /** The user's entitlement. */
@@ -75,6 +80,10 @@ type CallerAuth = CallableRequest["auth"];
  * With an Apple authorization code ([appleCode], from the app's fresh Apple
  * sign-in), the app's Apple tokens are revoked first (App Store 5.1.1(v));
  * when Apple refuses, nothing is deleted.
+ *
+ * Auth no longer having the user means an earlier call finished without its
+ * answer arriving: neither a recent sign-in nor an unused code can be had
+ * then, so neither is asked for, and what is left is deleted.
  */
 export async function deleteAccountOf(
   auth: CallerAuth,
@@ -91,36 +100,58 @@ export async function deleteAccountOf(
     throw new HttpsError("invalid-argument", "appleCode must be a string.");
   }
   const { uid, token } = auth;
-  const guest = token.firebase?.sign_in_provider === "anonymous";
-  if (!guest && nowSeconds - token.auth_time > RECENT_SIGN_IN_SECONDS) {
-    throw new HttpsError("failed-precondition", "Sign in again first.", {
-      reason: Reason.recentSignIn,
+  try {
+    if (await store.userExists(uid)) {
+      const guest = token.firebase?.sign_in_provider === "anonymous";
+      if (!guest && nowSeconds - token.auth_time > RECENT_SIGN_IN_SECONDS) {
+        throw new HttpsError("failed-precondition", "Sign in again first.", {
+          reason: Reason.recentSignIn,
+        });
+      }
+      if (appleCode !== undefined) await revoke(uid, appleCode, revokeApple);
+    }
+    await deleteUserData(uid, store);
+  } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    // Said outright: without a reason the app cannot tell this from a call
+    // that died on the way.
+    logger.error("account not deleted", { uid, error: String(error) });
+    throw new HttpsError("internal", "Nothing was deleted.", {
+      reason: Reason.nothingDeleted,
     });
   }
-  if (appleCode !== undefined) {
-    try {
-      await revokeApple(appleCode);
-    } catch (error) {
-      logger.error(
-        "Apple revocation failed, nothing deleted",
-        error instanceof AppleError
-          ? {
-              uid,
-              endpoint: error.endpoint,
-              status: error.status,
-              body: error.body,
-            }
-          : { uid, error: String(error) },
-      );
-      throw new HttpsError(
-        "failed-precondition",
-        "Apple did not revoke the sign-in.",
-        { reason: Reason.appleRevokeFailed },
-      );
-    }
-  }
-  await deleteUserData(uid, store);
   logger.info("account deleted", { uid });
+}
+
+/** Revokes with [code] at Apple; a refusal is logged with Apple's answer. */
+async function revoke(
+  uid: string,
+  code: string,
+  revokeApple: (code: string) => Promise<void>,
+): Promise<void> {
+  try {
+    await revokeApple(code);
+  } catch (error) {
+    logger.error(
+      "Apple revocation failed, nothing deleted",
+      error instanceof AppleError
+        ? {
+            uid,
+            endpoint: error.endpoint,
+            status: error.status,
+            body: error.body,
+          }
+        : { uid, error: String(error) },
+    );
+    throw new HttpsError(
+      "failed-precondition",
+      "Apple did not revoke the sign-in.",
+      {
+        reason: Reason.appleRevokeFailed,
+        invalidGrant: error instanceof AppleError && error.invalidGrant,
+      },
+    );
+  }
 }
 
 /**
@@ -128,7 +159,9 @@ export async function deleteAccountOf(
  * partial failure a call again finishes; every step succeeds when there is
  * nothing left. The entitlement goes first: one document, so its failure
  * means nothing was deleted, while any later one is refused with
- * [Reason.signInNotDeleted], once no step is still running. Also behind
+ * [Reason.signInNotDeleted], once every step has succeeded or failed. A
+ * failed step may still be deleting single files or unlinking single events
+ * then; a call again meets nothing worse than them being gone. Also behind
  * the panel's `adminDeleteUser`.
  */
 export async function deleteUserData(
@@ -227,8 +260,20 @@ const isMissing = (error: unknown): boolean => {
   );
 };
 
+const isUserNotFound = (error: unknown): boolean =>
+  (error as { code?: string }).code === "auth/user-not-found";
+
 /** The Admin SDK behind [AccountStore], on [data]. */
 export const firebaseAccountStore = (data: AccountData): AccountStore => ({
+  async userExists(uid) {
+    try {
+      await getAuth().getUser(uid);
+      return true;
+    } catch (error) {
+      if (isUserNotFound(error)) return false;
+      throw error;
+    }
+  },
   async deleteUserDocuments(uid) {
     const db = getFirestore();
     await db.recursiveDelete(db.doc(data.userDocument(uid)));
@@ -252,9 +297,7 @@ export const firebaseAccountStore = (data: AccountData): AccountStore => ({
     try {
       await getAuth().deleteUser(uid);
     } catch (error) {
-      if ((error as { code?: string }).code !== "auth/user-not-found") {
-        throw error;
-      }
+      if (!isUserNotFound(error)) throw error;
     }
   },
 });
