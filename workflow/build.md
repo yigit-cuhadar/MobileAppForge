@@ -4,13 +4,10 @@
 
 1. `tools/new_app.sh <name> <org> --team=<id> --github`, the Apple team
    from `LOCAL.md` — confirm the repo name with the user first; it creates
-   a private GitHub repo. Add `--macos` for a Mac app: it shares the iOS
-   bundle id, so one App ID, one Firebase app and one purchase cover both.
-   The app starts with email and, on iOS and macOS, Sign in with Apple
-   (Android would need a Services ID), Settings (Help & feedback, analytics consent, Delete account) and
-   `functions/` exporting `forge_functions`' `deleteAccount` and
-   `guestCleanupNightly`. Add `--no-functions` for an app without accounts
-   (see step 4); it leaves out `functions/` and Delete account.
+   a private GitHub repo. The app starts with email and, on iOS, Sign in with
+   Apple (Android would need a Services ID), Settings (Help & feedback,
+   analytics consent, Delete account) and `functions/` exporting
+   `forge_functions`' `deleteAccount` and `guestCleanupNightly`.
 2. `tools/firebase_setup.sh <name> <project-id-base>` — creates `<base>-dev`
    and `<base>-prod`. Confirm the id base first; project ids are permanent.
 3. Enable what the spec needs in both projects:
@@ -23,7 +20,7 @@
      (the template already wires `firestore.rules` and `functions/`), then
      `firebase deploy --only auth,firestore:rules --project <id>`. Do not use
      the Identity Platform REST API for these; it requires billing.
-   - Sign in with Apple, with or without functions:
+   - Sign in with Apple:
      - The App ID's capability: the template's `Runner.entitlements`
        asks for it, and the first device build registers it
        (`xcodebuild … -allowProvisioningUpdates`, `workflow/release.md`).
@@ -32,107 +29,75 @@
        could needs billing. The owner opens Authentication › Sign-in method
        › Add new provider › Apple in both projects and saves it with every
        field empty (Apple platforms only: no Services ID or key).
-   - Cloud Functions, unless scaffolded with `--no-functions`: they need the
-     Blaze plan, so ask the user to enable it on both projects first (a paid
-     service). Set `REGION` in `functions/src/config.ts` and
-     `functionsRegion` in `lib/app/functions_region.dart` next to the
-     Firestore location (a test pins them equal).
+   - Cloud Functions: they need the Blaze plan, so ask the user to enable it
+     on both projects first (a paid service). Set `REGION` in
+     `functions/src/config.ts` and `functionsRegion` in
+     `lib/app/functions_region.dart` next to the Firestore location (a test
+     pins them equal).
      - Apple revocation needs a Sign in with Apple key: by hand, as Apple
        has no API for keys, the owner creates one (Certificates, Identifiers
        & Profiles › Keys, Sign in with Apple, primary App ID the app's) or
        adds the app to an existing one, and downloads its `.p8`. Fill
-       `keyId` in `functions/src/config.ts` (`clientId` is the
-       bundle id already). No Services ID: the app offers Apple on Apple platforms only.
+       `keyId` in `functions/src/config.ts` (`clientId` is the bundle id
+       already).
      - Store the `.p8` as the `APPLE_SIGN_IN_KEY` secret in both projects:
        `firebase functions:secrets:set APPLE_SIGN_IN_KEY --project <id>
        --data-file <path to the .p8>` (the owner gives the path; the key
        never enters the chat or a repo), then delete the downloaded file.
      - `firebase deploy --only functions --project <id>`. Until then Delete
        account reports that deleting is not available.
-4. If the spec has no accounts, scaffold with `--no-functions`, then remove
-   everything that hangs on a signed-in user:
-   - `pubspec.yaml`: `forge_auth`, `forge_account`, `forge_support` and
-     `forge_device` (the feedback form writes under `users/{uid}` and needs
-     the current user).
-   - `bootstrap.dart`: `AuthModule`, `DeviceModule`, `AppAccountModule` and
-     `FeedbackModule`; `lib/features/account/`, `lib/features/feedback/`
-     and their tests in `test/`.
-   - `app.dart`: the `AuthCubit` and `ConsentCubit` providers. `router.dart`:
-     the splash and auth routes, the redirect, and the Settings and
-     feedback routes with their rows (Settings keeps only what the spec
-     asks for). Home's sign-out button.
-   - `firestore.rules`: the `users/{uid}` and feedback rules and their
-     expected-results tables, back to deny-all.
-   - `ios/Runner/Runner.entitlements` and the `CODE_SIGN_ENTITLEMENTS`
-     lines in `ios/Runner.xcodeproj/project.pbxproj`.
-   - `integration_test/`, `test_driver/` and
-     `.github/workflows/screens.yml`: the screen walk signs in.
-
-   Consent is then the app's own: it keeps the answer on the device and
-   uses one fixed key in place of a uid: `telemetry.restore(<key>)` and
-   `telemetry.follow(<key>)` at start, and `telemetry.apply(<key>, answer)`
-   whenever the user answers. The `collectUnanswered` constant moves into
-   `bootstrap.dart`.
-
-   Either way Analytics and Crashlytics collect nothing until the app
-   applies an answer through the `Telemetry` that `initFirebase` returns,
-   which `bootstrap.dart` registers. `AppAccountModule.collectUnanswered`
-   picks opt-in (false, the template's) or opt-out (true) for a user who
-   never answered, as the spec says; it goes to both `initFirebase` and
+4. Analytics and Crashlytics collect nothing until the app applies an answer
+   through the `Telemetry` that `initFirebase` returns, which
+   `bootstrap.dart` registers. `AppAccountModule.collectUnanswered` picks
+   opt-in (false, the template's) or opt-out (true) for a user who never
+   answered, as the spec says; it goes to both `initFirebase` and
    forge_account.
-5. The Tester does the first run: `flutter run` on the iOS simulator, and
-   with `--macos` on `-d macos`.
-   The Mac app's first build registers its App ID and this Mac and makes
-   the development profile: from `macos/`, after one `flutter build macos
-   --config-only`, run `xcodebuild -workspace Runner.xcworkspace -scheme
-   Runner -configuration Debug -destination platform=macOS
-   -allowProvisioningUpdates` with the App Store Connect key
-   (`-authenticationKeyPath`, `-authenticationKeyID`,
-   `-authenticationKeyIssuerID`, as `tools/ios_upload.sh` passes them)
-   when Xcode has no account signed in. Then
-   confirm sign-up (email and Apple), sending feedback
-   and, once functions are deployed, deleting an account work end to end.
-   A defect goes to the Implementer. Then the Scaffolder makes the account
-   of the screen walk (Screens in CI, below) with
-   `tools/screens_account.sh apps/<name>`, commits and pushes; tick nothing
-   yet.
+5. The Tester does the first run, `flutter run` on the iOS simulator, and
+   confirms sign-up (email and Apple), sending feedback and, once functions
+   are deployed, deleting an account work end to end. A defect goes to the
+   Implementer. Then the Scaffolder makes the account of the screen walk
+   (Screens in CI, below) with `tools/screens_account.sh apps/<name>`,
+   commits and pushes; tick nothing yet.
+6. The app's direction (colours, type, mood) is drawn and picked before the
+   first feature: `workflow/design.md` › Order.
 
 ## Feature loop
 
 This loop is for code features. A feature whose notes define
 their own procedure (content batches, for example) follows that procedure.
 
-Take the first unticked feature in `SPEC.md`, plus every later unticked one
-that is independent of it and of the others, and run this loop for each in
-parallel. Merge each as soon as its review and CI pass; the user approves
-at feature-group demos, not per PR.
-
-Keep the slots full: the moment a feature's implementer finishes, start the
-next independent unticked feature in the freed slot, without waiting for the
-other tracks or for the finished one's review and merge. When the next features in order all depend
-on unmerged work, pull forward any later feature that is independent (pure
-calculators, tooling, a package) rather than leaving a slot idle; leave a slot
-empty only when nothing independent is left, and say so. For each feature:
+Run it in parallel for the first unticked feature in `SPEC.md` and every
+later one independent of it and of the others, up to the limit in
+`AGENTS.md` › Machine limits. The moment an implementer finishes, start the
+next independent feature, without waiting for a review or a merge. When the
+next ones in order all depend on unmerged work, pull a later independent one
+forward (pure calculators, tooling, a package); leave a slot empty only when
+there is none, and say so. The user approves at feature-group demos, not per
+PR. For each feature:
 
 1. **Architect** — write a short brief: entities, repository interface, use
    cases, cubit states, screens, Firestore paths and rules. Ask the user only
    if the brief needs a decision the spec does not cover.
-2. **Implementer** — on branch `feat/<feature>`: domain → data → presentation
-   → module → route → security rules → tests, and the feature's screens
-   into the walk's `_screens`. Run format, analyze, test.
-3. **Reviewer** — review the diff: layer boundaries, failure handling, rules
+2. **Drawing** — every new screen is drawn and picked before it is built
+   (`workflow/design.md`). Draw a feature group's screens together and ahead
+   of the build, so that no slot waits for a pick; what has no screen starts
+   meanwhile.
+3. **Implementer** — on branch `feat/<feature>`: domain → data → presentation
+   as picked → module → route → security rules → tests; where the app has a
+   screen walk, the new screens into its `_screens`; the feature ticked in
+   `SPEC.md`. Open the PR with auto-merge off and bring CI to green
+   (`AGENTS.md` › Git).
+4. **Reviewer** — review the diff: layer boundaries, failure handling, rules
    that match the data model, tests that would catch a real regression, no
    dead or speculative code. Implementer fixes; repeat until clean. Only
    code features get a Reviewer: content batches, docs and small fixes of
    one or two files rest on their own checks and CI.
-4. A feature whose risk is on the device (a permission, a native plugin,
+5. A feature whose risk is on the device (a permission, a native plugin,
    notifications, background work) goes to the **Tester** now, failure and
    empty states included. A defect goes back to the Implementer, then the
    Tester checks again. Every other feature waits for its group's device
-   check; until then its PR's Screens run shows its screens.
-5. The Implementer ticks the feature in `SPEC.md` in the same branch and
-   opens the PR with auto-merge on. The slot moves to the next feature
-   without waiting for CI; a red CI comes back to it first.
+   check.
+6. Turn auto-merge on.
 
 After each feature group the Tester pulls the app's `main`, builds it
 once in that checkout and exercises every feature of the group on the
@@ -147,11 +112,11 @@ brief.
 
 ## Screens in CI
 
-Every app has a screen walk, `integration_test/screens_test.dart`: it signs
-in on the `-dev` project and opens each route its `_screens` map lists. The
-Screens workflow runs it on an iOS simulator of a macOS runner for every PR
-that touches the app, its iOS project or the walk, and keeps a screenshot
-per screen as the run's `screens` artifact.
+An app may have a screen walk, `integration_test/screens_test.dart` (the
+template has one): it signs in on the `-dev` project and opens each route its
+`_screens` map lists. The Screens workflow runs it on an iOS simulator of a
+macOS runner for every PR that touches the app, its iOS project or the walk,
+and keeps a screenshot per screen as the run's `screens` artifact.
 
 - Looking at a PR's screens is `gh run download <run id> -n screens`, not a
   build on the owner's machine. The walk fails when the app does not build
@@ -168,27 +133,31 @@ per screen as the run's `screens` artifact.
 
 ## Changing a Forge package
 
-Edit, run `tools/check.sh <package>` and open a PR to this repo. Its
-description says what changed and, under "## Upgrade", every change an app
-must make, with its steps. Once it merges, the Release workflow tags the next
-version with that description as its notes; nobody tags by hand.
+Open a PR to this repo. Its description says what changed and, under
+"## Upgrade", every change an app must make, with its steps. Once it merges,
+the Release workflow tags the next version with that description as its
+notes; nobody tags by hand. CI checks the package and all that depend on it
+(`tools/check.sh`), but for `forge_sound_training`'s export tests, which run
+only on a Mac: run that package's whole check here.
 
 An app upgrades deliberately: `tools/pin_forge.sh <app dir>` moves every
-forge package, the app's `widgetbook/` and its `functions/` to the latest
-release and prints the notes of each one it passes, whose Upgrade parts are
-then the app's to do. A change the app does not need waits for the next
-upgrade: no PR only to move the pin. While a package and an
-app are developed together, point the app and its `widgetbook/` at the local
-copy with a gitignored `pubspec_overrides.yaml` (`dependency_overrides` with
-a `path` to `packages/<name>`); merge the package and let it be released before the
-app PR that needs it. When several app features change Forge at once they share that
-pin: test them from one integration branch and land them as one app PR.
+forge package and the app's `functions/` to the latest release and prints
+the notes of each one it passes, whose Upgrade parts are then the app's to
+do. A change the app does not need waits for the next upgrade: no PR only to
+move the pin.
+
+While a package and an app are developed together, point the app at the
+local copy with a gitignored `pubspec_overrides.yaml`
+(`dependency_overrides` with a `path` to `packages/<name>`); merge the
+package and let it be released before the app PR that needs it. When several
+app features change Forge at once they share that pin: test them from one
+integration branch and land them as one app PR.
 
 Cloud Functions shared by apps live in `forge_functions`, an npm package
 (TypeScript) that each app's `functions/` configures and exports. Every
 release carries it as `forge_functions-X.Y.Z.tgz`; apps depend on that
-asset's URL in `functions/package.json`. Developed together, the app points at `file:` the local package
-(built first) with `install-links=true` in `functions/.npmrc`, so one copy
-of `firebase-admin` and `firebase-functions` is loaded. That pin is in the
-committed `package.json` and lock: before the app PR, run
-`tools/pin_forge.sh` to set the release's URL again.
+asset's URL in `functions/package.json`. Developed together, the app points
+at `file:` the local package (built first) with `install-links=true` in
+`functions/.npmrc`, so one copy of `firebase-admin` and `firebase-functions`
+is loaded. That pin is in the committed `package.json` and lock: before the
+app PR, run `tools/pin_forge.sh` to set the release's URL again.

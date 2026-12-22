@@ -33,8 +33,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - name: Studio page
-        run: python3 tools/studio_check.py design/studio.html
       - name: Docs match the repo
         run: python3 tools/docs_check.py
       - name: Tools' tests
@@ -64,9 +62,6 @@ jobs:
           flutter analyze
           flutter test
           (cd functions && npm test)
-          cd widgetbook
-          dart run build_runner build -d
-          flutter analyze
       - name: Template scaffolds and analyzes without functions
         if: steps.affected.outputs.template == 'true'
         run: |

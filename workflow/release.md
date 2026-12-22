@@ -7,7 +7,9 @@ app's own targets, secrets and prerequisites are under Operations in its
 
 The Architect asks the owner before anything public and then does that step
 itself: an App Store review submission or resubmission, a Google Play
-`production` upload, a `-prod` deploy.
+`production` upload, a `-prod` deploy (unless the app's `SPEC.md` names a
+standing exception). After every install and upload delete the build files
+(`AGENTS.md` › Machine limits).
 
 ## Credentials
 
@@ -20,8 +22,6 @@ itself: an App Store review submission or resubmission, a Google Play
   which may be another account. Scripts that reach a project read that
   variable; it also opens Google and Firebase REST APIs the CLI has no
   command for (Firestore, Identity Toolkit, FCM, service usage).
-- Deploy to a `-prod` project only at the owner's word, unless the app's
-  SPEC names a standing exception.
 
 ## On the simulator
 
@@ -48,7 +48,6 @@ The Tester installs, in a worktree, one build at a time:
 2. `xcrun devicectl device install app --device <id from LOCAL.md>
    build/ios/iphoneos/Runner.app`; retry on tunnel errors, phone unlocked
    and near. The owner opens the app; remote launch is refused.
-3. Delete `build/` and the worktree's `DerivedData/Runner-*` entry.
 
 Never a debug build on the phone: it cannot reach the Dart VM and hangs on
 the splash screen. Check an install with `devicectl device info apps
@@ -78,8 +77,9 @@ The Scaffolder runs the upload:
    -p ios build/ios/archive/Runner.xcarchive/dSYMs`; kill the lingering one before deleting `build/`.
 2. Processing takes about 15 minutes. Check the archive before its build
    goes on a version: version and build number, the production Firebase
-   project, no debug-only code (a store-capture mode) in the binary. Then
-   delete the build files as above.
+   project, no debug-only code (a store-capture mode) in the binary.
+
+## App Store listing
 
 A version's store entries go in through the API from the app's `store/`
 files, each tool with `--dry-run` first: `tools/asc_listing.py` (names,
@@ -98,17 +98,7 @@ locales), so a word repeated between two of them, or from a name or
 subtitle shown there, is wasted. Only terms the app really does, no person
 it lacks (coach, trainer).
 
-After an app's first release, `tools/asc_analytics.py request <app id>`
-starts its App Store analytics reports once, and `funnel <app id>` then
-shows where downloads come from (source, territory, product page,
-campaign). Do both before spending on acquisition: no baseline exists until
-the reports hold data, and App Analytics hides what is under its privacy
-thresholds. Each channel's campaign link goes in a small file in the app's
-`store/`:
-`https://apps.apple.com/app/apple-store/id<app id>?pt=<provider token>&ct=<campaign>&mt=8`,
-`ct` at most 30 characters, the token the account's (`LOCAL.md`; from App
-Analytics › Acquisition › Campaigns › Generate a Campaign Link). A campaign
-shows after first-time downloads from five Apple Accounts.
+## Custom product pages
 
 Custom product pages are defined in a JSON file in the app's `store/` and
 created, with their promotional texts and search keywords, by
@@ -120,7 +110,9 @@ names its pages: without names the tool also creates every page that has no
 id. Submitting pages for review has no tool; a new page can go in a
 submission of its own, without an app version.
 
-Submitting a version for review: price, content rights, review notes and the
+## App Store review
+
+Submitting a version: price, content rights, review notes and the
 build can be set through the App Store Connect API; the regulated medical
 device declaration and attaching an app's first subscriptions to the version
 exist only on the website. One review submission carries the version and
@@ -163,6 +155,20 @@ the rejected submission answers "Version is not ready to be submitted"
 until Update Review has run. Its review notes then open by naming the
 guideline and what changed, each claim checked against that build's code,
 none resting on something never seen on a device.
+
+## App Store analytics
+
+After an app's first release, `tools/asc_analytics.py request <app id>`
+starts its App Store analytics reports once, and `funnel <app id>` then
+shows where downloads come from (source, territory, product page,
+campaign). Do both before spending on acquisition: no baseline exists until
+the reports hold data, and App Analytics hides what is under its privacy
+thresholds. Each channel's campaign link goes in a small file in the app's
+`store/`:
+`https://apps.apple.com/app/apple-store/id<app id>?pt=<provider token>&ct=<campaign>&mt=8`,
+`ct` at most 30 characters, the token the account's (`LOCAL.md`; from App
+Analytics › Acquisition › Campaigns › Generate a Campaign Link). A campaign
+shows after first-time downloads from five Apple Accounts.
 
 ## App Store audit
 
@@ -209,7 +215,5 @@ Architect runs:
    and sends it (`internal`, `alpha` for closed testing, `production`).
    Until the app is first published its releases can only be drafts, which
    the owner rolls out in Play Console.
-3. Delete the app's `build/`.
 
-Emulator checks run on the Android emulator against `-dev`, one at a time
-like the simulator, with `flutter run --profile`.
+Emulator checks run against `-dev` with `flutter run --profile`.

@@ -25,7 +25,7 @@ every app starts with, an app template and the release scripts.
       <h3><a href="https://github.com/yigit-cuhadar/get_workout">GetWorkout</a></h3>
       A gym app with a program that fits your week, 419 exercises animated
       on a 3D body and progress you can see.<br><br>
-      <b>Live on the <a href="https://apps.apple.com/app/id6836913044">App Store</a></b> · Google Play in closed testing · 24 languages
+      <b>Live on the <a href="https://apps.apple.com/app/id6836913044">App Store</a></b> · Google Play in closed testing · 33 languages
     </td>
     <td width="50%" valign="top">
       <a href="https://github.com/yigit-cuhadar/good_night"><img src="https://raw.githubusercontent.com/yigit-cuhadar/good_night/main/docs/readme/banner.webp" alt="GoodNight" width="100%"></a>
@@ -42,13 +42,13 @@ every app starts with, an app template and the release scripts.
 ```mermaid
 flowchart LR
   D["<b>Discovery</b><br>questions, decisions,<br>an approved SPEC.md"]
-  B["<b>Build</b><br>scaffold, then one<br>feature per pull request"]
-  S["<b>Design</b><br>a studio page the<br>owner picks from"]
+  S["<b>Direction</b><br>scaffold, then a look<br>the owner picks"]
+  B["<b>Build</b><br>one feature per pull request,<br>its screens drawn first"]
   R["<b>Release</b><br>TestFlight, App Store,<br>Google Play by script"]
-  D --> B --> S --> R
+  D --> S --> B --> R
 ```
 
-Each phase is one file in [`workflow/`](workflow), written so any agent in
+Each phase has its file in [`workflow/`](workflow), written so any agent in
 any tool can run it.
 
 - **The owner decides, the agents build.** Anything costly or hard to
@@ -71,7 +71,7 @@ any tool can run it.
 | | |
 |---|---|
 | **[Widgetbook](https://yigit-cuhadar.github.io/MobileAppForge/widgetbook/)** | The `forge_ui` components, running in your browser. |
-| **[Design studio](https://yigit-cuhadar.github.io/MobileAppForge/studio/)** | The page the shared components are designed on (my working page, in Turkish). |
+| **[Design studio](https://yigit-cuhadar.github.io/MobileAppForge/studio/)** | The page the shared components were first designed on, kept as an archive (in Turkish). |
 | **[API reference](https://yigit-cuhadar.github.io/MobileAppForge/)** | Every package's public API. |
 
 ## The packages
@@ -102,7 +102,7 @@ implementation.
 | `packages/` | The shared `forge_*` packages. |
 | `template/` | The overlay `tools/new_app.sh` lays over `flutter create`: sign-in, Settings, feedback, account deletion and a Cloud Functions skeleton. |
 | `tools/` | Scripts: new app, Firebase setup, iOS and Android uploads, secrets, checks. |
-| `design/studio.html` | The design studio of the shared components. |
+| `design/` | The canvases looks are picked on, and the archived design studio of the shared components. |
 | `widgetbook/` | The Widgetbook of the `forge_ui` components. |
 | `.claude/agents/` | The implementer, reviewer, tester and scaffolder agents. |
 | `AGENTS.md` | The rules every agent works by. |
