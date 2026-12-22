@@ -7,8 +7,9 @@ decision on a later feature follows the same rules whenever it comes up.
 
 ## Order
 
-1. **UX pass**, when flows or structure need rework: walk every flow on the
-   simulator, list findings per flow (the user's own notes first), draw the
+1. **UX pass**, when flows or structure need rework: the Tester walks every
+   flow on the simulator and captures it; the Architect judges and
+   lists findings per flow (the user's own notes first). Then draw the
    variants, ask, and build the picks with the default theme as in
    `workflow/build.md`. Nothing is removed without the user saying so; say
    where each moved thing lives.

@@ -207,9 +207,9 @@ Packages test their widgets' behaviour (gestures, callbacks) with widget tests.
   its own git worktree when two share a repo. Work is
   independent when it touches different files and neither needs the other's
   result.
-- Never two Flutter builds or simulator runs at once: the Tester does every
-  device check, one at a time, never beside another build; the Implementer
-  and the Reviewer only format, analyze and unit-test.
+- Never two Flutter builds or simulator runs at once, uploads and phone
+  installs included: the Tester does every device check, one at a time; the
+  Implementer and Reviewer only format, analyze and unit-test.
 - When a device check is due, and what it covers: `workflow/build.md` ›
   Feature loop.
 - Where the tool has cloud sessions, the Implementer and the Reviewer run in

@@ -80,7 +80,8 @@
    picks opt-in (false, the template's) or opt-out (true) for a user who
    never answered, as the spec says; it goes to both `initFirebase` and
    forge_account.
-5. `flutter run` on the iOS simulator, and with `--macos` on `-d macos`.
+5. The Tester does the first run: `flutter run` on the iOS simulator, and
+   with `--macos` on `-d macos`.
    The Mac app's first build registers its App ID and this Mac and makes
    the development profile: from `macos/`, after one `flutter build macos
    --config-only`, run `xcodebuild -workspace Runner.xcworkspace -scheme
