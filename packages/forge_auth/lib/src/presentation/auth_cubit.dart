@@ -50,6 +50,10 @@ class AuthCubit extends Cubit<AuthState> {
   final SignInAnonymously? _signInAnonymously;
   late final StreamSubscription<AuthUser?> _subscription;
 
+  /// The session's user as last told, ahead of [state] while a guest is
+  /// being created.
+  AuthUser? _latest;
+
   /// Tries the guest sign-in again after it failed ([Unauthenticated]).
   /// Does nothing without guest start.
   Future<void> retryGuestSignIn() async {
@@ -59,11 +63,13 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   Future<void> _onUser(AuthUser? user) async {
+    _latest = user;
     if (user != null) return emit(Authenticated(user));
     final signInAnonymously = _signInAnonymously;
     // The guest user arrives through the stream; only a failure needs a state.
     if (signInAnonymously != null && (await signInAnonymously()).isOk) return;
-    if (!isClosed) emit(const Unauthenticated());
+    // A user who signed in meanwhile stays.
+    if (!isClosed && _latest == null) emit(const Unauthenticated());
   }
 
   AuthUser? get user => switch (state) {

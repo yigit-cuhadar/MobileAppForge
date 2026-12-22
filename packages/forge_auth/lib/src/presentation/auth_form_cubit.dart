@@ -89,6 +89,7 @@ class AuthFormCubit extends Cubit<AuthFormState> {
     if (state.status == AuthFormStatus.failure) await _last?.call();
   }
 
+  /// Does nothing once closed, as when the page went while its dialog was up.
   Future<void> confirmReplaceGuest() async {
     final action = _pending;
     _pending = null;
@@ -97,6 +98,7 @@ class AuthFormCubit extends Cubit<AuthFormState> {
 
   void cancelReplaceGuest() {
     _pending = null;
+    if (isClosed) return;
     emit(const AuthFormState());
   }
 
@@ -110,7 +112,7 @@ class AuthFormCubit extends Cubit<AuthFormState> {
     AuthFormStatus onOk = AuthFormStatus.idle,
     Future<void> Function()? onAccountExists,
   }) async {
-    if (state.isLoading) return;
+    if (isClosed || state.isLoading) return;
     _last = () => _run(action, onOk: onOk, onAccountExists: onAccountExists);
     emit(const AuthFormState(status: AuthFormStatus.loading));
     final result = await action();
