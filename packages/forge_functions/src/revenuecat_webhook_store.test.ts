@@ -94,7 +94,7 @@ describe("firebaseEntitlementStore", () => {
   test("writes expiresAt as a timestamp and reads it back the same", async () => {
     const { db, data, reads } = fakeFirestore();
     const store = firebaseEntitlementStore(db, fakeAuth([]), premiumData);
-    const written = entitlement();
+    const written = entitlement({ readAtMs: 1_690_000_000_500 });
     await store.apply(["u1"], writing([["u1", written]]));
     const stored = data.get("entitlements/u1");
     assert.ok(stored?.expiresAt instanceof Timestamp);

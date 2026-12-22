@@ -23,7 +23,7 @@ export const RECENT_SIGN_IN_SECONDS = 5 * 60;
 
 /**
  * `details.reason` of a refusal, which the app maps on (never the message):
- * sign in again first, the data is gone but the sign-in is left, so call
+ * sign in again first, data was deleted but the sign-in is left, so call
  * again to finish, or Apple did not revoke the app's tokens, so nothing was
  * deleted.
  */
@@ -126,22 +126,32 @@ export async function deleteAccountOf(
 /**
  * Deletes [uid]'s data, files and sign-in, the sign-in last, so after a
  * partial failure a call again finishes; every step succeeds when there is
- * nothing left. Also behind the panel's `adminDeleteUser`.
+ * nothing left. The entitlement goes first: one document, so its failure
+ * means nothing was deleted, while any later one is refused with
+ * [Reason.signInNotDeleted], once no step is still running. Also behind
+ * the panel's `adminDeleteUser`.
  */
 export async function deleteUserData(
   uid: string,
   store: AccountStore,
 ): Promise<void> {
-  await Promise.all([
+  await store.deleteEntitlement(uid);
+  const steps = await Promise.allSettled([
     store.deleteUserDocuments(uid),
-    store.deleteEntitlement(uid),
     store.unlinkRevenueEvents(uid),
     store.deleteFiles(uid),
   ]);
-  try {
-    await store.deleteAuthUser(uid);
-  } catch (error) {
-    logger.error("data deleted, sign-in left", { uid, error: String(error) });
+  const errors = steps.flatMap((step) =>
+    step.status === "rejected" ? [step.reason] : [],
+  );
+  if (errors.length === 0) {
+    await store.deleteAuthUser(uid).catch((error) => errors.push(error));
+  }
+  if (errors.length > 0) {
+    logger.error("account deleted in part, sign-in left", {
+      uid,
+      errors: errors.map(String),
+    });
     throw new HttpsError("internal", "The sign-in was not deleted.", {
       reason: Reason.signInNotDeleted,
     });
@@ -165,13 +175,15 @@ export async function deleteUserData(
 
 /** The part of a Storage bucket [deleteUserFiles] uses. */
 export interface Bucket {
-  deleteFiles(query: { prefix: string }): Promise<unknown>;
+  /** With [force] a failing file does not stop the others. */
+  deleteFiles(query: { prefix: string; force: boolean }): Promise<unknown>;
 }
 
 /**
  * Deletes everything under [prefix] in [bucket]. A missing bucket (the
- * default one exists only once a file was stored) has nothing to delete:
- * logged, not failed.
+ * default one exists only once a file was stored) has nothing to delete,
+ * nor has a file that another run (a retry while the first still runs)
+ * deleted meanwhile: logged, not failed.
  */
 export async function deleteUserFiles(
   bucket: () => Bucket,
@@ -179,10 +191,13 @@ export async function deleteUserFiles(
   prefix: string,
 ): Promise<void> {
   try {
-    await bucket().deleteFiles({ prefix });
+    await bucket().deleteFiles({ prefix, force: true });
   } catch (error) {
-    if (!isMissingBucket(error)) throw error;
-    logger.warn("no bucket; no files to delete", { uid, prefix });
+    // With `force`, every failed file's error in one array.
+    const errors: unknown[] = Array.isArray(error) ? error : [error];
+    const failure = errors.find((e) => !isMissing(e));
+    if (failure !== undefined) throw failure;
+    logger.warn("no bucket, or files already gone", { uid, prefix });
   }
 }
 
@@ -203,9 +218,9 @@ export async function deleteAllUserFiles(
   ]);
 }
 
-const isMissingBucket = (error: unknown): boolean => {
+const isMissing = (error: unknown): boolean => {
   const { code, message } = error as { code?: unknown; message?: unknown };
-  // 404: the bucket does not exist; the message: none is configured.
+  // 404: no such bucket or file; the message: no bucket is configured.
   return (
     code === 404 ||
     (typeof message === "string" && message.includes("Bucket name"))

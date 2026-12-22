@@ -114,10 +114,42 @@ describe("deleteAccountOf", () => {
     assert.equal(done.length, 7);
   });
 
-  test("keeps the sign-in when data is left, so a retry can finish", async () => {
+  for (const left of ["documents", "revenue", "files"]) {
+    test(`says so when the ${left} are left, keeping the sign-in for a retry`, async () => {
+      const failing = [left];
+      const { store, done } = fakeStore(failing);
+      await assert.rejects(
+        deleteOf(caller("password", now), store, now),
+        (error: HttpsError) =>
+          error.code === "internal" &&
+          (error.details as { reason: string } | undefined)?.reason ===
+            Reason.signInNotDeleted,
+      );
+      assert.ok(!done.includes("auth u1"));
+      failing.pop();
+      await deleteOf(caller("password", now), store, now);
+      assert.ok(done.includes(`${left} u1`));
+      assert.ok(done.includes("auth u1"));
+    });
+  }
+
+  test("a failure before anything is deleted is told as no more than that", async () => {
+    const { store, done } = fakeStore(["entitlement"]);
+    await assert.rejects(
+      deleteOf(caller("password", now), store, now),
+      (error: Error) => !(error instanceof HttpsError),
+    );
+    assert.deepEqual(done, []);
+  });
+
+  test("answers a failure only once every other step has ended", async () => {
     const { store, done } = fakeStore(["files"]);
+    store.deleteUserDocuments = async (uid) => {
+      await new Promise((resolve) => setImmediate(resolve));
+      done.push(`documents ${uid}`);
+    };
     await assert.rejects(deleteOf(caller("password", now), store, now));
-    assert.ok(!done.includes("auth u1"));
+    assert.ok(done.includes("documents u1"));
   });
 
   test("says when only the sign-in is left, so the app retries", async () => {
@@ -249,6 +281,22 @@ describe("deleteUserFiles", () => {
     await deleteUserFiles(() => {
       throw new Error("Bucket name not specified or invalid.");
     }, "u1", "users/u1/");
+  });
+
+  test("files another run deleted meanwhile are no failure; the rest are tried", async () => {
+    const gone = Object.assign(new Error("No such object"), { code: 404 });
+    const forbidden = Object.assign(new Error("Forbidden"), { code: 403 });
+    const failingWith = (errors: Error[]) => () => ({
+      deleteFiles: async ({ force }: { force: boolean }) => {
+        // Without `force` Storage stops at the first failure.
+        throw force ? errors : errors[0];
+      },
+    });
+    await deleteUserFiles(failingWith([gone, gone]), "u1", "users/u1/");
+    await assert.rejects(
+      deleteUserFiles(failingWith([gone, forbidden]), "u1", "users/u1/"),
+      forbidden,
+    );
   });
 
   test("other failures fail the deletion", async () => {
