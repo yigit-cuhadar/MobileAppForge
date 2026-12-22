@@ -314,9 +314,10 @@ final class NightSession {
       .playAndRecord, mode: mode.audioMode, options: [.mixWithOthers, .defaultToSpeaker])
   }
 
-  /// A mode set alone drops `defaultToSpeaker`, which is of use only when a
-  /// route is chosen, as when headphones are taken out: where that sends
-  /// the app's sounds to the receiver, the option is set again.
+  /// While the app plays a sound, the session may be without
+  /// `defaultToSpeaker` ([change]), which is of use only when a route is
+  /// chosen, as when headphones are taken out: where that sends the sound to
+  /// the receiver, the option is set again.
   private func leaveReceiver() {
     let session = AVAudioSession.sharedInstance()
     guard engine != nil, !session.categoryOptions.contains(.defaultToSpeaker),
@@ -439,12 +440,20 @@ final class NightSession {
   }
 
   /// Changes the mode under the running engine, which is not stopped for
-  /// it: it runs on, or stops by itself and is built again. The mode alone:
-  /// the whole category takes three times as long, all of it silent.
+  /// it: it runs on, or stops by itself and is built again.
+  ///
+  /// For a sound the mode alone, which drops `defaultToSpeaker`: the whole
+  /// category takes three times as long, all of it silent. The way back sets
+  /// the whole category, so the option is there whenever nothing plays: an
+  /// alarm activates the session before it is given its mode, and headphones
+  /// may be taken out in between.
   private func change(to mode: SessionMode) {
     let began = Self.hostNow
     do {
-      try AVAudioSession.sharedInstance().setMode(mode.audioMode)
+      switch mode {
+      case .playback: try AVAudioSession.sharedInstance().setMode(mode.audioMode)
+      case .measurement: try setCategory(mode)
+      }
     } catch {
       note("Audio session not changed to \(mode.rawValue): \(error.localizedDescription)")
       plan.refused(mode, at: elapsed)
@@ -463,6 +472,13 @@ final class NightSession {
       trial == .change ? "The microphone ran on through the change" : "The microphone is heard")
     endSilence()
     follow()
+  }
+
+  /// The engine runs on without the microphone since a change of mode. It is
+  /// built again only in front, as iOS may refuse a new one behind the lock.
+  private func broughtZeros() {
+    note("The microphone brings only zeros since the change")
+    inFront ? restart() : follow()
   }
 
   private static var hostNow: Double { hostSeconds(mach_absolute_time()) }
@@ -546,7 +562,11 @@ final class NightSession {
         level, floor: floors[plan.mode, default: NoiseFloor()].value, at: at, duration: duration,
         buffered: Double(ring.count) / sampleRate))
     let age = Self.hostNow - host - duration
-    if let trial = plan.heard(to: elapsed - age, silent: level <= Level.silence) { settled(trial) }
+    switch plan.heard(to: elapsed - age, silent: level <= Level.silence) {
+    case .heard(let trial): settled(trial)
+    case .zeros: broughtZeros()
+    case nil: break
+    }
   }
 
   // MARK: Segments

@@ -39,12 +39,19 @@ public struct ModePlan {
   public static let settle = 1.0
   static let patience = 4.0
 
-  /// What the microphone was heard after, for [settle].
   public enum Trial: Equatable {
     /// An engine's start.
     case start
     /// A change of mode under a running engine.
     case change
+  }
+
+  /// How a trial ended.
+  public enum Outcome: Equatable {
+    /// The microphone was heard for [settle].
+    case heard(Trial)
+    /// A change of mode brought nothing but zeros for [patience].
+    case zeros
   }
 
   private struct Proof: Hashable {
@@ -99,10 +106,10 @@ public struct ModePlan {
     if probing && inFront { return trial == nil ? mode.other : nil }
     let wanted = wanted(at: at)
     guard wanted != mode else { return nil }
-    // Not after the trial: a sound would be quiet for its length, and a
-    // change not proven is too late once the phone is locked.
-    if inFront && (wanted == .playback || !proven(wanted)) { return wanted }
-    return trial == nil && (inFront || proven(wanted)) ? wanted : nil
+    // Not after the trial: a sound would be quiet for its length, and the
+    // phone may be locked by then.
+    if inFront { return wanted }
+    return trial == nil && proven(wanted) ? wanted : nil
   }
 
   /// Whether the mode wanted at [at] waits for the app to be in front.
@@ -129,20 +136,21 @@ public struct ModePlan {
     trial = (.start, at, 0)
   }
 
-  /// A buffer came up to [at], [silent] if it holds nothing but zeros; what
-  /// the microphone now was heard after, if anything. A change that brings
-  /// zeros for [patience] has failed, though its engine runs.
-  public mutating func heard(to at: Double, silent: Bool) -> Trial? {
+  /// A buffer came up to [at], [silent] if it holds nothing but zeros; how
+  /// the trial ended, if it did now. A change that brings only zeros has
+  /// failed, though its engine runs.
+  public mutating func heard(to at: Double, silent: Bool) -> Outcome? {
     guard let trial, at >= trial.at + Self.settle else { return nil }
     if silent && trial.kind == .change {
-      if at >= trial.at + Self.patience { stopped() }
-      return nil
+      guard at >= trial.at + Self.patience else { return nil }
+      stopped()
+      return .zeros
     }
     self.trial = nil
     if trial.kind == .change { proofs.insert(Proof(mode: mode, route: route)) }
     if refusal?.mode == mode { refusal = nil }
     if allProven { probing = false }
-    return trial.kind
+    return .heard(trial.kind)
   }
 
   /// A look at [at], one a second: whether no buffer came since the change

@@ -766,6 +766,20 @@ void main() {
       });
     });
 
+    test('stops a play asked for just before it, still loading', () {
+      run((async) {
+        engine.play([MixLayer(_fan, 1)]);
+        expect(engine.state.status, SoundscapeStatus.stopped);
+
+        engine.stop(fade: _s * 5);
+        async.elapse(_s);
+        expect(engine.state.status, SoundscapeStatus.fadingOut);
+        async.elapse(_s * 5);
+        expect(engine.state.status, SoundscapeStatus.stopped);
+        expect(audio.openBuses, isEmpty);
+      });
+    });
+
     test('deactivates the session only once the output has stopped', () {
       run((async) {
         play(async, [MixLayer(_fan, 1)]);

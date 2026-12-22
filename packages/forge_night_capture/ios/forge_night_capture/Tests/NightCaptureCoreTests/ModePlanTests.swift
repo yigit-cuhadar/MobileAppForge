@@ -143,6 +143,26 @@ final class ModePlanTests: XCTestCase {
     }
   }
 
+  /// Locked before the first trial was over, so opening the app tries again:
+  /// locked at any time in that, it is on its way back before it is behind.
+  func testLockedEarlyThenOpenedAndLockedAtAnyTimeChangesNothingBehind() {
+    for tenths in 1...60 {
+      let at = 1000 + Double(tenths) / 10
+      var night = Night()
+      night.hear(0.05, 1)
+      night.lock(1)
+      night.hear(1, 1000)
+      night.open(1000)
+      XCTAssertEqual(night.plan.mode, .playback)
+      night.hear(1000.05, at)
+      night.lock(at)
+      XCTAssertEqual(night.plan.mode, .measurement, "locked at \(at)")
+      night.changes = []
+      night.hear(at, 20000)
+      XCTAssertEqual(night.changes, [], "locked at \(at)")
+    }
+  }
+
   func testAnEngineThatStopsWithTheFirstChangeEndsTheRoundTrip() {
     var night = Night(stops: true)
     night.hear(0.2, 60)
@@ -188,31 +208,74 @@ final class ModePlanTests: XCTestCase {
     for at in 300...400 { XCTAssertFalse(night.plan.silenced(at: Double(at)), "a new engine's") }
   }
 
-  /// A muted microphone, or a mode that mutes it: the engine runs, so it is
-  /// not built again.
-  func testZerosProveNoChangeAndStopNoEngine() {
+  /// A mode that mutes the microphone: told once, 4 s after the change, and
+  /// the engine built again in front has the other mode.
+  func testZerosFailTheChangeThatBroughtThem() {
     var night = Night()
-    for at in stride(from: 0.4, to: 20, by: 0.4) {
-      _ = night.plan.heard(to: at, silent: true)
+    var zeros: [Double] = []
+    for tenths in stride(from: 4, to: 200, by: 4) {
+      let at = Double(tenths) / 10
       XCTAssertFalse(night.plan.silenced(at: at))
+      if night.plan.heard(to: at, silent: night.plan.mode == .playback) == .zeros {
+        zeros.append(at)
+        night.rebuild(at)
+      }
       night.follow(at)
     }
-    XCTAssertEqual(night.changes, [.playback, .measurement], "back, and no further try")
+    XCTAssertEqual(zeros, [4])
+    XCTAssertEqual(night.changes, [.playback], "and no further try")
+    XCTAssertEqual(night.plan.mode, .measurement)
     night.lock(20)
     night.play(true, 100)
+    XCTAssertEqual(night.plan.mode, .measurement)
+  }
+
+  /// The way back mutes it: a new engine that still brings zeros is not
+  /// built again and again.
+  func testZerosAfterTheWayBackAreToldOnce() {
+    var night = Night()
+    night.hear(0, 1.3)
+    XCTAssertEqual(night.plan.mode, .measurement)
+    var zeros = 0
+    for tenths in stride(from: 16, to: 600, by: 4) {
+      let at = Double(tenths) / 10
+      if night.plan.heard(to: at, silent: true) == .zeros {
+        zeros += 1
+        night.rebuild(at)
+      }
+      night.follow(at)
+    }
+    XCTAssertEqual(zeros, 1)
+    XCTAssertEqual(night.changes, [.playback, .measurement])
+    XCTAssertEqual(night.plan.mode, .measurement)
+  }
+
+  /// Behind the lock nothing is built again: the sound's end brings the
+  /// proven mode back, and the one that failed is not tried again.
+  func testZerosBehindAreLeftUntilTheSoundEnds() {
+    var night = locked()
+    night.play(true, 100)
+    XCTAssertEqual(night.plan.mode, .playback)
+    XCTAssertNil(night.plan.heard(to: 103.9, silent: true))
+    XCTAssertEqual(night.plan.heard(to: 104, silent: true), .zeros)
+    XCTAssertNil(night.plan.due(at: 104, inFront: false))
+    night.play(false, 190)
+    night.hear(190, 200)
+    XCTAssertEqual(night.plan.mode, .measurement)
+    night.play(true, 700)
     XCTAssertEqual(night.plan.mode, .measurement)
   }
 
   func testZerosAtFirstDoNotFailAChange() {
     var night = Night()
     XCTAssertNil(night.plan.heard(to: 1.2, silent: true))
-    XCTAssertEqual(night.plan.heard(to: 1.6, silent: false), .change)
+    XCTAssertEqual(night.plan.heard(to: 1.6, silent: false), .heard(.change))
   }
 
   func testANewEngineIsHeardByItsZerosToo() {
     var night = locked()
     night.rebuild(100)
-    XCTAssertEqual(night.plan.heard(to: 101, silent: true), .start)
+    XCTAssertEqual(night.plan.heard(to: 101, silent: true), .heard(.start))
   }
 
   // MARK: Locked
