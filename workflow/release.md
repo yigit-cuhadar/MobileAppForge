@@ -68,13 +68,13 @@ The Scaffolder runs the upload:
    expected; the script uses the archive. The build number is `main`'s
    commit count (`git rev-list --count`), not `pubspec.yaml`'s, so no PR
    bumps it and `git rev-list --reverse main | sed -n <build>p` names the
-   build's commit. Flutter puts the Swift packages in `build/ios/SourcePackages`;
-   a Crashlytics run-script phase that looks only under DerivedData fails the
-   archive: let it also try
-   `$SRCROOT/../build/ios/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run`.
+   build's commit. An archive that fails in the Crashlytics run-script phase
+   lacks the iOS patch at the end of `tools/firebase_setup.sh`; a
+   `flutterfire configure` run by hand removes it.
    That phase's `upload-symbols --build-phase` never ends and lingers idle;
    the script's own upload after the archive is the one that counts ("Successfully
-   uploaded Crashlytics symbols"). By hand: `<that folder>/upload-symbols -gsp <prod plist>
+   uploaded Crashlytics symbols"). By hand:
+   `build/ios/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/upload-symbols -gsp <prod plist>
    -p ios build/ios/archive/Runner.xcarchive/dSYMs`; kill the lingering one before deleting `build/`.
 2. Processing takes about 15 minutes. Check the archive before its build
    goes on a version: version and build number, the production Firebase
