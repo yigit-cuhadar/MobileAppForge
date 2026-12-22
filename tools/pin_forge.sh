@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Moves an app to a Forge release: every forge package in pubspec.yaml and
-# widgetbook/pubspec.yaml, and forge_functions in functions/package.json,
-# with their lock files. Prints the notes of every release it passes; their
-# "Upgrade" parts are the app's to do.
+# Moves an app to a Forge release: every forge package in pubspec.yaml (and in
+# widgetbook/pubspec.yaml, where the app still has one) and forge_functions in
+# functions/package.json, with their lock files. Prints the notes of every
+# release it passes; their "Upgrade" parts are the app's to do.
 # Usage: tools/pin_forge.sh <app dir> [vX.Y.Z]   (default: the latest release)
 set -euo pipefail
 app="$(cd "${1:?app dir}" && pwd)"

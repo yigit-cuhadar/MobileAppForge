@@ -23,4 +23,3 @@ and the `workflow/` files beside it.
 <!-- functions:end -->
 - Run: `flutter run` (debug and profile use the dev Firebase project, release uses prod)
 - Check before every commit: `dart format lib test && flutter analyze`, then `flutter test --timeout 60s <the test files of what changed>`; CI runs them all
-- Widgetbook of the app's components: `cd widgetbook && dart run build_runner build -d && flutter run -d chrome`
