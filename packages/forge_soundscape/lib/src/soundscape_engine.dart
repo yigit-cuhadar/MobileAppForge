@@ -52,9 +52,6 @@ class SoundscapeEngine {
   /// fading out.
   var _gain = 1.0;
 
-  /// What [setLevel] scales every layer by.
-  var _level = 1.0;
-
   /// Bumped whenever the timer's or a stop's fade is replaced, so a fade's
   /// queued end does not end a later one.
   var _generation = 0;
@@ -122,19 +119,6 @@ class SoundscapeEngine {
       ];
       _players[id]?.setGapScale(scale);
       _emit(mix: mix);
-    }),
-  );
-
-  /// Makes every layer [level] times as loud as mixed, for a session that
-  /// plays quieter than the one the mix was balanced in (iOS's
-  /// play-and-record beside a recording); 1 is as mixed. It glides
-  /// briefly, holds through [play] and [stop] until set again and leaves
-  /// the timer alone.
-  Future<Result<void>> setLevel(double level) => _run(
-    () => guard(() async {
-      if (level <= 0) throw ValidationFailure('Level $level');
-      _level = level;
-      _fadeMaster(_gain, volumeGlide);
     }),
   );
 
@@ -245,7 +229,7 @@ class SoundscapeEngine {
       for (final (i, layer) in mix.indexed) {
         players[i]
           ..setGapScale(layer.gapScale)
-          ..start(layer.volume, _gain * _level, layerFade);
+          ..start(layer.volume, _gain, layerFade);
       }
     } catch (_) {
       for (final p in players) {
@@ -300,7 +284,7 @@ class SoundscapeEngine {
     _gain = to;
     for (final player in _players.values) {
       try {
-        player.setGain(to * _level, time);
+        player.setGain(to, time);
       } catch (e, s) {
         Log.e('forge_soundscape', 'Fading ${player.layer.id}', e, s);
       }

@@ -67,6 +67,10 @@ final class NightLogTests: XCTestCase {
       Epoch(i: 0, activity: 0.01234, moves: 0, levelMean: -62.44, levelPeak: -48.06).line,
       #"{"type":"epoch","i":0,"activity":0.0123,"moves":0,"levelMean":-62.4,"levelPeak":-48.1}"#
         + "\n")
+    XCTAssertEqual(
+      Epoch(i: 1, activity: 0, moves: 0, levelMean: -40, levelPeak: -30, playing: true).line,
+      #"{"type":"epoch","i":1,"activity":0.0,"moves":0,"levelMean":-40.0,"levelPeak":-30.0,"playing":true}"#
+        + "\n")
   }
 
   func testGapLine() {
@@ -154,6 +158,20 @@ final class NightLogTests: XCTestCase {
     XCTAssertEqual(NightLog.limitEpochs, 1680)
     XCTAssertEqual(Epoch.index(elapsed: 59.9), 1)
     XCTAssertEqual(Epoch.index(elapsed: 60), 2)
+  }
+}
+
+final class EpochBuilderTests: XCTestCase {
+  func testMarksEveryEpochTheAppPlayedIn() {
+    var builder = EpochBuilder()
+    XCTAssertFalse(builder.take(i: 0).playing)
+    builder.playing = true
+    builder.playing = false
+    XCTAssertTrue(builder.take(i: 1).playing)
+    XCTAssertFalse(builder.take(i: 2).playing)
+    builder.playing = true
+    builder.discard()
+    XCTAssertTrue(builder.take(i: 4).playing)
   }
 }
 

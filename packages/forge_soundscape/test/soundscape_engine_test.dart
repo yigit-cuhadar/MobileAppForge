@@ -562,39 +562,6 @@ void main() {
     });
   });
 
-  group('the level', () {
-    test('scales the playing layers and the ones started after', () {
-      run((async) {
-        play(async, [MixLayer(_rain, 0.5)]);
-
-        expect(settle(async, engine.setLevel(2)), isA<Ok<void>>());
-        settle(async, engine.add(MixLayer(_fan, 0.4)));
-
-        expect(audio.buses[0].fades.last, (1.0, volumeGlide));
-        expect(audio.buses[1].fades, [(0.8, layerFade)]);
-      });
-    });
-
-    test('holds through a stop and scales the timer\'s fade', () {
-      run((async) {
-        settle(async, engine.setLevel(2));
-        engine.setTimer(_m * 15);
-        play(async, [MixLayer(_rain, 0.5)]);
-        final rain = audio.buses[0];
-        expect(rain.fades, [(1.0, layerFade)]);
-
-        async.elapse(_m * 15 - _s);
-        expect(rain.fades.skip(1), [for (final g in _fadeGains) (g, _s * 5)]);
-      });
-    });
-
-    test('refuses a level of zero or less', () {
-      run((async) {
-        expect(settle(async, engine.setLevel(0)), isA<Err<void>>());
-      });
-    });
-  });
-
   group('the timer', () {
     test('fades out over its last 30 seconds, then stops', () {
       run((async) {

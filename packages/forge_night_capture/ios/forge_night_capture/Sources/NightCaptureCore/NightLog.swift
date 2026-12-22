@@ -46,16 +46,17 @@ public enum NightLog {
   }
 
   public static func epoch(
-    i: Int, activity: Double, moves: Int, levelMean: Double, levelPeak: Double
+    i: Int, activity: Double, moves: Int, levelMean: Double, levelPeak: Double, playing: Bool
   ) -> String {
-    line([
-      ("type", string("epoch")),
-      ("i", String(i)),
-      ("activity", number(activity, 4)),
-      ("moves", String(moves)),
-      ("levelMean", number(levelMean, 1)),
-      ("levelPeak", number(levelPeak, 1)),
-    ])
+    line(
+      [
+        ("type", string("epoch")),
+        ("i", String(i)),
+        ("activity", number(activity, 4)),
+        ("moves", String(moves)),
+        ("levelMean", number(levelMean, 1)),
+        ("levelPeak", number(levelPeak, 1)),
+      ] + (playing ? [("playing", "true")] : []))
   }
 
   /// Epochs [fromI] to [toI] - 1 are missing.

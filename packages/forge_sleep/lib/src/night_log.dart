@@ -43,6 +43,10 @@ import 'package:forge_core/forge_core.dart';
 ///    - `levelMean`: the epoch's mean sound power in dBFS,
 ///      `10·log10(mean of each audio buffer's mean square)`; `levelPeak`: the
 ///      highest single buffer's level in dBFS. Silence floors at -120.
+///    - `"playing":true` only on an epoch in which the app played a sound of
+///      its own, however briefly; other epochs have no such field. Its
+///      levels hold that sound, and iOS measures them in another input mode,
+///      so they do not compare with the other epochs'.
 ///    - Written to disk every minute (two epochs per append), so a kill loses
 ///      at most a minute.
 /// 3. `gap`, when capture was paused (a phone call, another app taking the
@@ -52,8 +56,8 @@ import 'package:forge_core/forge_core.dart';
 /// 4. `sound`, a loud stretch cut during the night, written when it closes:
 ///    `{"type":"sound","at":1229.5,"seconds":6.2,"peak":-31.2,"file":"night-20261205-231204-s0001.m4a"}`
 ///    - Cut by level alone: a buffer at least 15 dB above the noise floor
-///      (the 10th percentile of the last 20 epochs' `levelMean`, or -60 dBFS
-///      until 10 epochs exist) is loud. A segment opens after 0.2 s of loud
+///      (the 10th percentile of the `levelMean` of the last 20 epochs not
+///      marked `playing`, or -60 dBFS until 10 exist) is loud. A segment opens after 0.2 s of loud
 ///      audio and starts up to 1 s before it; it closes after 2 s without
 ///      loud audio or at 15 s, and if still loud then, the next one starts
 ///      at once. At most 2000 a night.
@@ -205,6 +209,7 @@ class NightEpoch extends Equatable {
     required this.moves,
     required this.levelMean,
     required this.levelPeak,
+    this.playing = false,
   });
 
   final int i;
@@ -213,8 +218,19 @@ class NightEpoch extends Equatable {
   final double levelMean;
   final double levelPeak;
 
+  /// The app played a sound of its own in it, so its levels do not compare
+  /// with the other epochs'.
+  final bool playing;
+
   @override
-  List<Object?> get props => [i, activity, moves, levelMean, levelPeak];
+  List<Object?> get props => [
+    i,
+    activity,
+    moves,
+    levelMean,
+    levelPeak,
+    playing,
+  ];
 }
 
 /// Epochs [fromI] to [toI] - 1 are missing.
@@ -344,6 +360,7 @@ class _Builder {
             moves: json['moves'] as int,
             levelMean: (json['levelMean'] as num).toDouble(),
             levelPeak: (json['levelPeak'] as num).toDouble(),
+            playing: json['playing'] == true,
           ),
         );
       case 'gap':

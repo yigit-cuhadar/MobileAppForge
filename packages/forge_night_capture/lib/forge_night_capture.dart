@@ -27,14 +27,24 @@
 ///   writes a file it failed to classify, so training learns nothing from
 ///   it; each keeps its clip. The start line's `platform` is `android` and
 ///   its `device` the maker and model.
-/// - The audio session (iOS): play-and-record in measurement mode while the
-///   night records. When it ends (stop, the 14-hour limit, or a start that
+/// - The audio session (iOS): play-and-record while the night records, in
+///   measurement mode except while the app plays a sound of its own
+///   ([NightCapture.setSoundsMuted]), which that mode would play far below
+///   its level. The recording comes first: a mode refused, or in which the
+///   microphone does not start, leaves the night in measurement mode, to
+///   be tried again at later epochs; and in the background the mode changes
+///   only when a change before showed that the recording runs on through
+///   it, else once the app is in front. The device log tells each change
+///   and every stretch the microphone missed (subsystem
+///   `forge_night_capture`).
+/// - When the night ends (stop, the 14-hour limit, or a start that
 ///   fails) the session is set back as the night found it at its start,
 ///   whatever interruptions, route changes or media services resets came
 ///   between. Only a session the app had not set (`soloAmbient`) is
 ///   deactivated, so other apps' audio resumes; one the app had set stays
-///   active, as something of the app's may still play through it. An interruption only pauses the
-///   night; recovery runs in a new process, whose session was never set.
+///   active, as something of the app's may still play through it. An
+///   interruption only pauses the night; recovery runs in a new process,
+///   whose session was never set.
 /// - Android: the session runs in a microphone foreground service with its
 ///   notification ([CaptureNotification]), started from the visible app,
 ///   and records at 16 kHz. No wake lock: the recording keeps the CPU

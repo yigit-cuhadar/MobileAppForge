@@ -50,13 +50,21 @@ internal object NightLog {
         "charging" to (charging?.toString() ?: "null"),
     )
 
-    fun epoch(i: Int, activity: Double, moves: Int, levelMean: Double, levelPeak: Double) = line(
+    fun epoch(
+        i: Int,
+        activity: Double,
+        moves: Int,
+        levelMean: Double,
+        levelPeak: Double,
+        playing: Boolean,
+    ) = line(
         "type" to string("epoch"),
         "i" to i.toString(),
         "activity" to number(activity, 4),
         "moves" to moves.toString(),
         "levelMean" to number(levelMean, 1),
         "levelPeak" to number(levelPeak, 1),
+        *(if (playing) arrayOf("playing" to "true") else emptyArray()),
     )
 
     /** Epochs [fromI] to [toI] - 1 are missing. */

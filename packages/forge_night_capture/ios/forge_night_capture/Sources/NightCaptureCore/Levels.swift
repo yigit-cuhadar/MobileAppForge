@@ -48,7 +48,8 @@ public struct LevelAccumulator {
 }
 
 /// The night's noise floor: the 10th percentile (nearest rank) of the
-/// last 20 epochs' `levelMean`, or -60 dBFS until 10 epochs exist.
+/// last 20 epochs' `levelMean`, those marked `playing` left out, or -60 dBFS
+/// until 10 exist.
 public struct NoiseFloor {
   static let window = 20
   static let needed = 10

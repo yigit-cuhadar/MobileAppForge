@@ -2,6 +2,7 @@ import AVFoundation
 import CoreMotion
 import Foundation
 import NightCaptureCore
+import UIKit
 import os
 
 enum CaptureError: Error {
@@ -50,10 +51,16 @@ let log = Logger(subsystem: "forge_night_capture", category: "session")
 /// background nothing may run to try, so a pause no interruption's end
 /// follows can last until the app is opened. A pause costs the epochs it
 /// touched, written as a gap.
+///
+/// While the app plays a sound of its own, the audio session leaves the
+/// measurement mode, which would play it far too quietly ([ModePlan]).
 final class NightSession {
   static let preRollCapacity = 3.0
   static let restartRetries = 3
   static let restartWait = 0.5
+  /// Seconds without a buffer after which an engine is taken as stopped;
+  /// a tap's buffers can be 0.4 s long.
+  static let silence = 0.7
 
   let queue: DispatchQueue
   let startedAt: Date
@@ -97,6 +104,13 @@ final class NightSession {
   private var segmenter = Segmenter()
   private var segment: (writer: SegmentWriter, file: String)?
   private var segmentsStarted = 0
+  /// Where the last buffer ended, on the host's clock.
+  private var heardTo = 0.0
+  private var plan = ModePlan()
+  /// iOS refuses a start in the background, so a night starts in front.
+  private var inFront = true
+  /// [plan] waits for the app to be in front; logged once.
+  private var waiting = false
   /// The session as the night found it, for [releaseAudioSession].
   private var previousSession = FoundSession<SavedAudioSession>()
 
@@ -134,7 +148,7 @@ final class NightSession {
         NightLog.start(
           startedAt: startedAt, device: Self.deviceModel, battery: battery.level,
           charging: battery.charging))
-      try configureAudioSession()
+      try configureAudioSession(plan.mode)
       try startEngine()
     } catch {
       stopEngine()
@@ -152,6 +166,7 @@ final class NightSession {
     self.timer = timer
     scheduleTick()
     timer.resume()
+    follow()
   }
 
   /// Ends the capture (a stop, or the 14-hour limit): the open segment
@@ -180,11 +195,14 @@ final class NightSession {
   }
 
   /// While the app plays a sound of its own (an alarm): the epochs go on,
-  /// but no loud stretch is cut; the open one closes at once.
+  /// marked, but no loud stretch is cut; the open one closes at once. The
+  /// audio session's mode follows.
   func setSoundsMuted(_ muted: Bool) {
     dispatchPrecondition(condition: .onQueue(queue))
     guard running else { return }
-    handle(segmenter.setMuted(muted, at: audioNow))
+    plan.setPlaying(muted, at: elapsed)
+    follow()
+    if !muted { after(ModePlan.release) { $0.follow() } }
   }
 
   // MARK: Epochs
@@ -214,14 +232,14 @@ final class NightSession {
     let ended = nextBoundary - 1
     if ledger.counts(ended) {
       let epoch = builder.take(i: ended)
-      floor.add(levelMean: epoch.levelMean)
+      if !epoch.playing { floor.add(levelMean: epoch.levelMean) }
       pending.append(epoch.line)
       if pending.count == 2 { flush() }
     } else {
       builder.discard()
     }
     nextBoundary += 1
-    if ledger.paused { resume() }
+    if ledger.paused { resume() } else { follow() }
     if nextBoundary - 1 >= NightLog.limitEpochs {
       onLimit()
       return
@@ -236,7 +254,7 @@ final class NightSession {
     sampleRate > 0 ? anchor + Double(frames) / sampleRate : elapsed
   }
 
-  private func configureAudioSession() throws {
+  private func configureAudioSession(_ mode: SessionMode) throws {
     let session = AVAudioSession.sharedInstance()
     logAudioSession("found")
     // A restart or resume keeps what the start saved. After a media
@@ -244,14 +262,14 @@ final class NightSession {
     // night found before it began is still what to give back.
     previousSession.save(SavedAudioSession.current)
     try session.setCategory(
-      .playAndRecord, mode: .measurement, options: [.mixWithOthers, .defaultToSpeaker])
+      .playAndRecord, mode: mode.audioMode, options: [.mixWithOthers, .defaultToSpeaker])
     // An incoming call's ringing does not interrupt; answering it does.
     try session.setPrefersNoInterruptionsFromSystemAlerts(true)
     try session.setActive(true)
   }
 
   /// Gives back the session as the night found it, so nothing played
-  /// after the night inherits its play-and-record measurement mode. Only
+  /// after the night inherits its play-and-record session. Only
   /// once the engine is off and `running` is false: never under a night
   /// that records.
   private func releaseAudioSession() {
@@ -268,7 +286,7 @@ final class NightSession {
   /// The session as it stands, for a device check of how loud the app's
   /// own sounds play in a night: measurement mode lowers the playback
   /// level, and the receiver or another system volume would too.
-  private func logAudioSession(_ when: StaticString) {
+  private func logAudioSession(_ when: String) {
     let session = AVAudioSession.sharedInstance()
     let route = session.currentRoute
     let ports = (route.inputs + route.outputs).map(\.portType.rawValue).joined(separator: " > ")
@@ -282,6 +300,83 @@ final class NightSession {
       """)
   }
 
+  /// Configures the session in the mode wanted and starts an engine; if
+  /// none starts in `playback`, at once in `measurement`. Its caller then
+  /// calls [follow].
+  private func startListening() throws {
+    let mode = plan.wanted(at: elapsed)
+    do {
+      try configureAudioSession(mode)
+      try startEngine()
+      plan.started(in: mode)
+    } catch {
+      guard mode == .playback else { throw error }
+      log.error(
+        "No microphone in the playback mode: \(error.localizedDescription, privacy: .public)")
+      stopEngine()
+      try configureAudioSession(.measurement)
+      try startEngine()
+      plan.refused(at: elapsed)
+    }
+  }
+
+  /// Changes the session to the mode [plan] has due, if any, then cuts and
+  /// marks by the mode it is in. Without an engine (an interruption, the
+  /// wait for a restart) nothing changes: the next one starts in the mode
+  /// wanted then.
+  private func follow() {
+    guard running, engine != nil else { return }
+    if let mode = plan.due(at: elapsed, inFront: inFront) { change(to: mode) }
+    let waits = plan.waits(at: elapsed, inFront: inFront)
+    if waits && !waiting {
+      log.notice("Audio session stays as it is until the app is in front")
+    }
+    waiting = waits
+    builder.playing = plan.playing || plan.mode == .playback
+    handle(segmenter.setMuted(!plan.cuts(at: elapsed), at: audioNow))
+  }
+
+  /// Changes the mode under the running engine, which is not stopped for
+  /// it: it runs on, or stops by itself and is built again.
+  private func change(to mode: SessionMode) {
+    let began = DispatchTime.now()
+    do {
+      try AVAudioSession.sharedInstance().setMode(mode.audioMode)
+    } catch {
+      log.error(
+        """
+        Audio session not changed to \(mode.rawValue, privacy: .public): \
+        \(error.localizedDescription, privacy: .public)
+        """)
+      if mode == .playback { plan.refused(at: elapsed) }
+      return
+    }
+    plan.change(to: mode, at: elapsed)
+    let took = (DispatchTime.now().uptimeNanoseconds - began.uptimeNanoseconds) / 1_000_000
+    logAudioSession("changed in \(took) ms")
+    let changed = generation
+    after(ModePlan.settle) { session in
+      guard changed == session.generation else { return session.follow() }
+      guard Self.hostSeconds(mach_absolute_time()) - session.heardTo > Self.silence else {
+        log.notice("The microphone ran on through the change")
+        return session.follow()
+      }
+      log.error("The microphone fell silent with the change")
+      session.engineStopped()
+    }
+  }
+
+  private func after(_ seconds: Double, _ body: @escaping (NightSession) -> Void) {
+    // A little later, as [elapsed] runs on another clock.
+    queue.asyncAfter(deadline: .now() + seconds + 0.1) { [weak self] in
+      if let self { body(self) }
+    }
+  }
+
+  private static func hostSeconds(_ time: UInt64) -> Double {
+    AVAudioTime.seconds(forHostTime: time)
+  }
+
   private func startEngine() throws {
     let engine = AVAudioEngine()
     let input = engine.inputNode
@@ -293,11 +388,12 @@ final class NightSession {
     ring = AudioRing(capacity: Int(format.sampleRate * Self.preRollCapacity))
     generation += 1
     let current = generation
-    input.installTap(onBus: 0, bufferSize: 4800, format: format) { [weak self] buffer, _ in
+    input.installTap(onBus: 0, bufferSize: 4800, format: format) { [weak self] buffer, time in
       guard let self else { return }
+      let host = Self.hostSeconds(time.isHostTimeValid ? time.hostTime : mach_absolute_time())
       self.queue.async {
         guard current == self.generation else { return }
-        self.process(buffer)
+        self.process(buffer, from: host)
       }
     }
     engine.prepare()
@@ -312,7 +408,7 @@ final class NightSession {
       guard let self else { return }
       self.queue.async {
         guard current == self.generation else { return }
-        self.restart()
+        self.engineStopped()
       }
     }
   }
@@ -326,13 +422,21 @@ final class NightSession {
     engine = nil
   }
 
-  private func process(_ buffer: AVAudioPCMBuffer) {
+  /// [host] is the buffer's start on the host's clock.
+  private func process(_ buffer: AVAudioPCMBuffer, from host: Double) {
     guard running, !ledger.paused, let data = buffer.floatChannelData else { return }
     let count = Int(buffer.frameLength)
     let samples = UnsafeBufferPointer(start: data[0], count: count)
     let meanSquare = Level.meanSquare(samples)
-    let at = audioNow
     let duration = Double(count) / sampleRate
+    let missed = host - heardTo
+    if heardTo > 0, missed > 0.1 {
+      log.notice("The microphone missed \(missed, format: .fixed(precision: 2)) s")
+      // The night's clock goes on over it; a new engine's starts by itself.
+      if frames > 0 { frames += Int64(missed * sampleRate) }
+    }
+    heardTo = host + duration
+    let at = audioNow
     frames += Int64(count)
     builder.addBuffer(meanSquare: meanSquare)
     if let segment {
@@ -411,13 +515,35 @@ final class NightSession {
         forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: nil
       ) { [weak self] _ in
         guard let self else { return }
-        self.queue.async { self.restart() }
+        self.queue.async { self.engineStopped() }
+      },
+      center.addObserver(
+        forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
+      ) { [weak self] _ in
+        guard let self else { return }
+        self.queue.async { self.inFront = false }
+      },
+      center.addObserver(
+        forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil
+      ) { [weak self] _ in
+        guard let self else { return }
+        self.queue.async {
+          self.inFront = true
+          self.follow()
+        }
       },
     ]
   }
 
-  /// The engine stopped (its configuration changed, or the media services
-  /// reset): build it again at once. The epoch goes on; an open segment
+  /// The engine stopped by itself: its configuration changed, or the media
+  /// services reset.
+  private func engineStopped() {
+    log.notice("The audio engine stopped")
+    plan.stopped()
+    restart()
+  }
+
+  /// Builds the engine again at once. The epoch goes on; an open segment
   /// ends, as the input's format may have changed.
   private func restart(retry: Int = 0) {
     guard running else { return }
@@ -428,10 +554,11 @@ final class NightSession {
     handle(segmenter.finish(at: audioNow))
     stopEngine()
     do {
-      try configureAudioSession()
-      try startEngine()
+      try startListening()
+      follow()
     } catch {
-      log.error("Not restarted (retry \(retry)): \(error.localizedDescription)")
+      log.error(
+        "Not restarted (retry \(retry)): \(error.localizedDescription, privacy: .public)")
       guard retry < Self.restartRetries else { return pause() }
       queue.asyncAfter(deadline: .now() + Self.restartWait) { [weak self] in
         self?.restart(retry: retry + 1)
@@ -450,16 +577,16 @@ final class NightSession {
   private func resume() {
     guard running, ledger.paused else { return }
     do {
-      try configureAudioSession()
-      try startEngine()
+      try startListening()
     } catch {
-      log.error("Not resumed: \(error.localizedDescription)")
+      log.error("Not resumed: \(error.localizedDescription, privacy: .public)")
       stopEngine()
       return
     }
     if let gap = ledger.resume(current: nextBoundary - 1) {
       write(NightLog.gap(fromI: gap.fromI, toI: gap.toI))
     }
+    follow()
   }
 
   // MARK: Files
@@ -506,4 +633,10 @@ final class NightSession {
       String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
     }
   }()
+}
+
+extension SessionMode {
+  fileprivate var audioMode: AVAudioSession.Mode {
+    self == .playback ? .default : .measurement
+  }
 }

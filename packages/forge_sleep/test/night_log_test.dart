@@ -26,6 +26,16 @@ const _end =
 NightLog _parse(List<String> lines) => NightLog.parse(lines.join('\n'));
 
 void main() {
+  test('reads the mark of an epoch the app played in', () {
+    final log = _parse([
+      _start,
+      _epoch0,
+      _epoch1.replaceFirst('}', ',"playing":true}'),
+      _end,
+    ]);
+    expect([for (final e in log.epochs) e.playing], [false, true]);
+  });
+
   test('reads every line type', () {
     final log = _parse([_start, _epoch0, _epoch1, _gap, _snore, _noise, _end]);
     expect(log.startedAt, DateTime.utc(2026, 12, 5, 20, 12, 4, 120));

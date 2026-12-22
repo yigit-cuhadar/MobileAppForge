@@ -43,6 +43,21 @@ class NoiseFloorTest {
     }
 }
 
+class EpochBuilderTest {
+    @Test
+    fun marksEveryEpochTheAppPlayedIn() {
+        val builder = EpochBuilder()
+        assertEquals(false, builder.take(0).playing)
+        builder.playing = true
+        builder.playing = false
+        assertEquals(true, builder.take(1).playing)
+        assertEquals(false, builder.take(2).playing)
+        builder.playing = true
+        builder.discard()
+        assertEquals(true, builder.take(4).playing)
+    }
+}
+
 class NightLogTest {
     private val istanbul = TimeZone.getTimeZone("GMT+03:00")
 
@@ -75,6 +90,10 @@ class NightLogTest {
         assertEquals(
             """{"type":"epoch","i":0,"activity":0.0123,"moves":0,"levelMean":-62.4,"levelPeak":-48.1}""" + "\n",
             Epoch(0, 0.01234, 0, -62.44, -48.06).line,
+        )
+        assertEquals(
+            """{"type":"epoch","i":1,"activity":0.0,"moves":0,"levelMean":-40.0,"levelPeak":-30.0,"playing":true}""" + "\n",
+            Epoch(1, 0.0, 0, -40.0, -30.0, playing = true).line,
         )
     }
 

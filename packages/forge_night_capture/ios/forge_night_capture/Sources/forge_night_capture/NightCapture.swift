@@ -110,9 +110,10 @@ final class NightCapture: @unchecked Sendable {
   }
 
   /// Mutes or unmutes the running session's sound cutting; without one,
-  /// nothing.
+  /// nothing. The main thread does not wait for the change of the audio
+  /// session that goes with it: an alarm rings from there.
   @MainActor func setSoundsMuted(_ muted: Bool) {
-    queue.sync { session?.setSoundsMuted(muted) }
+    queue.async { self.session?.setSoundsMuted(muted) }
   }
 
   /// The model the next morning passes classify with: a Core ML sound
