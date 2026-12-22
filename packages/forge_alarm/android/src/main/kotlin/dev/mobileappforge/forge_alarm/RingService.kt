@@ -192,8 +192,9 @@ class RingService : Service() {
                 channel.setSound(null, null)
                 channel.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-                context.startForegroundService(Intent(context, RingService::class.java))
-                starts++
+                val started = context.startForegroundService(Intent(context, RingService::class.java))
+                // Counted, it would keep [stop] from stopping any later ring.
+                if (started == null) Log.e(TAG, "Not rung: the service did not start") else starts++
             } catch (error: RuntimeException) {
                 Log.e(TAG, "Not rung: ${error.message}")
             }
