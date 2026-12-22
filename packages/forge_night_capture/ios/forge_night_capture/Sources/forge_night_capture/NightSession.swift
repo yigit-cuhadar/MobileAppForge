@@ -284,8 +284,7 @@ final class NightSession {
     // services reset the session lost its configuration, but what the
     // night found before it began is still what to give back.
     previousSession.save(SavedAudioSession.current)
-    try session.setCategory(
-      .playAndRecord, mode: mode.audioMode, options: [.mixWithOthers, .defaultToSpeaker])
+    try SharedSession().record(in: mode)
     // An incoming call's ringing does not interrupt; answering it does.
     try session.setPrefersNoInterruptionsFromSystemAlerts(true)
     try session.setActive(true)
@@ -385,7 +384,7 @@ final class NightSession {
   private func playWithoutEngine() {
     let session = AVAudioSession.sharedInstance()
     guard plan.playing, !interrupted, session.mode != SessionMode.playback.audioMode else { return }
-    try? session.setMode(SessionMode.playback.audioMode)
+    try? SharedSession().record(in: .playback)
   }
 
   /// Changes the mode under the running engine, which is not stopped for
@@ -393,7 +392,7 @@ final class NightSession {
   private func change(to mode: SessionMode) {
     let began = Self.hostNow
     do {
-      try AVAudioSession.sharedInstance().setMode(mode.audioMode)
+      try SharedSession().record(in: mode)
     } catch {
       note("Audio session not changed to \(mode.rawValue): \(error.localizedDescription)")
       plan.refused(mode, at: elapsed)
@@ -746,6 +745,16 @@ final class NightSession {
       String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
     }
   }()
+}
+
+private struct SharedSession: RecordingSession {
+  func setPlayAndRecord(_ mode: SessionMode, options: Set<SessionOption>) throws {
+    var set: AVAudioSession.CategoryOptions = []
+    if options.contains(.mixWithOthers) { set.insert(.mixWithOthers) }
+    if options.contains(.defaultToSpeaker) { set.insert(.defaultToSpeaker) }
+    try AVAudioSession.sharedInstance().setCategory(
+      .playAndRecord, mode: mode.audioMode, options: set)
+  }
 }
 
 extension SessionMode {
