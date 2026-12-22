@@ -59,20 +59,23 @@ point to, and the workflow file of the phase.
   form. Per app: its name and state in one line; at most three things waiting
   on the owner, numbered by importance, each with its time; one line with
   what waits outside and how many more wait on the owner (listed only on
-  "hepsi"). Last, in one line: the work running now and the open questions.
+  "hepsi"). Last, in one line: the work running now and the open questions,
+  each already asked in its dialog or on its canvas.
 - Until an app's first store release its stored data is test data: no work
   goes into keeping, rescoring or converting it, and it weighs nothing in a
   recommendation. A change that invalidates it says so in the PR.
 - Never ask the user to do by hand what an API or CLI can do. If a credential
   is missing, ask them to run `tools/secret.sh set <NAME>` (it prompts; the
-  value never enters the chat). Read secrets only as
-  `$(tools/secret.sh get <NAME>)` inside a command; never print them.
+  value never enters the chat), then do the rest yourself. Read secrets only
+  as `$(tools/secret.sh get <NAME>)` inside a command; never print them. A
+  store step an API can do goes into `tools/`.
 
 ## Where things are written
 
 - `SPEC.md` is the app's state today: Now, decisions with a one-line reason,
   open work, operations. `spec/<area>.md` holds behaviour the code does not
-  make obvious. Most PRs touch neither.
+  make obvious. Change them only when something they say stops being true or
+  an item opens or closes; most PRs touch neither.
 - Neither holds history, finished checks, looks, deliverables (listings,
   legal text, notification copy: files of their own) or what the code plainly
   says. A closed item is deleted. Each fact stands in one place; elsewhere a
@@ -125,7 +128,8 @@ package.
 Unit-test use cases with logic, repositories and cubits (`mocktail`,
 `bloc_test`, `fake_cloud_firestore`); packages also test their widgets'
 behaviour (gestures, callbacks). An app's screens get widget tests only for
-critical flows, once their look has settled.
+critical flows, once their look has settled, and no integration tests:
+verify them in the screen walk's pictures or on the simulator.
 
 ## Git
 
@@ -140,7 +144,8 @@ critical flows, once their look has settled.
   what you changed, with `--timeout 60s`; after a docs change
   `tools/docs_check.py <repo root>`. Never the full suite here: CI runs it on
   the PR. A sub-agent waits for it (`gh pr checks <n> --watch --required`, in
-  the background), fixes what is red and hands back when it is green.
+  the background; without `--required` when the PR's base is not `main`),
+  fixes what is red and hands back when it is green.
 - A push to a PR whose auto-merge is on can arrive after it merged and is
   then lost: turn it off first (`gh pr merge <n> --disable-auto`), push, see
   that the PR is open and its head is your commit, then turn it on again.
@@ -162,8 +167,9 @@ critical flows, once their look has settled.
 - No Firebase Emulator on this machine: develop against the app's `-dev`
   project. It runs only in CI, for the security rules (`rules_test/`).
 - Memory turns into swap on the same disk: kill a runaway `flutter_tester`
-  first when free disk drops. After a device check, an install or an upload
-  delete the checkout's `build/` and its `DerivedData/Runner-*` entry.
+  first when free disk drops. After a device check or an install, and after
+  an upload once its archive is checked, delete the checkout's `build/` and
+  its `DerivedData/Runner-*` entry.
 
 ## Roles
 
