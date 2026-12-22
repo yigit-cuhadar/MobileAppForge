@@ -14,8 +14,9 @@ final class DeletionUnavailableFailure extends Failure {
   ]) : super(cause: cause);
 }
 
-/// The server deleted the data but not the sign-in; deleting again
-/// finishes it. Until then the user must not carry on with the account.
+/// The server deleted data but not the sign-in, the last to go; deleting
+/// again finishes it. Until then the user must not carry on with the
+/// account.
 final class PartlyDeletedFailure extends Failure {
   const PartlyDeletedFailure([
     super.message = 'sign-in not deleted',
@@ -39,13 +40,15 @@ abstract interface class AccountRepository {
   /// then deletes the signed-in user's stored data and sign-in, guests
   /// included. With an [appleCode] (`forge_auth`'s
   /// `ReauthenticateWithAppleCode`) the server first revokes the app's
-  /// Apple sign-in with it. Fails with [DeletionUnavailableFailure] while
-  /// the server cannot, [recentLoginRequiredCode] when the sign-in is too
-  /// old, [AppleNotRevokedFailure] when Apple refused and
-  /// [PartlyDeletedFailure] when only the sign-in is left.
+  /// Apple sign-in with it. When the server's answer is lost, asks once
+  /// more. Fails with [DeletionUnavailableFailure] while the server cannot,
+  /// [recentLoginRequiredCode] when the sign-in is too old,
+  /// [AppleNotRevokedFailure] when Apple refused and [PartlyDeletedFailure]
+  /// when it did not finish.
   Future<Result<void>> deleteAccount({String? appleCode});
 
-  /// Ends the session on this device.
+  /// Ends the session on this device, with all `forge_auth` remembers of
+  /// it (the chosen Google account, the password).
   Future<Result<void>> signOut();
 }
 

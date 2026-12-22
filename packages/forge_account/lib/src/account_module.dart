@@ -1,6 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:forge_core/forge_core.dart';
 import 'package:get_it/get_it.dart';
 
@@ -52,7 +51,7 @@ class AccountModule implements FeatureModule {
       ..registerLazySingleton<AccountRepository>(
         () => CallableAccountRepository(
           FirebaseFunctions.instanceFor(region: functionsRegion),
-          FirebaseAuth.instance,
+          sl(),
           FirebaseFirestore.instance,
           function: deleteFunction,
         ),

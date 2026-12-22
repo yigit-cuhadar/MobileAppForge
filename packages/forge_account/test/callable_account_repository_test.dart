@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart' hide Result;
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_account/forge_account.dart';
 import 'package:forge_account/src/data/callable_account_repository.dart';
+import 'package:forge_auth/forge_auth.dart';
 import 'package:forge_core/forge_core.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -15,7 +15,7 @@ class MockCallable extends Mock implements HttpsCallable {}
 
 class MockCallableResult extends Mock implements HttpsCallableResult<void> {}
 
-class MockAuth extends Mock implements FirebaseAuth {}
+class MockAuth extends Mock implements AuthRepository {}
 
 class MockFirestore extends Mock implements FirebaseFirestore {}
 
@@ -46,12 +46,12 @@ void main() {
       firestore,
       function: 'deleteAccount',
       pendingWritesWait: const Duration(milliseconds: 50),
+      askAgainAfter: Duration.zero,
     );
     when(() => firestore.waitForPendingWrites()).thenAnswer((_) async {});
     when(() => functions.httpsCallable('deleteAccount')).thenReturn(callable);
     when(() => callable.call<void>())
         .thenAnswer((_) async => MockCallableResult());
-    when(() => auth.signOut()).thenAnswer((_) async {});
   });
 
   group('deleteAccount', () {
@@ -121,6 +121,73 @@ void main() {
       );
     });
 
+    test('a lost answer is asked for again, which finishes or confirms the '
+        'deletion', () async {
+      for (final code in [
+        'internal',
+        'unknown',
+        'unavailable',
+        'deadline-exceeded',
+      ]) {
+        final answers = <Object?>[FunctionsError(code), null];
+        when(() => callable.call<void>()).thenAnswer((_) async {
+          if (answers.removeAt(0) case final Object error) throw error;
+          return MockCallableResult();
+        });
+        expect((await repository.deleteAccount()).isOk, isTrue, reason: code);
+        expect(answers, isEmpty);
+      }
+    });
+
+    test('the second answer counts, once', () async {
+      final answers = [
+        FunctionsError('unknown'),
+        FunctionsError('internal', reason: 'sign-in-not-deleted'),
+      ];
+      when(() => callable.call<void>())
+          .thenAnswer((_) async => throw answers.removeAt(0));
+      expect(
+        (await repository.deleteAccount()).failureOrNull,
+        isA<PartlyDeletedFailure>(),
+      );
+      when(() => callable.call<void>()).thenThrow(FunctionsError('internal'));
+      expect(
+        (await repository.deleteAccount()).failureOrNull,
+        isA<UnknownFailure>(),
+      );
+      verify(() => callable.call<void>()).called(4);
+    });
+
+    test('a refusal is an answer, not asked again', () async {
+      for (final (code, reason) in [
+        ('failed-precondition', 'recent-sign-in'),
+        ('internal', 'sign-in-not-deleted'),
+        ('failed-precondition', 'apple-revoke-failed'),
+        ('unauthenticated', null),
+        ('not-found', null),
+      ]) {
+        when(() => callable.call<void>())
+            .thenThrow(FunctionsError(code, reason: reason));
+        expect((await repository.deleteAccount()).isOk, isFalse);
+        verify(() => callable.call<void>()).called(1);
+      }
+    });
+
+    test('an Apple code spent by the lost call means it went on to '
+        'delete', () async {
+      final answers = [
+        FunctionsError('unknown'),
+        FunctionsError('failed-precondition', reason: 'apple-revoke-failed'),
+      ];
+      when(() => callable.call<void>(any()))
+          .thenAnswer((_) async => throw answers.removeAt(0));
+      expect(
+        (await repository.deleteAccount(appleCode: 'code-1')).failureOrNull,
+        isA<PartlyDeletedFailure>(),
+      );
+      verify(() => callable.call<void>({'appleCode': 'code-1'})).called(2);
+    });
+
     test('other errors map as Firebase errors', () async {
       when(() => callable.call<void>())
           .thenThrow(FunctionsError('unavailable'));
@@ -137,7 +204,9 @@ void main() {
     });
   });
 
-  test('signs out', () async {
+  test("signs out through forge_auth, which forgets the session's "
+      'sign-ins', () async {
+    when(() => auth.signOut()).thenAnswer((_) async => const Ok(null));
     expect((await repository.signOut()).isOk, isTrue);
     verify(() => auth.signOut()).called(1);
   });

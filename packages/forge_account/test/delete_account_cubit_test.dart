@@ -87,6 +87,11 @@ void main() {
   const deleting = DeleteAccountState(DeleteStatus.deleting);
   const needsSignIn = DeleteAccountState(DeleteStatus.needsSignIn);
   const done = DeleteAccountState(DeleteStatus.done);
+  final partlyDeleted = isA<DeleteAccountState>().having(
+    (s) => s.status,
+    'status',
+    DeleteStatus.partlyDeleted,
+  );
 
   blocTest<DeleteAccountCubit, DeleteAccountState>(
     "holds the device's writes, deletes, clears the device, signs out",
@@ -164,6 +169,47 @@ void main() {
       expect(underway.value, isFalse);
       verify(() => account.signOut()).called(1);
       // The held writes never come back for a user whose data is gone.
+      expect(writes, isNot(contains('release u1')));
+    },
+  );
+
+  blocTest<DeleteAccountCubit, DeleteAccountState>(
+    'with data gone, a retry that fails or needs a sign-in keeps the user '
+    'held until it finishes',
+    setUp: () {
+      final answers = <Result<void>>[
+        const Err(PartlyDeletedFailure()),
+        const Err(NetworkFailure()),
+        const Err(recentLogin),
+        const Ok(null),
+      ];
+      when(() => account.deleteAccount())
+          .thenAnswer((_) async => answers.removeAt(0));
+    },
+    build: build,
+    act: (cubit) async {
+      await cubit.delete();
+      await cubit.delete();
+      expect(underway.value, isTrue);
+      await cubit.delete();
+      expect(underway.value, isTrue);
+      cubit.cancel();
+      expect(underway.value, isTrue);
+      await cubit.delete();
+    },
+    expect: () => [
+      deleting,
+      partlyDeleted,
+      deleting,
+      partlyDeleted,
+      deleting,
+      needsSignIn,
+      partlyDeleted,
+      deleting,
+      done,
+    ],
+    verify: (_) {
+      expect(underway.value, isFalse);
       expect(writes, isNot(contains('release u1')));
     },
   );

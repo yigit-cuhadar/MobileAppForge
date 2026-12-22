@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart' hide Result;
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:forge_auth/forge_auth.dart';
 import 'package:forge_core/forge_core.dart';
 import 'package:forge_firebase/forge_firebase.dart';
 
@@ -14,8 +14,9 @@ import '../domain/account_repository.dart';
 ///
 /// The function takes `{appleCode}` when given one and refuses with these
 /// `details.reason` values: `recent-sign-in` (the sign-in is too old),
-/// `sign-in-not-deleted` (the data went, the sign-in did not) and
-/// `apple-revoke-failed` (Apple refused; nothing was deleted).
+/// `sign-in-not-deleted` (data went, the sign-in did not) and
+/// `apple-revoke-failed` (Apple refused; nothing was deleted). Called
+/// again, it finishes what a call before it left, or answers as done.
 class CallableAccountRepository implements AccountRepository {
   const CallableAccountRepository(
     this._functions,
@@ -23,16 +24,21 @@ class CallableAccountRepository implements AccountRepository {
     this._firestore, {
     required this.function,
     this.pendingWritesWait = const Duration(seconds: 10),
+    this.askAgainAfter = const Duration(seconds: 2),
   });
 
   final FirebaseFunctions _functions;
-  final FirebaseAuth _auth;
+  final AuthRepository _auth;
   final FirebaseFirestore _firestore;
   final String function;
 
   /// How long the device's pending writes may take to reach the server;
   /// longer means offline.
   final Duration pendingWritesWait;
+
+  /// How long after a lost answer the function is called again, for the
+  /// connection that lost it to come back.
+  final Duration askAgainAfter;
 
   static const _recentSignIn = 'recent-sign-in';
   static const _signInNotDeleted = 'sign-in-not-deleted';
@@ -46,20 +52,50 @@ class CallableAccountRepository implements AccountRepository {
     } on TimeoutException catch (error) {
       throw NetworkFailure('pending writes not sent', error);
     }
-    await _functions
-        .httpsCallable(function)
-        .call<void>(appleCode == null ? null : {'appleCode': appleCode});
+    final delete = _functions.httpsCallable(function);
+    final data = appleCode == null ? null : {'appleCode': appleCode};
+    try {
+      await delete.call<void>(data);
+    } on FirebaseFunctionsException catch (error) {
+      if (!_mayHaveDeleted(error)) rethrow;
+      await Future<void>.delayed(askAgainAfter);
+      try {
+        await delete.call<void>(data);
+      } on FirebaseFunctionsException catch (again) {
+        // Codes are single use: the lost call spent it, then went on to
+        // delete.
+        if (_reasonOf(again) != _appleRevokeFailed) rethrow;
+        throw PartlyDeletedFailure(again.message ?? again.code, again);
+      }
+    }
   }, mapper: _mapError);
 
+  /// Whether the function may have run without answering how it went: it
+  /// died or ran out of time, or the connection was lost on the way
+  /// (`unknown` on iOS, `unavailable` on Android).
+  static bool _mayHaveDeleted(FirebaseFunctionsException error) =>
+      _reasonOf(error) == null &&
+      const {
+        'internal',
+        'unknown',
+        'unavailable',
+        'deadline-exceeded',
+      }.contains(error.code);
+
+  /// Not forge_auth's `SignOut`: forge_messaging replaces it with one that
+  /// first writes to the user's device document, just deleted.
   @override
-  Future<Result<void>> signOut() =>
-      guard(_auth.signOut, mapper: mapFirebaseError);
+  Future<Result<void>> signOut() => _auth.signOut();
+
+  static Object? _reasonOf(FirebaseFunctionsException error) =>
+      switch (error.details) {
+        {'reason': final Object reason} => reason,
+        _ => null,
+      };
 
   static Failure? _mapError(Object error) {
     if (error is! FirebaseFunctionsException) return mapFirebaseError(error);
-    final details = error.details;
-    final reason = details is Map ? details['reason'] : null;
-    return switch ((error.code, reason)) {
+    return switch ((error.code, _reasonOf(error))) {
       (_, _recentSignIn) => AuthFailure(
         error.message ?? error.code,
         code: recentLoginRequiredCode,

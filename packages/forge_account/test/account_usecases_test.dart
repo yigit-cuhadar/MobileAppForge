@@ -97,6 +97,37 @@ void main() {
       verifyNever(() => local.releaseWrites(any()));
     });
 
+    test(
+      'once data is gone, a failed retry never gives the writes back',
+      () async {
+        final answers = <Result<void>>[
+          const Err(PartlyDeletedFailure()),
+          const Err(NetworkFailure()),
+          const Err(AuthFailure('old', code: recentLoginRequiredCode)),
+          const Ok(null),
+        ];
+        when(() => account.deleteAccount())
+            .thenAnswer((_) async => answers.removeAt(0));
+        final deletion = delete();
+        Future<Failure?> attempt() async =>
+            (await deletion((uid: 'u1', appleCode: null))).failureOrNull;
+        expect(await attempt(), isA<PartlyDeletedFailure>());
+        expect(await attempt(), isA<PartlyDeletedFailure>());
+        expect(
+          await attempt(),
+          isA<AuthFailure>().having(
+            (f) => f.code,
+            'code',
+            recentLoginRequiredCode,
+          ),
+        );
+        verifyNever(() => account.signOut());
+        expect(await attempt(), isNull);
+        verify(() => account.signOut()).called(1);
+        verifyNever(() => local.releaseWrites(any()));
+      },
+    );
+
     test('a local leftover does not undo a done deletion', () async {
       when(() => local.clear(any()))
           .thenAnswer((_) async => const Err(UnknownFailure()));

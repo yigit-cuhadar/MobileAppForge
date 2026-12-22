@@ -65,12 +65,14 @@ class ApplyAnalyticsConsent implements UseCase<void, StoredConsentAnswer> {
 /// and only then signs out. [AccountEvents.accountDelete] is logged once
 /// the server has deleted the data, before collection for the user stops.
 ///
-/// Once the server has deleted the data the device is cleared even if the
+/// Once the server has deleted data the device is cleared even if the
 /// sign-in is left ([PartlyDeletedFailure], returned, without signing
-/// out, so the user can delete again). A local leftover is logged, not
+/// out, so the user can delete again). From then on the writes stay held:
+/// deleting again only finishes, needs a recent sign-in or fails with
+/// [PartlyDeletedFailure] again. A local leftover is logged, not
 /// reported: the account is gone.
 class DeleteUserAccount implements UseCase<void, AccountDeletion> {
-  const DeleteUserAccount(
+  DeleteUserAccount(
     this._repository,
     this._local,
     this._telemetry,
@@ -81,6 +83,9 @@ class DeleteUserAccount implements UseCase<void, AccountDeletion> {
   final Telemetry _telemetry;
   final AccountEvents _events;
 
+  /// The user whose data the server deleted without finishing.
+  String? _partlyDeleted;
+
   @override
   Future<Result<void>> call(AccountDeletion params) async {
     final uid = params.uid;
@@ -90,14 +95,22 @@ class DeleteUserAccount implements UseCase<void, AccountDeletion> {
     );
     final failure = deleted.failureOrNull;
     if (failure != null && failure is! PartlyDeletedFailure) {
-      await _local.releaseWrites(uid);
-      return deleted;
+      if (uid != _partlyDeleted) {
+        await _local.releaseWrites(uid);
+        return deleted;
+      }
+      return failure is AuthFailure && failure.code == recentLoginRequiredCode
+          ? deleted
+          : Err(PartlyDeletedFailure(failure.message, failure));
     }
     await _events.accountDelete();
     for (final cleanup in [_local.clear(uid), _telemetry.forget(uid)]) {
       _logLeftover(await cleanup);
     }
-    if (failure != null) return deleted;
+    if (failure != null) {
+      _partlyDeleted = uid;
+      return deleted;
+    }
     _logLeftover(await _repository.signOut());
     return const Ok(null);
   }

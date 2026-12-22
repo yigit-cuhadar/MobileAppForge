@@ -15,8 +15,7 @@ enum DeleteStatus {
   needsSignIn,
   failed,
 
-  /// The data is gone but the sign-in is not; only deleting again is
-  /// offered.
+  /// Data is gone but the sign-in is not; only deleting again is offered.
   partlyDeleted,
 
   /// Deleted and signed out.
@@ -69,6 +68,9 @@ class DeleteAccountCubit extends Cubit<DeleteAccountState> {
   final ReauthenticateWithAppleCode _reauthenticateWithAppleCode;
   final DeletionUnderway _underway;
 
+  /// Data is gone and the sign-in is not, so nothing leads back.
+  bool _partlyDeleted = false;
+
   Future<void> delete() async {
     if (state.status case DeleteStatus.deleting || DeleteStatus.done) return;
     emit(const DeleteAccountState(DeleteStatus.deleting));
@@ -111,7 +113,8 @@ class DeleteAccountCubit extends Cubit<DeleteAccountState> {
     _underway.value = true;
     final failure = (await _deleteAccount((uid: uid, appleCode: appleCode)))
         .failureOrNull;
-    if (failure is! PartlyDeletedFailure) _underway.value = false;
+    if (failure is PartlyDeletedFailure) _partlyDeleted = true;
+    if (failure == null || !_partlyDeleted) _underway.value = false;
     if (isClosed) return;
     emit(switch (failure) {
       null => const DeleteAccountState(DeleteStatus.done),
@@ -164,6 +167,10 @@ class DeleteAccountCubit extends Cubit<DeleteAccountState> {
   /// Back from the sign-in prompt without deleting.
   void cancel() {
     if (state.status != DeleteStatus.needsSignIn) return;
-    emit(const DeleteAccountState(DeleteStatus.idle));
+    emit(
+      DeleteAccountState(
+        _partlyDeleted ? DeleteStatus.partlyDeleted : DeleteStatus.idle,
+      ),
+    );
   }
 }
