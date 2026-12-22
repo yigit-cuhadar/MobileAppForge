@@ -1,6 +1,6 @@
 name: Release
-# Tags every change of the packages, and of the rules and doc checks an app's
-# CI takes from its pinned release, as the next minor version. The
+# Tags every change of the packages, and of the checks an app's CI takes
+# from its pinned release, as the next minor version. The
 # release's notes are the merged PRs' descriptions, so an "## Upgrade" part
 # in a PR is what apps read (tools/pin_forge.sh prints it); its asset is
 # forge_functions as an npm tarball, which apps depend on by URL.
@@ -10,7 +10,6 @@ on:
     paths:
       - "packages/**"
       - "!packages/**/test/**"
-      - AGENTS.md
       - tools/docs_check.py
       - tools/arb_check.py
   workflow_dispatch:

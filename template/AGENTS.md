@@ -1,10 +1,9 @@
 # {{APP_NAME}}
 
 Built with MobileAppForge. This repo is cloned at `apps/{{APP_NAME}}` inside the
-forge; follow the forge's `AGENTS.md`. Cloned alone (a cloud session), read
-the forge's rules at the commit `pubspec.yaml` pins `forge_core` to:
-`https://raw.githubusercontent.com/yigit-cuhadar/MobileAppForge/<ref>/AGENTS.md`,
-and its `workflow/` files beside it.
+forge; follow the forge's `AGENTS.md`. In a clone without the forge around
+it, read `https://raw.githubusercontent.com/yigit-cuhadar/MobileAppForge/main/AGENTS.md`
+and the `workflow/` files beside it.
 
 - State of the app and what to do next: `SPEC.md`. How its features behave:
   `spec/`, one file per area.
@@ -23,5 +22,5 @@ and its `workflow/` files beside it.
   `firebase deploy --only functions --project <id>`.
 <!-- functions:end -->
 - Run: `flutter run` (debug and profile use the dev Firebase project, release uses prod)
-- Check before every commit: `dart format lib test && flutter analyze && flutter test`
+- Check before every commit: `dart format lib test && flutter analyze`, then `flutter test --timeout 60s <the test files of what changed>`; CI runs them all
 - Widgetbook of the app's components: `cd widgetbook && dart run build_runner build -d && flutter run -d chrome`

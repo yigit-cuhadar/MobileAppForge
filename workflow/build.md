@@ -166,36 +166,6 @@ per screen as the run's `screens` artifact.
   System dialogs, permissions, native screens, purchases and anything timed
   stay for the device check.
 
-## Cloud sessions
-
-Where the tool has cloud sessions, the Implementer and the Reviewer each run
-in one, off the owner's machine: steps 2 and 3 of the feature loop, and a
-package change. The Architect stays the main session and starts them. A tool
-without cloud sessions runs both roles as sub-agents here.
-
-- The environment is made once by the owner (Claude Code: at claude.ai/code;
-  its name is in `LOCAL.md`): limited network access with package managers
-  allowed, and the setup script `curl -fsSL
-  https://raw.githubusercontent.com/yigit-cuhadar/MobileAppForge/main/tools/cloud_setup.sh
-  | bash`, which installs the Flutter version CI pins.
-- A session clones one repo from GitHub, so push the base it starts from
-  first. It has no `LOCAL.md`, no secret, no simulator and none of this
-  machine's files: its brief carries everything else it needs and names its
-  role, whose instructions are in `.claude/agents/`. The session itself is
-  started on that role's model and effort. An app's `AGENTS.md` leads it to
-  the forge's rules.
-- The Implementer's session ticks the feature in `SPEC.md`, pushes
-  `feat/<feature>` and opens the PR without auto-merge. The Reviewer's
-  session reviews that PR and writes its findings as one comment on it; the
-  Implementer's session gets them as a follow-up and fixes. When the review
-  is clean and step 4, where it applies, has passed, the Architect turns
-  auto-merge on.
-- A decision is still the owner's: the session stops and reports it, and the
-  Architect asks.
-- These stay on this machine: the Tester with every device check, whatever
-  needs a secret or the `-dev` project (deploys, seeding, store work), and a
-  package developed together with an app through `pubspec_overrides.yaml`.
-
 ## Changing a Forge package
 
 Edit, run `tools/check.sh <package>` and open a PR to this repo. Its
