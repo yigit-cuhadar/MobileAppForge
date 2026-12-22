@@ -314,10 +314,10 @@ final class NightSession {
       .playAndRecord, mode: mode.audioMode, options: [.mixWithOthers, .defaultToSpeaker])
   }
 
-  /// While the app plays a sound, the session may be without
-  /// `defaultToSpeaker` ([change]), which is of use only when a route is
-  /// chosen, as when headphones are taken out: where that sends the sound to
-  /// the receiver, the option is set again.
+  /// In playback the session may be without `defaultToSpeaker` ([change]),
+  /// which is of use only when a route is chosen, as when headphones are
+  /// taken out: where that sends the sound to the receiver, the option is
+  /// set again.
   private func leaveReceiver() {
     let session = AVAudioSession.sharedInstance()
     guard engine != nil, !session.categoryOptions.contains(.defaultToSpeaker),
@@ -444,9 +444,9 @@ final class NightSession {
   ///
   /// For a sound the mode alone, which drops `defaultToSpeaker`: the whole
   /// category takes three times as long, all of it silent. The way back sets
-  /// the whole category, so the option is there whenever nothing plays: an
-  /// alarm activates the session before it is given its mode, and headphones
-  /// may be taken out in between.
+  /// the whole category, so in measurement the option is there: an alarm
+  /// activates the session before it is given its mode, and headphones may
+  /// be taken out in between.
   private func change(to mode: SessionMode) {
     let began = Self.hostNow
     do {
