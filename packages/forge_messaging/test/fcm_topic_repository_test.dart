@@ -8,6 +8,9 @@ import 'package:forge_messaging/forge_messaging.dart';
 import 'package:forge_messaging/src/data/fcm_topic_repository.dart';
 import 'package:forge_notifications/forge_notifications.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 class _MockMessaging extends Mock implements FirebaseMessaging {}
 
@@ -35,11 +38,31 @@ void main() {
   late List<String?> tapped;
   late FcmTopicRepository repository;
 
+  /// As a launch builds it: what it followed before is only on the device.
+  FcmTopicRepository build() => FcmTopicRepository(
+    messaging,
+    _topics,
+    notificationId: 7,
+    channel: _channel,
+    tapPayload: 'news',
+    onMessage: messages.stream,
+    onMessageOpenedApp: opened.stream,
+    notifications: Future.value(notifications),
+    taps: taps,
+    preferences: SharedPreferencesAsync(),
+  );
+
+  List<String> left() =>
+      verify(() => messaging.unsubscribeFromTopic(captureAny())).captured
+          .cast<String>();
+
   setUp(() {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
     messaging = _MockMessaging();
     notifications = _MockNotifications();
-    messages = StreamController();
-    opened = StreamController();
+    messages = StreamController.broadcast();
+    opened = StreamController.broadcast();
     taps = NotificationTaps();
     tapped = [];
     taps.stream.listen(tapped.add);
@@ -57,17 +80,7 @@ void main() {
         channel: any(named: 'channel'),
       ),
     ).thenAnswer((_) async => const Ok(null));
-    repository = FcmTopicRepository(
-      messaging,
-      _topics,
-      notificationId: 7,
-      channel: _channel,
-      tapPayload: 'news',
-      onMessage: messages.stream,
-      onMessageOpenedApp: opened.stream,
-      notifications: Future.value(notifications),
-      taps: taps,
-    );
+    repository = build();
   });
 
   tearDown(() {
@@ -88,10 +101,10 @@ void main() {
 
     expect(result.valueOrNull, isTrue);
     verifyInOrder([
+      () => messaging.subscribeToTopic('news_en'),
       () => messaging.unsubscribeFromTopic('news_de'),
       () => messaging.unsubscribeFromTopic('news_de_free'),
       () => messaging.unsubscribeFromTopic('news_de_paid'),
-      () => messaging.subscribeToTopic('news_en'),
     ]);
     verifyNever(() => messaging.unsubscribeFromTopic('news_en'));
   });
@@ -113,15 +126,64 @@ void main() {
     expect((await repository.follow('en', segment: 'paid')).valueOrNull, true);
     verifyInOrder([
       () => messaging.subscribeToTopic('news_en'),
-      () => messaging.unsubscribeFromTopic('news_en_free'),
       () => messaging.subscribeToTopic('news_en_paid'),
+      () => messaging.unsubscribeFromTopic('news_en_free'),
     ]);
 
     await repository.follow('en', segment: 'free');
     verifyInOrder([
-      () => messaging.unsubscribeFromTopic('news_en_paid'),
       () => messaging.subscribeToTopic('news_en_free'),
+      () => messaging.unsubscribeFromTopic('news_en_paid'),
     ]);
+  });
+
+  test('once every topic was swept, it leaves only those it followed, '
+      'across launches', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    await repository.follow('en', segment: 'free');
+    expect(left(), hasLength(4));
+
+    await build().follow('en');
+    await build().follow('en', segment: 'free');
+    verifyNever(() => messaging.unsubscribeFromTopic(any()));
+
+    await build().follow('en', segment: 'paid');
+    expect(left(), ['news_en_free']);
+    await build().follow('de', segment: 'paid');
+    expect(left(), ['news_en', 'news_en_paid']);
+  });
+
+  test('a topic it could not leave is a failure that keeps no other step '
+      'back, and is left by the next follow', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    when(() => messaging.unsubscribeFromTopic('news_de'))
+        .thenThrow(Exception('offline'));
+
+    expect((await repository.follow('en', segment: 'paid')).isOk, isFalse);
+    verify(() => messaging.subscribeToTopic('news_en')).called(1);
+    verify(() => messaging.subscribeToTopic('news_en_paid')).called(1);
+    expect(left(), ['news_en_free', 'news_de', 'news_de_free', 'news_de_paid']);
+
+    when(() => messaging.unsubscribeFromTopic('news_de'))
+        .thenAnswer((_) async {});
+    expect((await build().follow('en', segment: 'paid')).valueOrNull, isTrue);
+    expect(left(), ['news_de']);
+  });
+
+  test('a failed subscription leaves nothing, and the next follow does all '
+      'of it', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    await repository.follow('en');
+    left();
+    when(() => messaging.subscribeToTopic('news_de'))
+        .thenThrow(Exception('offline'));
+
+    expect((await repository.follow('de')).isOk, isFalse);
+    verifyNever(() => messaging.unsubscribeFromTopic(any()));
+
+    // Perhaps subscribed all the same: the language after it leaves both.
+    await build().follow('en');
+    expect(left(), ['news_de']);
   });
 
   test('turns on push tokens before following', () async {

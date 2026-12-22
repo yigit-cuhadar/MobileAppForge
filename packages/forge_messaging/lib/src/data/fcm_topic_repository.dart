@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:forge_core/forge_core.dart';
 import 'package:forge_firebase/forge_firebase.dart';
 import 'package:forge_notifications/forge_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../domain/language_topics.dart';
 import '../domain/topic_repository.dart';
@@ -12,6 +13,11 @@ import '../domain/topic_repository.dart';
 /// front, this shows them as local notification [notificationId] on
 /// [channel], a newer one replacing it. Taps on either add the message's
 /// payload to [_taps]: its `data.link` when it has one, else [tapPayload].
+///
+/// The topics the device may follow are kept in [_preferences], so only
+/// those are left when the language or the segment changes. With none kept
+/// (a new install, or one that followed before they were), it may follow
+/// any: all are left once.
 class FcmTopicRepository implements TopicRepository {
   FcmTopicRepository(
     this._messaging,
@@ -23,6 +29,7 @@ class FcmTopicRepository implements TopicRepository {
     required Stream<RemoteMessage> onMessageOpenedApp,
     required this._notifications,
     required this._taps,
+    required this._preferences,
   }) : _onOpened = onMessageOpenedApp;
 
   final FirebaseMessaging _messaging;
@@ -34,6 +41,7 @@ class FcmTopicRepository implements TopicRepository {
   final Stream<RemoteMessage> _onOpened;
   final Future<Notifications> _notifications;
   final NotificationTaps _taps;
+  final SharedPreferencesAsync _preferences;
   var _listening = false;
 
   @override
@@ -44,28 +52,53 @@ class FcmTopicRepository implements TopicRepository {
         // notifications get no push token.
         await _messaging.setAutoInitEnabled(true);
         if (!await _hasToken()) return false;
-        for (final other in _topics.languages) {
-          if (other == language) continue;
-          await _messaging.unsubscribeFromTopic(_topics.topic(other));
-          for (final each in _topics.segments) {
-            await _messaging.unsubscribeFromTopic(
-              _topics.topic(other, segment: each),
-            );
-          }
-        }
-        await _messaging.subscribeToTopic(_topics.topic(language));
-        if (segment == null) return true;
-        for (final other in _topics.segments) {
-          if (other == segment) continue;
-          await _messaging.unsubscribeFromTopic(
-            _topics.topic(language, segment: other),
-          );
-        }
-        await _messaging.subscribeToTopic(
-          _topics.topic(language, segment: segment),
-        );
+        await _moveTo(language, segment);
         return true;
       }, mapper: mapFirebaseError);
+
+  Future<void> _moveTo(String language, String? segment) async {
+    final wanted = {
+      _topics.topic(language),
+      if (segment != null) _topics.topic(language, segment: segment),
+    };
+    final kept = await _preferences.getStringList(_followedKey);
+    final followed = {
+      ...?kept,
+      if (kept == null)
+        for (final each in _topics.languages) ..._topicsOf(each),
+      ...wanted,
+    };
+    Future<void> keep() =>
+        _preferences.setStringList(_followedKey, followed.toList());
+    // Kept first: a subscription that seems to fail may have been made.
+    await keep();
+    // Each time, kept or not: a new push token follows nothing.
+    for (final topic in wanted) {
+      await _messaging.subscribeToTopic(topic);
+    }
+    final staying = segment == null ? _topicsOf(language).toSet() : wanted;
+    (Object, StackTrace)? failed;
+    for (final topic in followed.difference(staying)) {
+      try {
+        await _messaging.unsubscribeFromTopic(topic);
+        followed.remove(topic);
+        await keep();
+      } catch (error, stack) {
+        failed ??= (error, stack);
+      }
+    }
+    if (failed case (final error, final stack)?) {
+      Error.throwWithStackTrace(error, stack);
+    }
+  }
+
+  String get _followedKey => 'forge_messaging.followed.${_topics.prefix}';
+
+  List<String> _topicsOf(String language) => [
+    _topics.topic(language),
+    for (final segment in _topics.segments)
+      _topics.topic(language, segment: segment),
+  ];
 
   Future<void> _listen() async {
     if (_listening) return;
