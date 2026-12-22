@@ -49,7 +49,7 @@ nothing is drawn for them.
   the answers as one line (`AB1 B · AB2 A "note"`) to paste into the chat;
   the same line typed by hand counts. A row the line leaves out is still
   open: ask it again, never assume the recommendation.
-- `tools/canvas.py pick <page> "<line>"` marks the picks on the page. An
+- `tools/canvas.py pick <page> '<line>'` marks the picks on the page. An
   answer that adds something new becomes a new drawn row before it is built.
 - `apps/<name>/design/decisions.md` gets one row per batch: topic, the picks
   in a few words, the canvas file's path; a pick that a later one
