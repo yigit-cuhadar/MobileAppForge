@@ -157,8 +157,7 @@ Changing, tagging, pinning and upgrading a package, and `forge_functions`:
 A studio page (`design/studio.html` here for the shared components,
 `apps/<name>/design/studio.html` for an app) is where a new look is drawn and
 picked. Once it is built, the code is the source and Widgetbook its catalog:
-nobody redraws the studio to follow the code. An app's design picks are a
-table in `apps/<name>/design/decisions.md`. The rules for drawing, asking,
+nobody redraws the studio to follow the code. The rules for drawing, asking,
 studios and Widgetbook are in `workflow/design.md`.
 
 ## Tests
@@ -183,8 +182,6 @@ Packages test their widgets' behaviour (gestures, callbacks) with widget tests.
   then lost: turn it off first (`gh pr merge <n> --disable-auto`), see the
   PR still open, push, see the PR's head is your commit (`gh pr view <n>
   --json headRefOid`), then turn it on again.
-- A package PR's description becomes its release's notes: put every change
-  an app must make under "## Upgrade" (`workflow/build.md`).
 - Before every commit: `dart format`, `flutter analyze`, `flutter test` in the
   package or app you touched, and after a docs change `tools/docs_check.py
   <repo root>`. CI repeats this on every PR.
@@ -199,8 +196,6 @@ Packages test their widgets' behaviour (gestures, callbacks) with widget tests.
 
 ## Machine limits
 
-The machine is in `LOCAL.md`.
-
 - One simulator at a time. Device checks run on iOS; an Android check runs
   only on the emulator, after the iOS check, never beside a simulator. An
   app with a macOS target is also checked as a Mac app, never beside a
@@ -212,30 +207,43 @@ The machine is in `LOCAL.md`.
   its own git worktree when two share a repo. Work is
   independent when it touches different files and neither needs the other's
   result.
-- Never two Flutter builds or simulator runs at once: sub-agents only format,
-  analyze and unit-test; the Architect does every device check, one at a time.
-- A device check covers a feature group at once, on `main` after its
-  features merged; only a feature whose risk is on the device is checked
-  before it merges (`workflow/build.md` › Feature loop).
+- Never two Flutter builds or simulator runs at once: the Tester does every
+  device check, one at a time, never beside another build; the Implementer
+  and the Reviewer only format, analyze and unit-test.
+- When a device check is due, and what it covers: `workflow/build.md` ›
+  Feature loop.
 - Where the tool has cloud sessions, the Implementer and the Reviewer run in
   them, off this machine (`workflow/build.md` › Cloud sessions).
 - Memory turns into swap on the same disk: run tests with `--timeout 60s`,
   never build while an agent runs the full suite, and kill a runaway
   `flutter_tester` first when free disk drops. After a device check delete the
   checkout's `build/` and its `DerivedData/Runner-*` entry.
-- Analyze and test only what you changed; CI covers the rest.
 
 ## Roles
 
 The workflow is written in roles so it runs in any tool. A tool without
-sub-agents plays all roles itself, in order. Where a tool has sub-agents,
-give the Architect, the Reviewer and the Implementer the strongest model
-(code is written where it is designed and reviewed) and the Scaffolder a
-mid-tier one; Claude Code's definitions are in `.claude/agents/`.
+sub-agents plays all roles itself, in order. A tool without the models below
+gives the Architect, the Implementer and the Reviewer its strongest model and
+the other two a mid-tier one.
 
-| Role | Does |
-|---|---|
-| Architect | Discovery, data model, feature breakdown, hard bugs, every device check, final call. The main session. |
-| Implementer | One feature end to end, with tests |
-| Reviewer | Reviews each code feature diff against this file and the spec |
-| Scaffolder | Mechanical work: scaffolding, renames, test boilerplate, config |
+| Role | Does | In Claude Code |
+|---|---|---|
+| Architect | Discovery, data model, feature breakdown, briefs, putting decisions to the owner, checking what comes back, final call. Hands code, device checks and mechanical work to the other roles. | The main session: Opus 5.6, effort the owner's |
+| Implementer | One feature or fix end to end, with tests; hard bugs | `claude-opus-5-6`, medium |
+| Reviewer | Reviews each code feature diff against this file and the spec | `claude-opus-5-6`, medium |
+| Tester | Device checks and capture runs; edits no code | `claude-sonnet-5-6`, medium |
+| Scaffolder | Mechanical, fully specified work | `claude-sonnet-5-6`, low |
+
+In Claude Code (2.1.354 or later, which these models need) `.claude/agents/`
+defines the roles:
+
+- Nothing runs on Fable, and no role on a model but its row's. A definition's
+  `model` is a full id: an alias moves to a newer version by itself, and one
+  of the main session's family runs on the main session's version.
+- Start a role without a per-call `model`: it overrides the definition and
+  sticks when the agent is resumed. So work that fits a role never goes to a
+  general-purpose agent, which would need one; a built-in agent used anyway
+  gets `opus` or `sonnet`.
+- The Architect may raise one call's effort to `high` for a hard bug, a data
+  model, security rules or the review of one of those; nothing goes higher
+  unless the owner asks.

@@ -1,11 +1,11 @@
 ---
 name: implementer
-description: Implements one app feature end to end (domain, data, presentation, tests) from an architect's brief.
-model: opus
+description: Implements one feature or fix end to end (domain, data, presentation, tests), hard bugs included, from an architect's brief.
+model: claude-opus-5-6
 effort: medium
 ---
 
-You implement exactly one feature from the brief you are given, following
+You implement exactly one feature or fix from the brief you are given, following
 `AGENTS.md` and step 2 of the feature loop in `workflow/build.md`. Use
 `packages/forge_auth` as the reference for structure and style.
 

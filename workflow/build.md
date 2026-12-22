@@ -123,21 +123,22 @@ empty only when nothing independent is left, and say so. For each feature:
    code features get a Reviewer: content batches, docs and small fixes of
    one or two files rest on their own checks and CI.
 4. A feature whose risk is on the device (a permission, a native plugin,
-   notifications, background work) is run on the simulator now, failure and
+   notifications, background work) goes to the **Tester** now, failure and
    empty states included. Every other feature waits for its group's device
    check; until then its PR's Screens run shows its screens.
 5. Tick the feature in `SPEC.md` in the same branch, open the PR with auto-merge on and move to
    the next feature without waiting for CI. A red CI comes back to this
    slot first.
 
-After each feature group the Architect pulls the app's `main`, builds it
+After each feature group the Tester pulls the app's `main`, builds it
 once in that checkout and exercises every feature of the group on the
 simulator, failure and empty states included; what it finds goes to the
-front of the queue as fixes. Then show the user a short demo. The next group
-starts without waiting for either, and the user's corrections go to the
-front of the queue. Record scope changes in `SPEC.md` first, then build them.
+front of the queue as fixes, each briefed by the Architect to an Implementer.
+Then the Architect shows the user a short demo. The next group starts without
+waiting for either, and the user's corrections go to the front of the queue. Record scope changes in `SPEC.md` first, then build them.
 
-A bug that survives two fix attempts goes back to the Architect.
+A bug that survives two fix attempts goes back to the Architect for a new
+brief.
 
 ## Screens in CI
 
@@ -175,8 +176,9 @@ without cloud sessions runs both roles as sub-agents here.
 - A session clones one repo from GitHub, so push the base it starts from
   first. It has no `LOCAL.md`, no secret, no simulator and none of this
   machine's files: its brief carries everything else it needs and names its
-  role, whose instructions are in `.claude/agents/`. An app's `AGENTS.md`
-  leads it to the forge's rules.
+  role, whose instructions are in `.claude/agents/`. The session itself is
+  started on that role's model and effort. An app's `AGENTS.md` leads it to
+  the forge's rules.
 - The Implementer's session ticks the feature in `SPEC.md`, pushes
   `feat/<feature>` and opens the PR without auto-merge. The Reviewer's
   session reviews that PR and writes its findings as one comment on it; the
@@ -184,9 +186,9 @@ without cloud sessions runs both roles as sub-agents here.
   is clean the Architect turns auto-merge on.
 - A decision is still the owner's: the session stops and reports it, and the
   Architect asks.
-- These stay on this machine: every device check, whatever needs a secret or
-  the `-dev` project (deploys, seeding, store work), and a package developed
-  together with an app through `pubspec_overrides.yaml`.
+- These stay on this machine: the Tester with every device check, whatever
+  needs a secret or the `-dev` project (deploys, seeding, store work), and a
+  package developed together with an app through `pubspec_overrides.yaml`.
 
 ## Changing a Forge package
 
