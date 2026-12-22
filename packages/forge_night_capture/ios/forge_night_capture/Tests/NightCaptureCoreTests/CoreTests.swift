@@ -176,8 +176,21 @@ final class EpochBuilderTests: XCTestCase {
     XCTAssertTrue(builder.take(i: 1).playing)
     XCTAssertFalse(builder.take(i: 2).playing)
     builder.playing = true
-    builder.discard()
+    XCTAssertTrue(builder.take(i: 3).playing)
     XCTAssertTrue(builder.take(i: 4).playing)
+  }
+
+  func testTellsHowMuchOfAnEpochArrived() {
+    var builder = EpochBuilder()
+    XCTAssertEqual(builder.coverage, .nothing)
+    builder.addBuffer(meanSquare: 0)
+    XCTAssertEqual(builder.coverage, .some, "a silent buffer is one too")
+    _ = builder.take(i: 0)
+    XCTAssertEqual(builder.coverage, .nothing)
+    for _ in 0..<599 { builder.addAcceleration(x: 0, y: 0, z: 1) }
+    XCTAssertEqual(builder.coverage, .some)
+    builder.addAcceleration(x: 0, y: 0, z: 1)
+    XCTAssertEqual(builder.coverage, .movement)
   }
 }
 

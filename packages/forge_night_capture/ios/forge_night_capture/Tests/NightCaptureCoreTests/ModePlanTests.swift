@@ -11,14 +11,17 @@ private struct Night {
   var inFront = true
   /// Whether a change of mode stops the engine.
   var stops = false
+  /// The route each mode has, where it follows the mode.
+  var routes: [SessionMode: String] = [:]
   /// Every mode the session was changed to under a running engine.
   var changes: [SessionMode] = []
   /// When a change stopped the engine while the app was behind.
   var stoppedBehind: [Double] = []
 
-  init(stops: Bool = false) {
+  init(stops: Bool = false, routes: [SessionMode: String] = [:]) {
     self.stops = stops
-    _ = plan.routed(to: "speaker")
+    self.routes = routes
+    _ = plan.routed(to: routes[.measurement] ?? "speaker")
     follow(0)
   }
 
@@ -26,6 +29,7 @@ private struct Night {
     guard let mode = plan.due(at: at, inFront: inFront) else { return }
     plan.change(to: mode, at: at)
     changes.append(mode)
+    if let route = routes[mode], plan.routed(to: route), inFront { plan.probe() }
     guard stops else { return }
     if !inFront { stoppedBehind.append(at) }
     rebuild(at + 0.1)
@@ -42,7 +46,7 @@ private struct Night {
   mutating func hear(_ from: Double, _ to: Double) {
     var at = from
     while at <= to {
-      _ = plan.heard(to: at)
+      _ = plan.heard(to: at, silent: false)
       follow(at)
       at += 0.4
     }
@@ -78,67 +82,72 @@ final class ModePlanTests: XCTestCase {
 
   // MARK: The round trip
 
-  func testTheStartTakesTheSessionThroughBothChanges() {
+  func testTheStartGoesToPlaybackAndBack() {
     var night = Night()
-    XCTAssertEqual(night.changes, [.measurement], "at once")
+    XCTAssertEqual(night.changes, [.playback], "at once")
     night.hear(0, 0.9)
-    XCTAssertEqual(night.changes, [.measurement], "on trial")
+    XCTAssertEqual(night.changes, [.playback], "on trial")
     night.hear(1, 5)
-    XCTAssertEqual(night.changes, [.measurement, .playback, .measurement])
+    XCTAssertEqual(night.changes, [.playback, .measurement])
     XCTAssertFalse(night.plan.probing)
     XCTAssertTrue(night.plan.cuts(at: 5))
     night.hear(5, 600)
-    XCTAssertEqual(night.changes.count, 3)
+    XCTAssertEqual(night.changes.count, 2)
   }
 
   func testNothingIsCutUntilTheRoundTripIsOver() {
     var night = Night()
     night.hear(0, 1.3)
-    XCTAssertEqual(night.plan.mode, .playback)
-    XCTAssertFalse(night.plan.cuts(at: 1.3))
-    night.hear(1.4, 3)
     XCTAssertEqual(night.plan.mode, .measurement)
-    XCTAssertFalse(night.plan.cuts(at: 3))
+    XCTAssertFalse(night.plan.cuts(at: 1.3))
   }
 
-  func testASoundAtTheStartWaitsForOneTrialOnly() {
+  func testASoundAtTheStartIsQuietForOneTrialOnly() {
     var night = Night()
     night.play(true, 0.1)
-    XCTAssertEqual(night.plan.mode, .measurement)
     night.hear(0.2, 60)
-    XCTAssertEqual(night.changes, [.measurement, .playback])
+    XCTAssertEqual(night.changes, [.playback, .measurement, .playback])
     night.lock(60)
     night.play(false, 900)
     night.hear(900, 910)
     XCTAssertEqual(night.plan.mode, .measurement, "proven at the start")
   }
 
-  /// Locked within the first trial, the sound must not stay quiet.
-  func testASoundLockedInTheFirstTrialIsBroughtBackOnTheWayOut() {
+  /// Locked while it is quiet, a sound must not stay so.
+  func testASoundLockedInItsQuietTrialIsBroughtBackOnTheWayOut() {
     var night = Night()
     night.play(true, 0.1)
-    night.hear(0.2, 0.6)
-    night.lock(0.7)
+    night.hear(0.2, 1.4)
+    XCTAssertEqual(night.plan.mode, .measurement)
+    night.lock(1.7)
     XCTAssertEqual(night.plan.mode, .playback)
   }
 
-  func testAQuietNightLockedInTheSecondTrialEndsInMeasurement() {
-    var night = Night()
-    night.hear(0, 1.3)
-    XCTAssertEqual(night.plan.mode, .playback)
-    night.lock(1.4)
-    XCTAssertEqual(night.plan.mode, .playback, "its trial goes on")
-    night.hear(1.5, 10)
-    XCTAssertEqual(night.plan.mode, .measurement)
-    night.play(true, 100)
-    XCTAssertEqual(night.plan.mode, .playback, "both directions proven")
+  /// Whenever it is locked, a night without sounds records in
+  /// `measurement` with no change of mode behind; an alarm is loud from the
+  /// end of the first trial on.
+  func testAQuietNightLockedAtAnyTimeChangesNothingBehind() {
+    for tenths in 1...60 {
+      let at = Double(tenths) / 10
+      var night = Night()
+      night.hear(0.05, at)
+      night.lock(at)
+      XCTAssertEqual(night.plan.mode, .measurement, "locked at \(at)")
+      night.changes = []
+      night.hear(at, 20000)
+      XCTAssertEqual(night.changes, [], "locked at \(at)")
+      XCTAssertTrue(night.plan.cuts(at: 20000))
+      night.play(true, 20000)
+      XCTAssertEqual(
+        night.plan.mode, at < 1.25 ? .measurement : .playback, "locked at \(at)")
+    }
   }
 
   func testAnEngineThatStopsWithTheFirstChangeEndsTheRoundTrip() {
     var night = Night(stops: true)
     night.hear(0.2, 60)
-    XCTAssertEqual(night.changes, [.measurement])
-    XCTAssertEqual(night.plan.mode, .measurement)
+    XCTAssertEqual(night.changes, [.playback])
+    XCTAssertEqual(night.plan.mode, .measurement, "the new engine's")
     XCTAssertTrue(night.plan.cuts(at: 60))
   }
 
@@ -146,11 +155,64 @@ final class ModePlanTests: XCTestCase {
   /// end, however late that is looked at.
   func testAnEngineThatDiesInTheTrialProvesNothing() {
     var night = Night()
-    XCTAssertNil(night.plan.heard(to: 0.9))
+    XCTAssertNil(night.plan.heard(to: 0.9, silent: false))
     night.lock(10)
-    XCTAssertNil(night.plan.heard(to: 0.9))
+    XCTAssertEqual(night.plan.mode, .measurement)
+    XCTAssertNil(night.plan.heard(to: 0.9, silent: false))
     night.play(true, 20)
     XCTAssertEqual(night.plan.mode, .measurement)
+  }
+
+  // MARK: A change that silences the microphone
+
+  func testASilentTrialIsFoundOnTheSecondLook() {
+    var night = Night()
+    XCTAssertFalse(night.plan.silenced(at: 4))
+    XCTAssertFalse(night.plan.silenced(at: 5))
+    XCTAssertTrue(night.plan.silenced(at: 6))
+  }
+
+  /// The look comes first once the queue goes on, then its buffers.
+  func testAQueueHeldUpInATrialLosesNoEngine() {
+    var night = Night()
+    XCTAssertFalse(night.plan.silenced(at: 10))
+    night.hear(0.4, 10)
+    XCTAssertFalse(night.plan.silenced(at: 11))
+    XCTAssertFalse(night.plan.silenced(at: 12))
+  }
+
+  func testOutsideAChangesTrialSilenceStopsNoEngine() {
+    var night = locked()
+    for at in 100...200 { XCTAssertFalse(night.plan.silenced(at: Double(at))) }
+    night.rebuild(300)
+    for at in 300...400 { XCTAssertFalse(night.plan.silenced(at: Double(at)), "a new engine's") }
+  }
+
+  /// A muted microphone, or a mode that mutes it: the engine runs, so it is
+  /// not built again.
+  func testZerosProveNoChangeAndStopNoEngine() {
+    var night = Night()
+    for at in stride(from: 0.4, to: 20, by: 0.4) {
+      _ = night.plan.heard(to: at, silent: true)
+      XCTAssertFalse(night.plan.silenced(at: at))
+      night.follow(at)
+    }
+    XCTAssertEqual(night.changes, [.playback, .measurement], "back, and no further try")
+    night.lock(20)
+    night.play(true, 100)
+    XCTAssertEqual(night.plan.mode, .measurement)
+  }
+
+  func testZerosAtFirstDoNotFailAChange() {
+    var night = Night()
+    XCTAssertNil(night.plan.heard(to: 1.2, silent: true))
+    XCTAssertEqual(night.plan.heard(to: 1.6, silent: false), .change)
+  }
+
+  func testANewEngineIsHeardByItsZerosToo() {
+    var night = locked()
+    night.rebuild(100)
+    XCTAssertEqual(night.plan.heard(to: 101, silent: true), .start)
   }
 
   // MARK: Locked
@@ -193,8 +255,8 @@ final class ModePlanTests: XCTestCase {
   func testTheFirstChangeOfADirectionWaitsWhileLocked() {
     var night = Night()
     night.lock(0.5)
+    XCTAssertEqual(night.plan.mode, .measurement, "on the way out")
     night.hear(0.6, 100)
-    XCTAssertEqual(night.plan.mode, .measurement)
     night.play(true, 100)
     XCTAssertEqual(night.plan.mode, .measurement)
     XCTAssertTrue(night.plan.waits(at: 100, inFront: false))
@@ -272,6 +334,25 @@ final class ModePlanTests: XCTestCase {
     XCTAssertEqual(night.plan.mode, .playback)
   }
 
+  /// A call that ends in front, then the phone locked at any time.
+  func testOpenedAndLockedAtOnceItRecordsInMeasurement() {
+    for tenths in 1...60 {
+      let at = 200 + Double(tenths) / 10
+      var night = locked()
+      night.plan.paused()
+      night.inFront = true
+      night.plan.started(in: night.plan.wanted(at: 200), at: 200)
+      night.plan.probe()
+      night.follow(200)
+      night.hear(200.05, at)
+      night.lock(at)
+      XCTAssertEqual(night.plan.mode, .measurement, "locked at \(at)")
+      night.changes = []
+      night.hear(at, 20000)
+      XCTAssertEqual(night.changes, [], "locked at \(at)")
+    }
+  }
+
   func testAnUnrelatedStopKeepsTheProofsForALockedAlarm() {
     var night = locked()
     night.rebuild(500)
@@ -309,6 +390,20 @@ final class ModePlanTests: XCTestCase {
     XCTAssertEqual(night.plan.mode, .measurement, "proven at the start")
     night.play(true, 160)
     XCTAssertEqual(night.plan.mode, .measurement, "its last trial was cut short")
+  }
+
+  func testARouteThatFollowsTheModeEndsTheProbe() {
+    var night = Night(routes: [.measurement: "a", .playback: "b"])
+    night.hear(0.1, 600)
+    XCTAssertLessThanOrEqual(night.changes.count, 4)
+    XCTAssertFalse(night.plan.probing)
+    XCTAssertEqual(night.plan.mode, .measurement)
+    XCTAssertTrue(night.plan.cuts(at: 600))
+    let changes = night.changes.count
+    night.lock(600)
+    night.open(700)
+    night.hear(700, 800)
+    XCTAssertEqual(night.changes.count, changes, "nor again when opened")
   }
 
   func testAnEngineStoppedTwiceIsNotProbedAgain() {
@@ -385,6 +480,14 @@ final class ModePlanTests: XCTestCase {
       XCTAssertNil(night.plan.due(at: at + 59, inFront: true))
       XCTAssertEqual(night.plan.due(at: at + 60, inFront: true), .playback)
     }
+  }
+
+  /// Behind, a try in `measurement` would only make the sound dip.
+  func testOnlyInFrontAnEngineIsTriedInTheOtherMode() {
+    let plan = ModePlan()
+    XCTAssertEqual(plan.fallback(from: .playback, inFront: true), .measurement)
+    XCTAssertNil(plan.fallback(from: .playback, inFront: false))
+    XCTAssertNil(plan.fallback(from: .measurement, inFront: true))
   }
 
   func testASuccessForgetsTheRefusals() {

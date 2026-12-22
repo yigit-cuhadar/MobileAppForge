@@ -35,13 +35,15 @@
 ///   refused is tried again at later epochs, and in the background the
 ///   mode changes only in a direction the recording was seen to run on
 ///   through, on the present audio route; else the session keeps its mode
-///   until the app is in front. To see both, the first seconds of a night
-///   go through measurement, default and measurement mode, and a sound
-///   playing then is quiet for the first of them.
+///   until the app is in front. To see both, a night goes to the default
+///   mode and back in its first seconds, and a sound playing then is quiet
+///   for one of them.
 /// - Where the microphone cannot be started again in the background, silence
 ///   plays until it is back or the app is in front, except in an
 ///   interruption (iOS): without either, iOS would suspend the app, and an
-///   alarm that rings from its process would not ring.
+///   alarm that rings from its process would not ring. The epochs go on
+///   with their movement meanwhile, as in an interruption; only those the
+///   process was suspended in are a gap.
 /// - What happened to the audio is told in the night log's `note` lines and
 ///   in the device's log (iOS, subsystem `forge_night_capture`).
 /// - When the night ends (stop, the 14-hour limit, or a start that

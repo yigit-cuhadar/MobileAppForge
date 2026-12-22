@@ -36,6 +36,21 @@ void main() {
     expect([for (final e in log.epochs) e.playing], [false, true]);
   });
 
+  test("only an epoch with the microphone and without the app's sounds has "
+      "the room's level", () {
+    NightEpoch epoch(double level, {bool playing = false}) => NightEpoch(
+      i: 0,
+      activity: 0,
+      moves: 0,
+      levelMean: level,
+      levelPeak: level,
+      playing: playing,
+    );
+    expect(epoch(-62.4).roomLevel, -62.4);
+    expect(epoch(-62.4, playing: true).roomLevel, isNull);
+    expect(epoch(-120).roomLevel, isNull);
+  });
+
   test('reads every line type', () {
     final log = _parse([_start, _epoch0, _epoch1, _gap, _snore, _noise, _end]);
     expect(log.startedAt, DateTime.utc(2026, 12, 5, 20, 12, 4, 120));

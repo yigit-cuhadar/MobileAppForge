@@ -24,7 +24,7 @@ public enum Level {
 /// loudest one.
 public struct LevelAccumulator {
   private var sum = 0.0
-  private var count = 0
+  private(set) var count = 0
   private var peak = 0.0
 
   public init() {}

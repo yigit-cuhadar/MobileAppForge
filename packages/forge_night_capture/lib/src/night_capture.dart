@@ -50,7 +50,8 @@ final class CaptureStatus {
   /// Loud stretches cut so far (`sound` lines).
   final int sounds;
 
-  /// In an interruption (a call, another app's audio).
+  /// Without the microphone: in an interruption (a call, another app's
+  /// audio), or as it could not be started again.
   final bool paused;
 
   /// [NightCapture.listen] is on, so no night starts and nothing is

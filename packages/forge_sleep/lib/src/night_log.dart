@@ -42,7 +42,9 @@ import 'package:forge_core/forge_core.dart';
 ///      epochs.
 ///    - `levelMean`: the epoch's mean sound power in dBFS,
 ///      `10·log10(mean of each audio buffer's mean square)`; `levelPeak`: the
-///      highest single buffer's level in dBFS. Silence floors at -120.
+///      highest single buffer's level in dBFS. Silence floors at -120, which
+///      is also both of an epoch without the microphone, written for its
+///      movement (iOS).
 ///    - `"playing":true` only on an epoch in which the app played a sound of
 ///      its own, however briefly; other epochs have no such field. Its
 ///      levels hold that sound, and iOS measures them in another input mode,
@@ -51,16 +53,17 @@ import 'package:forge_core/forge_core.dart';
 ///      `note` lines tell.
 ///    - Written to disk every minute (two epochs per append), so a kill loses
 ///      at most a minute.
-/// 3. `gap`, when capture was paused (a phone call, another app taking the
-///    audio, the media services resetting), written when it resumes:
+/// 3. `gap`, epochs lost to a pause (a phone call, another app taking the
+///    audio, the media services resetting), on iOS only those the app was
+///    suspended in; written once epochs go on:
 ///    `{"type":"gap","fromI":120,"toI":131,"reason":"interruption"}` — epochs
 ///    `fromI` to `toI - 1` are missing.
 /// 4. `sound`, a loud stretch cut during the night, written when it closes:
 ///    `{"type":"sound","at":1229.5,"seconds":6.2,"peak":-31.2,"file":"night-20261205-231204-s0001.m4a"}`
 ///    - Cut by level alone: a buffer at least 15 dB above the noise floor
 ///      (the 10th percentile of the `levelMean` of the last 20 epochs not
-///      marked `playing`, on iOS of those in the same input mode, or
-///      -60 dBFS until 10 exist) is loud. A segment opens after 0.2 s of
+///      marked `playing`, on iOS of those above -120 in the same input mode,
+///      or -60 dBFS until 10 exist) is loud. A segment opens after 0.2 s of
 ///      loud audio and starts up to 1 s before it; it closes after 2 s
 ///      without loud audio or at 15 s, and if still loud then, the next one
 ///      starts at once. At most 2000 a night.
@@ -230,6 +233,10 @@ class NightEpoch extends Equatable {
   /// The app played a sound of its own in it, so its levels do not compare
   /// with the other epochs'.
   final bool playing;
+
+  /// [levelMean] where it is the room's: null while the app played or
+  /// without the microphone.
+  double? get roomLevel => playing || levelMean <= -120 ? null : levelMean;
 
   @override
   List<Object?> get props => [
