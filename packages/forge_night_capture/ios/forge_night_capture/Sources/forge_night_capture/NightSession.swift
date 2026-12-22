@@ -122,7 +122,8 @@ final class NightSession {
   /// Plays silence ([keepAlive]), and whether it did at the last try.
   private var keeper: AVAudioPlayer?
   private var kept: Bool?
-  /// [plan] waits for the app to be in front; logged once.
+  /// The mode wanted waits, for the app to be in front or, with no engine,
+  /// for iOS to take it; logged once.
   private var waiting = false
   /// The session as the night found it, for [releaseAudioSession].
   private var previousSession = FoundSession<SavedAudioSession>()
@@ -384,7 +385,14 @@ final class NightSession {
   private func playWithoutEngine() {
     let session = AVAudioSession.sharedInstance()
     guard plan.playing, !interrupted, session.mode != SessionMode.playback.audioMode else { return }
-    try? SharedSession().record(in: .playback)
+    do {
+      try SharedSession().record(in: .playback)
+      note("Audio session set to playback without the microphone")
+      waiting = false
+    } catch {
+      if !waiting { note("Audio session not changed to playback: \(error.localizedDescription)") }
+      waiting = true
+    }
   }
 
   /// Changes the mode under the running engine, which is not stopped for
