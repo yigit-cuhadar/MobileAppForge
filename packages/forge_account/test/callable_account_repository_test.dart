@@ -198,8 +198,8 @@ void main() {
       }
     });
 
-    test('an Apple code spent by the lost call means it went on to '
-        'delete', () async {
+    test('an Apple code spent by the lost call does not tell whether it '
+        'deleted', () async {
       final answers = [
         FunctionsError('unknown'),
         FunctionsError(
@@ -212,7 +212,15 @@ void main() {
           .thenAnswer((_) async => throw answers.removeAt(0));
       expect(
         (await repository.deleteAccount(appleCode: 'code-1')).failureOrNull,
-        isA<PartlyDeletedFailure>(),
+        isA<DeletionUnknownFailure>().having(
+          (f) => f.cause,
+          'cause',
+          isA<AppleNotRevokedFailure>().having(
+            (f) => f.codeUsed,
+            'codeUsed',
+            isTrue,
+          ),
+        ),
       );
       verify(() => callable.call<void>({'appleCode': 'code-1'})).called(2);
     });

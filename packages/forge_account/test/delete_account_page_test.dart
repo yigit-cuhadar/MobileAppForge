@@ -123,6 +123,61 @@ void main() {
     verify(() => delete.confirmPassword('secret')).called(1);
   });
 
+  for (final (begun, others) in [
+    (null, true),
+    (DeleteStatus.partlyDeleted, true),
+    (DeleteStatus.unknown, false),
+  ]) {
+    testWidgets('with Apple linked and $begun, the sign-in asked for '
+        '${others ? 'may be any' : "is Apple's alone"}', (tester) async {
+      await pump(
+        tester,
+        const AuthUser(
+          id: 'u1',
+          email: 'a@b.co',
+          signInMethods: {
+            SignInMethod.email,
+            SignInMethod.google,
+            SignInMethod.apple,
+          },
+        ),
+      );
+      await emit(
+        tester,
+        DeleteAccountState(DeleteStatus.needsSignIn, begun: begun),
+      );
+      await tester.pumpAndSettle();
+      final count = others ? findsOneWidget : findsNothing;
+      expect(find.byType(EditableText), count);
+      expect(find.text('Continue with Google'), count);
+      await tester.tap(find.text('Continue with Apple'));
+      await tester.pumpAndSettle();
+      verify(() => delete.confirmWithProvider(SocialProvider.apple)).called(1);
+    });
+  }
+
+  testWidgets('while nobody can tell, a user without Apple signs in as '
+      'before', (tester) async {
+    await pump(
+      tester,
+      const AuthUser(
+        id: 'u1',
+        email: 'a@b.co',
+        signInMethods: {SignInMethod.email, SignInMethod.google},
+      ),
+    );
+    await emit(
+      tester,
+      const DeleteAccountState(
+        DeleteStatus.needsSignIn,
+        begun: DeleteStatus.unknown,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(EditableText), findsOneWidget);
+    expect(find.text('Continue with Google'), findsOneWidget);
+  });
+
   testWidgets('a failure is named', (tester) async {
     await pump(tester, member);
     await emit(

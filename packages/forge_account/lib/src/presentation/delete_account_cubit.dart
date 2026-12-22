@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forge_auth/forge_auth.dart';
@@ -61,12 +63,27 @@ final class AppleRevokeFailure extends Failure {
 /// out or nothing deleted. Meanwhile the app should keep the user where
 /// they are: a page reacting to their vanished data could write it again.
 /// Nor should anything new be asked of Firestore, which the app may be
-/// ending to clear its offline copy.
-class DeletionUnderway extends ValueNotifier<bool> {
+/// ending to clear its offline copy. One per app: it also keeps the deletion
+/// for a page opened again before it ended.
+class DeletionUnderway extends ValueNotifier<bool> implements DeletionMemory {
   DeletionUnderway() : super(false);
+
+  @override
+  BegunDeletion? begun;
+
+  /// The attempt running now.
+  Future<Result<void>>? attempt;
+
+  /// [begun] as the page shows it.
+  DeleteStatus? get begunStatus => switch (begun) {
+    null => null,
+    (uid: _, dataGone: true, lostCode: _) => DeleteStatus.partlyDeleted,
+    _ => DeleteStatus.unknown,
+  };
 }
 
-/// One deletion, from the delete page.
+/// One deletion, from the delete page. Opened again before the deletion
+/// ended, it goes on with it where that is.
 class DeleteAccountCubit extends Cubit<DeleteAccountState> {
   DeleteAccountCubit({
     required this._getCurrentUser,
@@ -75,7 +92,16 @@ class DeleteAccountCubit extends Cubit<DeleteAccountState> {
     required this._reauthenticateWithProvider,
     required this._reauthenticateWithAppleCode,
     required this._underway,
-  }) : super(const DeleteAccountState(DeleteStatus.idle));
+  }) : super(
+         DeleteAccountState(
+           _underway.attempt != null
+               ? DeleteStatus.deleting
+               : _underway.begunStatus ?? DeleteStatus.idle,
+           begun: _underway.begunStatus,
+         ),
+       ) {
+    if (_underway.attempt case final attempt?) unawaited(_follow(attempt));
+  }
 
   final GetCurrentUser _getCurrentUser;
   final DeleteUserAccount _deleteAccount;
@@ -84,23 +110,19 @@ class DeleteAccountCubit extends Cubit<DeleteAccountState> {
   final ReauthenticateWithAppleCode _reauthenticateWithAppleCode;
   final DeletionUnderway _underway;
 
-  /// Whose deletion is begun and not finished ([DeleteAccountState.begun]).
-  String? _begunUid;
-
-  /// The Apple code of a call whose answer was lost: sent again, it is
-  /// refused if that call used it, and else still revokes the sign-in.
-  String? _lostCode;
-
-  /// Deletes, or tries again once a deletion is begun.
+  /// Deletes, or tries again once a deletion is begun; then with the Apple
+  /// code of a call whose answer was lost, which still revokes the sign-in
+  /// if that call never arrived.
   Future<void> delete() async {
     if (state.status case DeleteStatus.deleting || DeleteStatus.done) return;
     _emit(DeleteStatus.deleting);
-    await _delete(appleCode: _lostCode);
+    await _delete(appleCode: _underway.begun?.lostCode);
   }
 
-  /// [status] with what an attempt before left behind.
-  void _emit(DeleteStatus status, [Failure? failure]) =>
-      emit(DeleteAccountState(status, failure: failure, begun: state.begun));
+  /// [status] with what the attempts so far left behind.
+  void _emit(DeleteStatus status, [Failure? failure]) => emit(
+    DeleteAccountState(status, failure: failure, begun: _underway.begunStatus),
+  );
 
   /// Signs in again with Apple, then deletes, the server revoking the app's
   /// Apple sign-in with the fresh code first, which the App Store requires.
@@ -114,54 +136,41 @@ class DeleteAccountCubit extends Cubit<DeleteAccountState> {
       case Ok(:final value):
         await _delete(appleCode: value);
       case Err(failure: AuthFailure(code: cancelledCode)):
-        _emit(state.begun ?? DeleteStatus.idle);
+        _emit(_underway.begunStatus ?? DeleteStatus.idle);
       case Err(:final failure):
-        _emit(state.begun ?? DeleteStatus.failed, AppleRevokeFailure(failure));
+        _emit(
+          _underway.begunStatus ?? DeleteStatus.failed,
+          AppleRevokeFailure(failure),
+        );
     }
   }
 
-  Future<void> _delete({String? appleCode}) async {
-    final uid = _getCurrentUser()?.id;
-    if (_begunUid case final begun? when begun != uid) {
-      // Firebase ends the session itself once the account is gone, and the
-      // app may have started a guest since, whose data stays.
-      _underway.value = false;
-      return emit(const DeleteAccountState(DeleteStatus.done));
-    }
-    if (uid == null) {
-      return emit(
-        const DeleteAccountState(
-          DeleteStatus.failed,
-          failure: AuthFailure('nobody signed in'),
-        ),
-      );
-    }
+  Future<void> _delete({String? appleCode}) {
     _underway.value = true;
-    final failure = (await _deleteAccount((uid: uid, appleCode: appleCode)))
-        .failureOrNull;
-    final begun = switch (failure) {
-      null => null,
-      PartlyDeletedFailure() => DeleteStatus.partlyDeleted,
-      DeletionUnknownFailure() => DeleteStatus.unknown,
-      _ => state.begun,
-    };
-    _begunUid = begun == null ? null : uid;
-    if (failure is DeletionUnknownFailure) _lostCode = appleCode;
-    if (begun == DeleteStatus.partlyDeleted) _lostCode = null;
-    if (begun == null) _underway.value = false;
+    final attempt = _deleteAccount((
+      uid: _getCurrentUser()?.id,
+      appleCode: appleCode,
+    ));
+    _underway.attempt = attempt;
+    return _follow(attempt);
+  }
+
+  /// Shows how [attempt] ends; closed meanwhile, it still says so to the
+  /// app.
+  Future<void> _follow(Future<Result<void>> attempt) async {
+    final failure = (await attempt).failureOrNull;
+    _underway
+      ..attempt = null
+      ..value = _underway.begun != null;
     if (isClosed) return;
-    emit(switch (failure) {
-      null => const DeleteAccountState(DeleteStatus.done),
-      AuthFailure(code: recentLoginRequiredCode) => DeleteAccountState(
-        DeleteStatus.needsSignIn,
-        begun: begun,
-      ),
-      _ => DeleteAccountState(
-        begun ?? DeleteStatus.failed,
-        failure: failure,
-        begun: begun,
-      ),
-    });
+    switch (failure) {
+      case null:
+        _emit(DeleteStatus.done);
+      case AuthFailure(code: recentLoginRequiredCode):
+        _emit(DeleteStatus.needsSignIn);
+      default:
+        _emit(_underway.begunStatus ?? DeleteStatus.failed, failure);
+    }
   }
 
   /// Signs in again with [password], then deletes.
@@ -200,6 +209,6 @@ class DeleteAccountCubit extends Cubit<DeleteAccountState> {
   /// Back from the sign-in prompt without deleting.
   void cancel() {
     if (state.status != DeleteStatus.needsSignIn) return;
-    _emit(state.begun ?? DeleteStatus.idle);
+    _emit(_underway.begunStatus ?? DeleteStatus.idle);
   }
 }

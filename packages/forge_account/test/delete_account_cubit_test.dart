@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_account/forge_account.dart';
@@ -75,7 +77,13 @@ void main() {
 
   DeleteAccountCubit build() => DeleteAccountCubit(
     getCurrentUser: GetCurrentUser(auth),
-    deleteAccount: DeleteUserAccount(account, local, telemetry, events),
+    deleteAccount: DeleteUserAccount(
+      account,
+      local,
+      telemetry,
+      events,
+      underway,
+    ),
     reauthenticate: Reauthenticate(auth),
     reauthenticateWithProvider: ReauthenticateWithProvider(auth),
     reauthenticateWithAppleCode: ReauthenticateWithAppleCode(auth),
@@ -280,22 +288,123 @@ void main() {
   for (final next in [null, const AuthUser(id: 'g2', isAnonymous: true)]) {
     blocTest<DeleteAccountCubit, DeleteAccountState>(
       'once Firebase ended the session of the user being deleted, trying '
-      'again lets the app go on and deletes nobody else ($next)',
+      'again clears the device of them, lets the app go on and deletes '
+      'nobody else ($next)',
       setUp: () => failWith(const DeletionUnknownFailure()),
       build: build,
       act: (cubit) async {
         await cubit.delete();
         when(() => auth.currentUser).thenReturn(next);
+        when(() => local.clear(any())).thenAnswer((_) async {
+          expect(underway.value, isTrue);
+          return const Ok(null);
+        });
         await cubit.delete();
       },
       expect: () => [deleting, unknown, askingAgain, done],
       verify: (_) {
         verify(() => account.deleteAccount()).called(1);
         expect(underway.value, isFalse);
-        verifyNever(() => local.clear(any()));
+        verify(() => local.clear('u1')).called(1);
+        verify(() => events.accountDelete()).called(1);
+        verifyNever(() => account.signOut());
       },
     );
   }
+
+  group('the page opened again before the deletion ended', () {
+    /// The page left for another without asking, and opened again.
+    Future<DeleteAccountCubit> reopen(DeleteAccountCubit cubit) async {
+      await cubit.close();
+      final next = build();
+      addTearDown(next.close);
+      return next;
+    }
+
+    for (final (failure, begun, clears) in const [
+      (PartlyDeletedFailure(), DeleteStatus.partlyDeleted, 1),
+      (DeletionUnknownFailure(), DeleteStatus.unknown, 0),
+    ]) {
+      test('$begun: goes on with it, and an attempt that fails keeps the '
+          'user held', () async {
+        failWith(failure);
+        final first = build();
+        await first.delete();
+        final cubit = await reopen(first);
+        expect(cubit.state, after(begun, begun));
+
+        when(() => account.reachServer(any()))
+            .thenAnswer((_) async => const Err(NetworkFailure()));
+        failWith(const NetworkFailure());
+        await cubit.delete();
+        expect(cubit.state, after(begun, begun));
+        expect(underway.value, isTrue);
+        expect(writes, isNot(contains('release u1')));
+        verifyNever(() => account.signOut());
+        clears == 0
+            ? verifyNever(() => local.clear(any()))
+            : verify(() => local.clear('u1')).called(clears);
+
+        when(() => account.deleteAccount())
+            .thenAnswer((_) async => const Ok(null));
+        await cubit.delete();
+        expect(cubit.state, done);
+        expect(underway.value, isFalse);
+        verify(() => local.clear('u1')).called(1);
+        verify(() => account.signOut()).called(1);
+      });
+    }
+
+    test("sends the lost call's Apple code again", () async {
+      failWith(const DeletionUnknownFailure());
+      when(() => auth.reauthenticateWithAppleCode())
+          .thenAnswer((_) async => const Ok('code-1'));
+      final first = build();
+      await first.deleteWithApple();
+      final cubit = await reopen(first);
+      await cubit.delete();
+      verify(() => account.deleteAccount(appleCode: 'code-1')).called(2);
+    });
+
+    for (final (answer, status, held) in const [
+      (Ok<void>(null), DeleteStatus.done, false),
+      (Err<void>(NetworkFailure()), DeleteStatus.failed, false),
+      (Err<void>(PartlyDeletedFailure()), DeleteStatus.partlyDeleted, true),
+    ]) {
+      test('left while an attempt runs and not opened again, the app goes on '
+          'as that ends ($status)', () async {
+        final server = Completer<Result<void>>();
+        when(() => account.deleteAccount()).thenAnswer((_) => server.future);
+        final cubit = build();
+        final running = cubit.delete();
+        await pumpEventQueue();
+        await cubit.close();
+        expect(underway.value, isTrue);
+        server.complete(answer);
+        await running;
+        expect(underway.value, held);
+      });
+
+      test('while an attempt runs, shows how that ends and starts no other '
+          '($status)', () async {
+        final server = Completer<Result<void>>();
+        when(() => account.deleteAccount()).thenAnswer((_) => server.future);
+        final first = build();
+        final running = first.delete();
+        await pumpEventQueue();
+        final cubit = await reopen(first);
+        expect(cubit.state, deleting);
+        await cubit.delete();
+
+        server.complete(answer);
+        await running;
+        await pumpEventQueue();
+        expect(cubit.state.status, status);
+        expect(underway.value, held);
+        verify(() => account.deleteAccount()).called(1);
+      });
+    }
+  });
 
   blocTest<DeleteAccountCubit, DeleteAccountState>(
     'asks for the password when the sign-in is too old, then deletes',
@@ -516,7 +625,7 @@ void main() {
 
     blocTest<DeleteAccountCubit, DeleteAccountState>(
       "after a lost answer, trying again sends the lost call's code, then "
-      'none once that was used',
+      'none once that was used, which tells nothing',
       setUp: () {
         final answers = <Result<void>>[
           const Err(DeletionUnknownFailure()),
@@ -540,8 +649,8 @@ void main() {
         askingAgain,
         unknown,
         askingAgain,
-        partlyDeleted,
-        finishing,
+        unknown,
+        askingAgain,
         done,
       ],
       verify: (_) {

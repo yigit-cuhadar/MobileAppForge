@@ -10,9 +10,20 @@ typedef ConsentAnswer = ({String uid, bool consent});
 /// answered, which collects.
 typedef StoredConsentAnswer = ({String uid, bool? consent});
 
-/// Whose account to delete, and the Apple code to revoke their Apple
-/// sign-in with, if they have one.
-typedef AccountDeletion = ({String uid, String? appleCode});
+/// The signed-in user, null when nobody is, whose account to delete, and the
+/// Apple code to revoke their Apple sign-in with, if they have one.
+typedef AccountDeletion = ({String? uid, String? appleCode});
+
+/// A deletion begun and not known to be finished: whose, whether data is
+/// known to be gone, and, while it is not, the Apple code of the call whose
+/// answer was lost, unless Apple refused it as used.
+typedef BegunDeletion = ({String uid, bool dataGone, String? lostCode});
+
+/// Keeps the deletion begun while the app runs, whatever becomes of the page
+/// it was begun on.
+abstract interface class DeletionMemory {
+  abstract BegunDeletion? begun;
+}
 
 class WatchAnalyticsConsent {
   const WatchAnalyticsConsent(this._repository);
@@ -74,27 +85,35 @@ class ApplyAnalyticsConsent implements UseCase<void, StoredConsentAnswer> {
 /// recent sign-in, or fails with one of the two again, whatever refused it,
 /// for a refusal says nothing of the deletion begun before. A local
 /// leftover is logged, not reported: the account is gone.
+///
+/// Firebase ends the session of a deleted user itself, and the app may have
+/// started a guest since. Deleting again then clears the device of the user
+/// the deletion was begun for, if it was not yet, and asks the server
+/// nothing.
 class DeleteUserAccount implements UseCase<void, AccountDeletion> {
-  DeleteUserAccount(
+  const DeleteUserAccount(
     this._repository,
     this._local,
     this._telemetry,
     this._events,
+    this._memory,
   );
   final AccountRepository _repository;
   final LocalAccountData _local;
   final Telemetry _telemetry;
   final AccountEvents _events;
-
-  /// A deletion begun and not known to be finished: whose, whether data is
-  /// known to be gone, and, while it is not, the Apple code of the call
-  /// whose answer was lost.
-  ({String uid, bool dataGone, String? appleCode})? _begun;
+  final DeletionMemory _memory;
 
   @override
   Future<Result<void>> call(AccountDeletion params) async {
     final uid = params.uid;
-    final begun = _begun?.uid == uid ? _begun : null;
+    final begun = _memory.begun;
+    if (begun != null && begun.uid != uid) {
+      if (!begun.dataGone) await _clearDevice(begun.uid);
+      _memory.begun = null;
+      return const Ok(null);
+    }
+    if (uid == null) return const Err(AuthFailure('nobody signed in'));
     await _local.holdWrites(uid);
     // Once begun, only the server's answer leads on, so nothing is asked
     // before it.
@@ -104,47 +123,49 @@ class DeleteUserAccount implements UseCase<void, AccountDeletion> {
     final deleted = reached.isOk
         ? await _repository.deleteAccount(appleCode: params.appleCode)
         : reached;
-    final failure = _sinceBegun(begun, deleted.failureOrNull, params);
+    final failure = _sinceBegun(begun, deleted.failureOrNull);
     switch (failure) {
       case null:
         break;
       case PartlyDeletedFailure():
         // Cleared by the attempt that found the data gone.
         if (begun?.dataGone ?? false) return Err(failure);
-      case DeletionUnknownFailure():
-        _begun = (uid: uid, dataGone: false, appleCode: params.appleCode);
+      case DeletionUnknownFailure(:final cause):
+        final codeUsed = cause is AppleNotRevokedFailure && cause.codeUsed;
+        _memory.begun = (
+          uid: uid,
+          dataGone: false,
+          lostCode: codeUsed ? null : params.appleCode,
+        );
         return Err(failure);
       default:
         if (begun == null) await _local.releaseWrites(uid);
         return Err(failure);
     }
+    await _clearDevice(uid);
+    if (failure != null) {
+      _memory.begun = (uid: uid, dataGone: true, lostCode: null);
+      return Err(failure);
+    }
+    _logLeftover(await _repository.signOut());
+    _memory.begun = null;
+    return const Ok(null);
+  }
+
+  Future<void> _clearDevice(String uid) async {
     await _events.accountDelete();
     for (final cleanup in [_local.clear(uid), _telemetry.forget(uid)]) {
       _logLeftover(await cleanup);
     }
-    if (failure != null) {
-      _begun = (uid: uid, dataGone: true, appleCode: null);
-      return Err(failure);
-    }
-    _logLeftover(await _repository.signOut());
-    return const Ok(null);
   }
 
   /// What [failure] of this attempt leaves the deletion [begun] before at.
-  static Failure? _sinceBegun(
-    ({String uid, bool dataGone, String? appleCode})? begun,
-    Failure? failure,
-    AccountDeletion params,
-  ) {
+  static Failure? _sinceBegun(BegunDeletion? begun, Failure? failure) {
     if (failure == null || begun == null) return failure;
     return switch (failure) {
       PartlyDeletedFailure() ||
       AuthFailure(code: recentLoginRequiredCode) => failure,
       _ when begun.dataGone => PartlyDeletedFailure(failure.message, failure),
-      // The lost call spent its code, then went on to delete.
-      AppleNotRevokedFailure(codeUsed: true)
-          when params.appleCode == begun.appleCode =>
-        PartlyDeletedFailure(failure.message, failure),
       DeletionUnknownFailure() => failure,
       _ => DeletionUnknownFailure(failure.message, failure),
     };

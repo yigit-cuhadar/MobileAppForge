@@ -89,17 +89,15 @@ class CallableAccountRepository implements AccountRepository {
       try {
         await delete.call<void>(data);
       } on FirebaseFunctionsException catch (again) {
-        final message = again.message ?? again.code;
         throw switch (_mapError(again)) {
           final PartlyDeletedFailure partly => partly,
-          // Codes are single use: the lost call spent it, then went on to
-          // delete.
-          AppleNotRevokedFailure(codeUsed: true) => PartlyDeletedFailure(
-            message,
-            again,
+          // Any other refusal is about this call, not the lost one: an Apple
+          // code refused as used may have been spent on a revocation that
+          // failed.
+          final failure => DeletionUnknownFailure(
+            again.message ?? again.code,
+            failure ?? again,
           ),
-          // Any other refusal is about this call, not the lost one.
-          _ => DeletionUnknownFailure(message, again),
         };
       }
     }

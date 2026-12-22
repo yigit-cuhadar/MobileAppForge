@@ -190,6 +190,9 @@ class _DeleteAccountView extends StatelessWidget {
 
   /// Asks for the password, the linked providers, or both. A user with
   /// neither known is asked for the password, as before sign-in methods.
+  /// While nobody can tell whether the account is deleted, one with Apple
+  /// linked is asked for Apple only: any other sign-in would delete it
+  /// without revoking Apple's (App Store rule).
   Future<void> _askSignIn(
     BuildContext context,
     DeleteAccountState state,
@@ -197,16 +200,21 @@ class _DeleteAccountView extends StatelessWidget {
     final cubit = context.read<DeleteAccountCubit>();
     final methods =
         context.read<AuthCubit>().user?.signInMethods ?? const <SignInMethod>{};
+    final apple = methods.contains(SignInMethod.apple);
+    final onlyApple = apple && state.begun == DeleteStatus.unknown;
     final providers = {
-      if (methods.contains(SignInMethod.google)) SocialProvider.google,
-      if (methods.contains(SignInMethod.apple)) SocialProvider.apple,
+      if (methods.contains(SignInMethod.google) && !onlyApple)
+        SocialProvider.google,
+      if (apple) SocialProvider.apple,
     };
     // A String is a password, a SocialProvider a provider to sign in with.
     final answer = await showForgeDialog<Object>(
       context: context,
       builder: (context) => _SignInDialog(
         strings: strings,
-        password: methods.contains(SignInMethod.email) || providers.isEmpty,
+        password:
+            (methods.contains(SignInMethod.email) && !onlyApple) ||
+            providers.isEmpty,
         providers: providers,
         error: switch (state) {
           DeleteAccountState(failure: null) => null,

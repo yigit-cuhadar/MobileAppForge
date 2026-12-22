@@ -128,7 +128,13 @@ void main() {
     });
     final deletion = DeleteAccountCubit(
       getCurrentUser: GetCurrentUser(auth),
-      deleteAccount: DeleteUserAccount(account, local, telemetry, events),
+      deleteAccount: DeleteUserAccount(
+        account,
+        local,
+        telemetry,
+        events,
+        underway,
+      ),
       reauthenticate: Reauthenticate(auth),
       reauthenticateWithProvider: ReauthenticateWithProvider(auth),
       reauthenticateWithAppleCode: ReauthenticateWithAppleCode(auth),

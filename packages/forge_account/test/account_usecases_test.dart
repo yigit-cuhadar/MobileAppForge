@@ -16,8 +16,10 @@ void main() {
   late MockLocalAccountData local;
   late MockTelemetry telemetry;
   late MockAccountEvents events;
+  late DeletionUnderway memory;
 
   setUp(() {
+    memory = DeletionUnderway();
     account = MockAccountRepository();
     local = MockLocalAccountData();
     telemetry = MockTelemetry();
@@ -35,7 +37,7 @@ void main() {
 
   group('DeleteUserAccount', () {
     DeleteUserAccount delete() =>
-        DeleteUserAccount(account, local, telemetry, events);
+        DeleteUserAccount(account, local, telemetry, events, memory);
 
     setUp(
       () =>
@@ -182,20 +184,70 @@ void main() {
         verifyNever(() => local.releaseWrites(any()));
       });
 
-      test('only the lost call\'s own code refused as used says that it '
-          'deleted', () async {
-        answers = const [
-          Err(DeletionUnknownFailure()),
-          Err(AppleNotRevokedFailure('used', null, true)),
-          Err(AppleNotRevokedFailure('used', null, true)),
-        ].toList();
-        expect(await attempt('code-1'), isA<DeletionUnknownFailure>());
-        expect(await attempt('code-2'), isA<DeletionUnknownFailure>());
+      test('the lost call\'s Apple code is kept until Apple refuses it as '
+          'used, which does not say that it deleted', () async {
+        const used = AppleNotRevokedFailure('used', null, true);
+        for (final refusal in const [
+          used,
+          // As the repository says it of its own second call.
+          DeletionUnknownFailure('lost', used),
+        ]) {
+          answers = [
+            const Err(DeletionUnknownFailure()),
+            const Err(DeletionUnknownFailure()),
+            Err(refusal),
+          ];
+          for (final code in ['code-1', 'code-1', null]) {
+            expect(await attempt('code-1'), isA<DeletionUnknownFailure>());
+            expect(memory.begun, (uid: 'u1', dataGone: false, lostCode: code));
+          }
+        }
         verifyNever(() => local.clear(any()));
-        expect(await attempt('code-2'), isA<PartlyDeletedFailure>());
-        verify(() => local.clear('u1')).called(1);
+        verifyNever(() => local.releaseWrites(any()));
       });
     });
+
+    for (final next in [null, 'guest']) {
+      group('once Firebase ended the session itself (now: $next)', () {
+        Future<Failure?> begin(Failure failure) async {
+          when(() => account.deleteAccount())
+              .thenAnswer((_) async => Err(failure));
+          return (await delete()((uid: 'u1', appleCode: null))).failureOrNull;
+        }
+
+        test('a deletion nobody could tell of clears the device of its user, '
+            'and asks and signs out nobody else', () async {
+          expect(
+            await begin(const DeletionUnknownFailure()),
+            isA<DeletionUnknownFailure>(),
+          );
+          verifyNever(() => local.clear(any()));
+          expect((await delete()((uid: next, appleCode: null))).isOk, isTrue);
+          verifyInOrder([
+            () => events.accountDelete(),
+            () => local.clear('u1'),
+            () => telemetry.forget('u1'),
+          ]);
+          expect(memory.begun, isNull);
+          verify(() => account.deleteAccount()).called(1);
+          verifyNever(() => account.signOut());
+          verify(() => local.holdWrites(any())).called(1);
+          verifyNoMoreInteractions(local);
+        });
+
+        test('one whose data was known to be gone has cleared it', () async {
+          expect(
+            await begin(const PartlyDeletedFailure()),
+            isA<PartlyDeletedFailure>(),
+          );
+          expect((await delete()((uid: next, appleCode: null))).isOk, isTrue);
+          expect(memory.begun, isNull);
+          verify(() => local.clear('u1')).called(1);
+          verify(() => events.accountDelete()).called(1);
+          verifyNever(() => account.signOut());
+        });
+      });
+    }
 
     test('a local leftover does not undo a done deletion', () async {
       when(() => local.clear(any()))

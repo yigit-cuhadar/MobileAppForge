@@ -43,8 +43,7 @@ final class AppleNotRevokedFailure extends Failure {
     this.codeUsed = false,
   ]) : super(cause: cause);
 
-  /// Apple refused the code itself: used before, or expired. Of a code sent
-  /// in a call whose answer was lost, it says that call got past Apple.
+  /// Apple refused the code itself: used before, or expired.
   final bool codeUsed;
 }
 
