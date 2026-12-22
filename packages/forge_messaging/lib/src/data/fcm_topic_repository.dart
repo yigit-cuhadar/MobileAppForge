@@ -44,8 +44,18 @@ class FcmTopicRepository implements TopicRepository {
   final SharedPreferencesAsync _preferences;
   var _listening = false;
 
+  /// The follow before, ended either way: each reads and writes the kept
+  /// topics, and the last one asked for must be the last one done.
+  Future<void> _before = Future.value();
+
   @override
-  Future<Result<bool>> follow(String language, {String? segment}) =>
+  Future<Result<bool>> follow(String language, {String? segment}) {
+    final followed = _before.then((_) => _follow(language, segment));
+    _before = followed.then((_) {}, onError: (Object _) {});
+    return followed;
+  }
+
+  Future<Result<bool>> _follow(String language, String? segment) =>
       guard(() async {
         await _listen();
         // Off in the native config, so devices that never allow

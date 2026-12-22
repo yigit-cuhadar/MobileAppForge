@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -222,6 +223,57 @@ void main() {
         .thenThrow(Exception('no Play services'));
 
     expect((await repository.follow('en')).isOk, isFalse);
+  });
+
+  test('follows called at once take their turns: the last one stands, on the '
+      'device too', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    for (var seed = 0; seed < 50; seed++) {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      final random = Random(seed);
+      final subscribed = <String>{};
+      Future<void> answer(void Function() change) async {
+        for (var wait = random.nextInt(8); wait > 0; wait--) {
+          await Future<void>.value();
+        }
+        change();
+      }
+
+      when(() => messaging.subscribeToTopic(any())).thenAnswer((call) {
+        final topic = call.positionalArguments.single as String;
+        return answer(() => subscribed.add(topic));
+      });
+      when(() => messaging.unsubscribeFromTopic(any())).thenAnswer((call) {
+        final topic = call.positionalArguments.single as String;
+        return answer(() => subscribed.remove(topic));
+      });
+      final repository = build();
+      await repository.follow('en', segment: 'free');
+
+      await Future.wait([
+        repository.follow('en', segment: 'paid'),
+        repository.follow('de', segment: 'free'),
+        repository.follow('de', segment: 'paid'),
+      ]);
+      expect(subscribed, {'news_de', 'news_de_paid'}, reason: 'seed $seed');
+
+      await build().follow('en', segment: 'free');
+      expect(subscribed, {'news_en', 'news_en_free'}, reason: 'seed $seed');
+    }
+  });
+
+  test('a failed follow does not hold up the ones waiting for it', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    when(() => messaging.subscribeToTopic('news_en'))
+        .thenThrow(Exception('offline'));
+
+    final results = await Future.wait([
+      repository.follow('en'),
+      repository.follow('de'),
+    ]);
+
+    expect(results.map((result) => result.isOk), [false, true]);
   });
 
   test('shows a message arriving in front of the app', () async {
