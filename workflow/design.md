@@ -42,15 +42,18 @@ nothing is drawn for them.
   columns; nothing is clipped.
 - Different states or aspects get separate rows, never rival bundles.
 - `tools/canvas.py build <page>` puts the shared look and the picking bar
-  into the page and fails on a row without a code or without exactly one
-  recommendation; never write either by hand.
+  into the page and fails on a row without a code, without two options or
+  without exactly one recommendation. Its opening text shows the page's
+  markup. Never write the look or the bar by hand.
 - The Architect opens the page for the owner and asks for its line. The owner
   taps a drawing in each row, adds a note where wanted, and one button copies
-  the answers as one line (`AB1 B · AB2 A "note"`) to paste into the chat;
-  the same line typed by hand counts. A row the line leaves out is still
+  the answers as one line (`AB1 B · AB2 A "note"`) to paste into the chat.
+  The same line typed by hand counts too. A row the line leaves out is still
   open: ask it again, never assume the recommendation.
-- `tools/canvas.py pick <page> '<line>'` marks the picks on the page. An
-  answer that adds something new becomes a new drawn row before it is built.
+- `tools/canvas.py pick <page> "<line>"` marks the picks on the page, so it
+  shows them when opened later; put the line in single quotes when a note has
+  double ones. An answer that adds something new becomes a new drawn row
+  before it is built.
 - `apps/<name>/design/decisions.md` gets one row per batch: topic, the picks
   in a few words, the canvas file's path; a pick that a later one
   replaces leaves the row.
