@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 
 import { HttpsError } from "firebase-functions/v2/https";
 
@@ -141,6 +142,9 @@ function fakeDeps(
       return plan;
     },
     delete: async (uid) => void stored.delete(uid),
+    async deleteIfStill(uid, written) {
+      if (isDeepStrictEqual(stored.get(uid), written)) stored.delete(uid);
+    },
     record: async () => {},
   };
   const deps: UsersDeps = {
@@ -582,6 +586,27 @@ describe("syncPremium", () => {
       });
       assert.equal(stored.has("u1"), old !== undefined);
     }
+  });
+
+  test("Auth failing after the write keeps what the webhook wrote since", async () => {
+    const { deps, stored } = fakeDeps([user("u1")]);
+    const bought: StoredEntitlement = {
+      premium: true,
+      expiresAtMs: now + 365 * day,
+      productId: "yearly",
+      readAtMs: now + 1000,
+      lastEventMs: now + 500,
+      lastEventIds: ["bought"],
+    };
+    deps.entitlements.userExists = async () => {
+      assert.equal(stored.has("u1"), true);
+      stored.set("u1", bought);
+      throw new Error("auth down");
+    };
+    await assert.rejects(syncPremium(caller(), { uid: "u1" }, deps), {
+      message: "auth down",
+    });
+    assert.deepEqual(stored.get("u1"), bought);
   });
 
   test("refuses an unknown user; RevenueCat failing writes nothing", async () => {

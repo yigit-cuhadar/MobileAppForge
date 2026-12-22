@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 
 import { Auth, getAuth } from "firebase-admin/auth";
 import {
@@ -86,8 +87,9 @@ export const Reason = {
   /** An event already applied, delivered again. */
   duplicate: "duplicate",
   /**
-   * RevenueCat grants no Premium and none was stored: nothing written, so
-   * a guest without Premium stays one the guest cleanup deletes.
+   * RevenueCat grants no Premium, none was stored and the event did not end
+   * any: nothing written, so a guest who never had Premium stays one the
+   * guest cleanup deletes.
    */
   noPremium: "no-premium",
   /** A transfer with nothing known to move. */
@@ -192,6 +194,8 @@ export interface EntitlementStore {
   ): Promise<Plan>;
   /** Deletes `entitlements/{uid}`; nothing to delete is fine. */
   delete(uid: string): Promise<void>;
+  /** Deletes `entitlements/{uid}` only while it is still [written]. */
+  deleteIfStill(uid: string, written: StoredEntitlement): Promise<void>;
   /** Sets `revenueEvents/{id}`; a redelivery writes the same again. */
   record(id: string, record: RevenueEventRecord): Promise<void>;
 }
@@ -298,6 +302,10 @@ export function parseEvent(body: unknown): RevenueCatEvent | null {
 const isRefund = (event: RevenueCatEvent) =>
   event.type === "CANCELLATION" && event.cancelReason === REFUND;
 
+/** Whether [event] ends the Premium of the product it is about. */
+const endsPremium = (event: RevenueCatEvent) =>
+  event.type === "EXPIRATION" || isRefund(event);
+
 const billingProblemOf = (
   event: RevenueCatEvent,
 ): BillingProblem | undefined =>
@@ -385,8 +393,7 @@ export function outcomeOf(
   const { type, timestampMs, expirationMs } = event;
   const productId = event.store === PROMOTIONAL ? undefined : event.productId;
   const until = premiumUntil(stored);
-  const revokes = type === "EXPIRATION" || isRefund(event);
-  if (revokes) {
+  if (endsPremium(event)) {
     const otherProduct =
       stored?.productId !== undefined &&
       event.productId !== undefined &&
@@ -542,11 +549,13 @@ const newerThanRead = (stored: StoredEntitlement, readAtMs: number) =>
 /**
  * What RevenueCat's customers, as [read], write by uid: each customer's
  * Premium as it is ([customerPremium]), whatever was stored or the event
- * says, ending at [atMs] when it ended; nothing for a customer without
- * Premium and without a record. A read that took long keeps the newer
- * state stored meanwhile ([newerThanRead]). Every change at RevenueCat
- * sends an event, whose read begins after it, so the latest begun has it.
- * [event], when one led to the read, is noted as applied.
+ * says, ending at [atMs] when it ended. A customer without Premium and
+ * without a record gets one only from an [event] that ends Premium, so that
+ * a purchase read before it, and written after, finds a newer state. A read
+ * that took long keeps the newer state stored meanwhile ([newerThanRead]).
+ * Every change at RevenueCat sends an event, whose read begins after it, so
+ * the latest begun has it. [event], when one led to the read, is noted as
+ * applied.
  */
 export function planSync(
   read: CustomersRead,
@@ -563,8 +572,8 @@ export function planSync(
     } else {
       state = { ...customerPremium(customer, atMs), readAtMs: read.atMs };
       if (!state.premium) {
-        if (!before) continue;
-        state.expiresAtMs = Math.min(before.expiresAtMs, atMs);
+        if (!before && !(event && endsPremium(event))) continue;
+        state.expiresAtMs = Math.min(before?.expiresAtMs ?? atMs, atMs);
       }
     }
     let order = {
@@ -904,6 +913,14 @@ export const firebaseEntitlementStore = (
     async delete(uid) {
       await entitlements.doc(uid).delete();
     },
+    deleteIfStill: (uid, written) =>
+      db.runTransaction(async (transaction) => {
+        const ref = entitlements.doc(uid);
+        const data = (await transaction.get(ref)).data();
+        if (data !== undefined && isDeepStrictEqual(toStored(data), written)) {
+          transaction.delete(ref);
+        }
+      }),
     async record(id, record) {
       await db.collection(data.revenueEvents).doc(id).set(record);
     },

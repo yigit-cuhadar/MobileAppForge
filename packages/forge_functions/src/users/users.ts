@@ -396,9 +396,10 @@ const writeSynced = async (
     exists = await deps.entitlements.userExists(uid);
   } catch (error) {
     // The user may be gone, and a record made only now would stay behind. One
-    // that was there before stays: the deletion has yet to delete it, and
-    // without a deletion it may be a payer's.
-    if (isNew) await deps.entitlements.delete(uid);
+    // that was there before, or that the webhook wrote since, stays: the
+    // deletion has yet to delete it, and without a deletion it may be a
+    // payer's.
+    if (isNew) await deps.entitlements.deleteIfStill(uid, written);
     throw error;
   }
   if (!exists) {

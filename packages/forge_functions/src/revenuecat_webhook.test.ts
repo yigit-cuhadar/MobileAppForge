@@ -77,6 +77,9 @@ function fakeStore(
       deleted.push(uid);
       docs.delete(uid);
     },
+    async deleteIfStill() {
+      assert.fail("the panel's, not the webhook's");
+    },
     async record(id, record) {
       if (options.failing === "record") throw new Error("write failed");
       records.set(id, record);
@@ -993,12 +996,57 @@ describe("with RevenueCat's customer", () => {
 
   test("no Premium and no record writes nothing", async () => {
     const fake = fakeStore();
-    await expect200With(
-      fake,
-      customersOf({}),
-      samples.EXPIRATION,
-      Reason.noPremium,
-    );
+    await expect200With(fake, customersOf({}), purchase, Reason.noPremium);
+    assert.equal(fake.docs.size, 0);
+  });
+
+  for (const [name, changes] of [
+    ["refund", { type: "CANCELLATION", cancel_reason: "CUSTOMER_SUPPORT" }],
+    ["expiration", { type: "EXPIRATION" }],
+  ] as const) {
+    test(`${name}: read before the older purchase's read is written, it still ends Premium`, async (t) => {
+      const start = readAt;
+      t.mock.timers.enable({ apis: ["Date"], now: start });
+      const fake = fakeStore();
+      const ended = event(purchase, {
+        ...changes,
+        id: "ended",
+        event_timestamp_ms: start + 1000,
+      });
+      const ends: StoredEntitlement = {
+        premium: false,
+        expiresAtMs: start + 1000,
+        readAtMs: start + 2000,
+        lastEventMs: start + 1000,
+        lastEventIds: ["ended"],
+      };
+      // The purchase's read has its answer when the Premium ends, and is
+      // written only after that.
+      const slow: CustomerSource = {
+        async customer() {
+          t.mock.timers.setTime(start + 2000);
+          await expect200With(fake, customersOf({}), ended, Reason.applied);
+          assert.deepEqual(doc(fake), ends);
+          return premiumCustomer;
+        },
+      };
+      await expect200With(
+        fake,
+        slow,
+        event(purchase, { id: "bought", event_timestamp_ms: start - 1000 }),
+        Reason.applied,
+      );
+      assert.deepEqual(doc(fake), ends);
+    });
+  }
+
+  test("a cancellation that is no refund writes nothing without Premium and a record", async () => {
+    const fake = fakeStore();
+    const cancelled = event(purchase, {
+      type: "CANCELLATION",
+      cancel_reason: "UNSUBSCRIBE",
+    });
+    await expect200With(fake, customersOf({}), cancelled, Reason.noPremium);
     assert.equal(fake.docs.size, 0);
   });
 
