@@ -53,4 +53,11 @@ if [ -d macos ]; then
   perl -pi -e 's/find \\"\$BUILD_DIR\\" \\"\$\{DERIVED_DATA_PATH\}\\"/find \\"\$BUILD_DIR\\" \\"\$BUILD_DIR\/..\/..\\" \\"\$\{DERIVED_DATA_PATH\}\\"/' \
     macos/Runner.xcodeproj/project.pbxproj
 fi
+# Flutter keeps the Swift packages in build/ios/SourcePackages, which the
+# phase does not find from an archive, whose BUILD_DIR is in DerivedData.
+perl -0777 -pi -e '
+  my $run = q(\"$SRCROOT/../build/ios/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run\");
+  /\Q$run\E/ or s/(?=elif \[ -n \\"\$BUILD_DIR\\" \])/elif [ -f $run ]; then\\n  # Swift Package Manager checkouts Flutter resolves for the app, which an\\n  # archive\x27s \\"\$BUILD_DIR\\" does not point at.\\n  PATH_TO_CRASHLYTICS_UPLOAD_SCRIPT=$run\\n/
+    or die "flutterfire wrote another Crashlytics phase: make it find $run in $ARGV, then update this patch\n"' \
+  ios/Runner.xcodeproj/project.pbxproj
 echo "Firebase ready: $base-dev, $base-prod"
