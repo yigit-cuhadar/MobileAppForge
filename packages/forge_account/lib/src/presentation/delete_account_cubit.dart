@@ -148,20 +148,28 @@ class DeleteAccountCubit extends Cubit<DeleteAccountState> {
     }
   }
 
-  Future<void> _delete({String? appleCode}) {
+  Future<void> _delete({String? appleCode}) async {
+    final user = _getCurrentUser();
+    if (_underway.begun case final begun?
+        when user != null && !user.isAnonymous && user.id != begun.uid) {
+      // They left the page and signed in to another account, which has no
+      // part in the deletion begun.
+      _underway
+        ..begun = null
+        ..value = false;
+      return _emit(DeleteStatus.idle);
+    }
     _underway.value = true;
-    final attempt = _deleteAccount((
-      uid: _getCurrentUser()?.id,
-      appleCode: appleCode,
-    ));
+    final attempt = _deleteAccount((uid: user?.id, appleCode: appleCode));
     _underway.attempt = attempt;
-    return _follow(attempt);
+    await _follow(attempt);
   }
 
-  /// Shows how [attempt] ends; closed meanwhile, it still says so to the
-  /// app.
+  /// Shows how [attempt] ends, failed if the app's own part in it throws;
+  /// closed meanwhile, it still says so to the app.
   Future<void> _follow(Future<Result<void>> attempt) async {
-    final failure = (await attempt).failureOrNull;
+    final failure = (await guard(() => attempt))
+        .fold((result) => result.failureOrNull, (thrown) => thrown);
     _underway
       ..attempt = null
       ..value = _underway.begun != null;

@@ -235,8 +235,8 @@ void main() {
           return (await delete()((uid: 'u1', appleCode: null))).failureOrNull;
         }
 
-        test('a deletion nobody could tell of clears the device of its user, '
-            'and asks and signs out nobody else', () async {
+        test('a deletion nobody could tell of clears the device of its user '
+            'and asks nothing, then a guest makes way for a new one', () async {
           expect(
             await begin(const DeletionUnknownFailure()),
             isA<DeletionUnknownFailure>(),
@@ -247,10 +247,11 @@ void main() {
             () => events.accountDelete(),
             () => local.clear('u1'),
             () => telemetry.forget('u1'),
+            if (next != null) () => account.signOut(),
           ]);
           expect(memory.begun, isNull);
           verify(() => account.deleteAccount()).called(1);
-          verifyNever(() => account.signOut());
+          if (next == null) verifyNever(() => account.signOut());
           verify(() => local.holdWrites(any())).called(1);
           verifyNoMoreInteractions(local);
         });

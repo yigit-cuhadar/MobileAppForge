@@ -289,8 +289,8 @@ void main() {
   for (final next in [null, const AuthUser(id: 'g2', isAnonymous: true)]) {
     blocTest<DeleteAccountCubit, DeleteAccountState>(
       'once Firebase ended the session of the user being deleted, trying '
-      'again clears the device of them, lets the app go on and deletes '
-      'nobody else ($next)',
+      'again clears the device of them, lets the app start anew and '
+      'deletes nobody else ($next)',
       setUp: () => failWith(const DeletionUnknownFailure()),
       build: build,
       act: (cubit) async {
@@ -308,10 +308,89 @@ void main() {
         expect(underway.value, isFalse);
         verify(() => local.clear('u1')).called(1);
         verify(() => events.accountDelete()).called(1);
-        verifyNever(() => account.signOut());
+        next == null
+            ? verifyNever(() => account.signOut())
+            : verify(() => account.signOut()).called(1);
       },
     );
   }
+
+  for (final (failure, begun, cleared) in const [
+    (DeletionUnknownFailure(), DeleteStatus.unknown, 0),
+    (PartlyDeletedFailure(), DeleteStatus.partlyDeleted, 1),
+  ]) {
+    test('$begun: signed in to another account since, trying again leaves '
+        'that alone and gives them their own page', () async {
+      failWith(failure);
+      final cubit = build();
+      addTearDown(cubit.close);
+      await cubit.delete();
+      expect(cubit.state, after(begun, begun));
+      verify(() => account.deleteAccount()).called(1);
+      cleared == 0
+          ? verifyNever(() => local.clear(any()))
+          : verify(() => local.clear('u1')).called(cleared);
+
+      when(() => auth.currentUser)
+          .thenReturn(const AuthUser(id: 'u2', email: 'c@d.co'));
+      await cubit.delete();
+      expect(cubit.state, const DeleteAccountState(DeleteStatus.idle));
+      expect(underway.value, isFalse);
+      verifyNever(() => account.deleteAccount());
+      verifyNever(() => local.clear(any()));
+      verifyNever(() => account.signOut());
+
+      // Then a deletion of their own.
+      failWith(const NetworkFailure());
+      await cubit.delete();
+      expect(cubit.state.status, DeleteStatus.failed);
+      expect(cubit.state.canLeave, isTrue);
+      expect(writes, ['hold u1', 'hold u2', 'release u2']);
+    });
+  }
+
+  group("an attempt in which the app's own part throws", () {
+    late DeleteAccountCubit cubit;
+    setUp(() => cubit = build());
+    tearDown(() => cubit.close());
+
+    /// Neither the app nor a page opened again waits for it.
+    Future<void> expectForgotten(DeleteStatus status) async {
+      expect(cubit.state.status, status);
+      final again = build();
+      addTearDown(again.close);
+      expect(again.state.status, isNot(DeleteStatus.deleting));
+    }
+
+    test('before the server is asked, or once it refused, fails', () async {
+      when(() => local.holdWrites(any())).thenThrow(StateError('hold'));
+      await cubit.delete();
+      await expectForgotten(DeleteStatus.failed);
+      expect(underway.value, isFalse);
+      verifyNever(() => account.deleteAccount());
+
+      when(() => local.holdWrites(any())).thenAnswer((_) async {});
+      when(() => local.releaseWrites(any())).thenThrow(StateError('release'));
+      failWith(const NetworkFailure());
+      await cubit.delete();
+      await expectForgotten(DeleteStatus.failed);
+      expect(underway.value, isFalse);
+    });
+
+    test('after the server deleted the account, is to be finished', () async {
+      when(() => local.clear(any())).thenThrow(StateError('clear'));
+      await cubit.delete();
+      await expectForgotten(DeleteStatus.partlyDeleted);
+      expect(underway.value, isTrue);
+      verifyNever(() => account.signOut());
+
+      when(() => local.clear(any())).thenAnswer((_) async => const Ok(null));
+      await cubit.delete();
+      expect(cubit.state, done);
+      expect(underway.value, isFalse);
+      verify(() => account.signOut()).called(1);
+    });
+  });
 
   group('the page opened again before the deletion ended', () {
     /// The page left for another without asking, and opened again.

@@ -92,7 +92,8 @@ class ApplyAnalyticsConsent implements UseCase<void, StoredConsentAnswer> {
 /// Firebase ends the session of a deleted user itself, and the app may have
 /// started a guest since. Deleting again then clears the device of the user
 /// the deletion was begun for, if it was not yet, and asks the server
-/// nothing.
+/// nothing. The guest is signed out after it, as clearing may take what they
+/// have here too, and the app starts anew on a change of user.
 class DeleteUserAccount implements UseCase<void, AccountDeletion> {
   const DeleteUserAccount(
     this._repository,
@@ -112,7 +113,10 @@ class DeleteUserAccount implements UseCase<void, AccountDeletion> {
     final uid = params.uid;
     final begun = _memory.begun;
     if (begun != null && begun.uid != uid) {
-      if (!begun.dataGone) await _clearDevice(begun.uid);
+      if (!begun.dataGone) {
+        await _clearDevice(begun.uid);
+        if (uid != null) _logLeftover(await _repository.signOut());
+      }
       _memory.begun = null;
       return const Ok(null);
     }
@@ -140,11 +144,10 @@ class DeleteUserAccount implements UseCase<void, AccountDeletion> {
         if (begun == null) await _local.releaseWrites(uid);
         return Err(failure);
     }
+    // Before the app's own clean-up, which may throw.
+    _memory.begun = (uid: uid, dataGone: true, lostCode: null);
     await _clearDevice(uid);
-    if (failure != null) {
-      _memory.begun = (uid: uid, dataGone: true, lostCode: null);
-      return Err(failure);
-    }
+    if (failure != null) return Err(failure);
     _logLeftover(await _repository.signOut());
     _memory.begun = null;
     return const Ok(null);
