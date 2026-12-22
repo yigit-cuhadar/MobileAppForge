@@ -52,8 +52,9 @@ nothing is drawn for them.
   open: ask it again, never assume the recommendation.
 - `tools/canvas.py pick <page> "<line>"` marks the picks on the page, so it
   shows them when opened later; put the line in single quotes when a note has
-  double ones. An answer that adds something new becomes a new drawn row
-  before it is built.
+  double ones, and write an apostrophe inside them as `'\''` (`GP5'\''deki`).
+  An answer that adds something new becomes a new drawn row before it is
+  built.
 - `apps/<name>/design/decisions.md` gets one row per batch: topic, the picks
   in a few words, the canvas file's path; a pick that a later one
   replaces leaves the row.
@@ -75,4 +76,5 @@ of older drawings: nobody updates them.
 `widgetbook/` is the catalog of the `forge_ui` components: each has use cases
 for the forms and states it has (`@UseCase` functions,
 widgetbook_generator). Run it on the web (`flutter run -d chrome` in the
-folder); CI generates and builds it. Apps have none.
+folder); CI generates and builds it. New apps get none; one that still has
+its own keeps it green in CI until it is removed.

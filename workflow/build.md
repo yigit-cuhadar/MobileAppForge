@@ -85,8 +85,8 @@ PR. For each feature:
 3. **Implementer** — on branch `feat/<feature>`: domain → data → presentation
    as picked → module → route → security rules → tests; where the app has a
    screen walk, the new screens into its `_screens`; the feature ticked in
-   `SPEC.md`. Open the PR with auto-merge off and bring CI to green
-   (`AGENTS.md` › Git).
+   `SPEC.md`. Open the PR and bring CI to green (`AGENTS.md` › Git), with
+   auto-merge off when a review follows and on when none does.
 4. **Reviewer** — review the diff: layer boundaries, failure handling, rules
    that match the data model, tests that would catch a real regression, no
    dead or speculative code. Implementer fixes; repeat until clean. Only
@@ -97,7 +97,7 @@ PR. For each feature:
    empty states included. A defect goes back to the Implementer, then the
    Tester checks again. Every other feature waits for its group's device
    check.
-6. Turn auto-merge on.
+6. The Architect turns auto-merge on.
 
 After each feature group the Tester pulls the app's `main`, builds it
 once in that checkout and exercises every feature of the group on the
@@ -137,8 +137,11 @@ Open a PR to this repo. Its description says what changed and, under
 "## Upgrade", every change an app must make, with its steps. Once it merges,
 the Release workflow tags the next version with that description as its
 notes; nobody tags by hand. CI checks the package and all that depend on it
-(`tools/check.sh`), but for `forge_sound_training`'s export tests, which run
-only on a Mac: run that package's whole check here.
+(`tools/check.sh`), with two gaps to close on this Mac by running
+`tools/check.sh <package>`: `forge_sound_training`, whose export tests run
+only on a Mac, and `forge_alarm` or `forge_night_capture` after a change
+under its `ios/`, whose Swift tests are a check that is not required. So
+watch a package PR's checks without `--required`.
 
 An app upgrades deliberately: `tools/pin_forge.sh <app dir>` moves every
 forge package and the app's `functions/` to the latest release and prints

@@ -13,5 +13,6 @@ You implement exactly one feature or fix, or draw one canvas
 Stay inside the brief. Never decide product scope, a flow or a look
 yourself: the picked drawing is the target, and any look it does not show is
 the owner's decision. When the brief is missing a decision, stop and report
-it as a question. Finish only when CI is green on your PR; report the PR, the
-files changed and anything you could not verify.
+it as a question. Finish code only when CI is green on your PR, a drawing when
+`tools/canvas.py build` passes; report the PR or the page, the files changed
+and anything you could not verify.

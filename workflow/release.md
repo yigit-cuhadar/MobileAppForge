@@ -8,8 +8,8 @@ app's own targets, secrets and prerequisites are under Operations in its
 The Architect asks the owner before anything public and then does that step
 itself: an App Store review submission or resubmission, a Google Play
 `production` upload, a `-prod` deploy (unless the app's `SPEC.md` names a
-standing exception). After every install and upload delete the build files
-(`AGENTS.md` › Machine limits).
+standing exception). Delete the build files after every install, and after
+an upload once its archive is checked (`AGENTS.md` › Machine limits).
 
 ## Credentials
 
@@ -44,7 +44,10 @@ The Tester installs, in a worktree, one build at a time:
    the app's `--dart-define`s. Signing needs Xcode's account session alive;
    when it has expired the owner signs in again under Xcode › Settings ›
    Accounts. A first build with a new capability runs `xcodebuild …
-   -allowProvisioningUpdates` once from `ios/`.
+   -allowProvisioningUpdates` once from `ios/`; while Xcode has no account it
+   also takes the App Store Connect key (`-authenticationKeyPath`,
+   `-authenticationKeyID`, `-authenticationKeyIssuerID`, as
+   `tools/ios_upload.sh` passes them).
 2. `xcrun devicectl device install app --device <id from LOCAL.md>
    build/ios/iphoneos/Runner.app`; retry on tunnel errors, phone unlocked
    and near. The owner opens the app; remote launch is refused.
