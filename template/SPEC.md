@@ -11,11 +11,8 @@ and Open, then only what they point to. How each feature behaves is in
 <!-- Purpose, audience, the core loop in 2-3 sentences. -->
 
 ## Decisions
-<!-- App-wide only, one line each with its reason: platforms, auth methods, monetization, languages, offline, Cloud Functions (yes/no + why). -->
-<!-- The template starts with: email sign-in, Sign in with Apple on iOS only (Android would need a Services ID); Settings with Help & feedback and analytics consent (opt-in). Keep, change or drop each line here. -->
-<!-- functions:start -->
-<!-- And with Cloud Functions (Blaze plan): Delete account through the deleteAccount callable; guests unused 90 days deleted nightly. -->
-<!-- functions:end -->
+<!-- App-wide only, one line each with its reason: platforms, auth methods, monetization, languages, offline. -->
+<!-- The template starts with: email sign-in, Sign in with Apple on iOS only (Android would need a Services ID); Settings with Help & feedback and analytics consent (opt-in); Cloud Functions (Blaze plan): Delete account through the deleteAccount callable, guests unused 90 days deleted nightly. Keep, change or drop each line here. -->
 
 ## Features
 <!-- Ordered. Tick when merged to main. Open ones: name — screens — acceptance in one line. A finished group shrinks to one line. -->

@@ -56,20 +56,12 @@ jobs:
         run: |
           git config --global user.name ci
           git config --global user.email ci@example.invalid
-          tools/new_app.sh smoke_app com.example --team=TEAM000000 --local --macos
+          tools/new_app.sh smoke_app com.example --team=TEAM000000 --local
           cd apps/smoke_app
           dart format --output=none --set-exit-if-changed lib test
           flutter analyze
           flutter test
           (cd functions && npm test)
-      - name: Template scaffolds and analyzes without functions
-        if: steps.affected.outputs.template == 'true'
-        run: |
-          tools/new_app.sh smoke_bare com.example --team=TEAM000000 --local --no-functions
-          cd apps/smoke_bare
-          dart format --output=none --set-exit-if-changed lib test
-          flutter analyze
-          flutter test
       - name: Widgetbook generates, analyzes and builds
         if: steps.affected.outputs.widgetbook == 'true'
         working-directory: widgetbook

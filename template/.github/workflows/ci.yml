@@ -33,7 +33,6 @@ jobs:
       - name: Test
         run: |
           if find test -name '*_test.dart' 2>/dev/null | grep -q .; then flutter test; fi
-  # functions:start
   functions:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -49,4 +48,3 @@ jobs:
           cache-dependency-path: functions/package-lock.json
       - run: npm ci
       - run: npm test
-  # functions:end
