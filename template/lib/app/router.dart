@@ -2,16 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-// functions:start
 import 'package:forge_account/forge_account.dart';
-// functions:end
 import 'package:forge_auth/forge_auth.dart';
 import 'package:forge_support/forge_support.dart';
 import 'package:go_router/go_router.dart';
 
-// functions:start
 import '../features/account/presentation/delete_account.dart';
-// functions:end
 import '../features/account/presentation/settings_page.dart';
 import '../features/feedback/feedback_module.dart';
 import '../features/home/presentation/home_page.dart';
@@ -22,9 +18,7 @@ abstract final class Routes {
   static const home = '/';
   static const settings = '/settings';
   static const feedback = '$settings/feedback';
-  // functions:start
   static const accountDelete = '$settings/delete';
-  // functions:end
 }
 
 /// All routes live here. Signed-out users only ever see [Routes.auth].
@@ -58,11 +52,9 @@ GoRouter buildRouter(AuthCubit auth) {
           tagline: '',
           onTerms: () {},
           onPrivacy: () {},
-          // Apple on Apple platforms only: elsewhere it would need a
-          // Services ID.
+          // Apple on iOS only: elsewhere it would need a Services ID.
           providers: [
-            if (defaultTargetPlatform
-                case TargetPlatform.iOS || TargetPlatform.macOS)
+            if (defaultTargetPlatform == TargetPlatform.iOS)
               SocialProvider.apple,
           ],
         ),
@@ -77,13 +69,11 @@ GoRouter buildRouter(AuthCubit auth) {
             builder: (_, _) =>
                 const FeedbackPage(source: FeedbackModule.settingsSource),
           ),
-          // functions:start
           GoRoute(
             path: 'delete',
             builder: (_, _) =>
                 const DeleteAccountPage(strings: deleteAccountStrings),
           ),
-          // functions:end
         ],
       ),
     ],

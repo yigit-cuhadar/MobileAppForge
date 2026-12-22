@@ -45,7 +45,6 @@ void main() {
       contains('collectUnanswered: AppAccountModule.collectUnanswered,'),
     );
   });
-  // functions:start
 
   test('the delete function is the one the functions export', () {
     expect(
@@ -53,5 +52,4 @@ void main() {
       contains('export const ${AppAccountModule.deleteFunction} ='),
     );
   });
-  // functions:end
 }

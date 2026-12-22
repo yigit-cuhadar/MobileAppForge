@@ -16,20 +16,13 @@ bundle="$(sed -n 's/.*applicationId = "\(.*\)".*/\1/p' android/app/build.gradle.
 # project, release builds use prod. Each native build configuration gets its
 # own config file, so the natively initialized app always matches the Dart
 # options (a mismatch fails at startup with core/duplicate-app).
-configure() { # <env> <Apple build config> <android build type>
-  local project="$base-$1" attempt platforms=ios,android macos=()
-  # A macOS app shares the iOS bundle id, so Firebase gives both one app.
-  if [ -d macos ]; then
-    platforms+=,macos
-    macos=(--macos-bundle-id "$bundle" --macos-build-config "$2"
-      --macos-out "macos/Firebase/$1/GoogleService-Info.plist")
-  fi
+configure() { # <env> <iOS build config> <android build type>
+  local project="$base-$1" attempt
   # flutterfire looks the project up in the list, which lags for new projects.
   for attempt in 1 2 3 4 5 6 7 8 9 10; do
-    flutterfire configure --yes --project "$project" --platforms "$platforms" \
+    flutterfire configure --yes --project "$project" --platforms ios,android \
       --ios-bundle-id "$bundle" --android-package-name "$bundle" \
       --ios-build-config "$2" --ios-out "ios/Firebase/$1/GoogleService-Info.plist" \
-      ${macos[@]+"${macos[@]}"} \
       --android-out "android/app/src/$3/google-services.json" \
       --out "lib/firebase_options_$1.dart" && return
     sleep 20
@@ -46,15 +39,9 @@ done
 configure dev Debug debug
 configure dev Profile profile
 configure prod Release release
-# The Crashlytics phase flutterfire writes looks for Swift Package Manager
-# checkouts beside the products; a Flutter macOS build keeps them two levels
-# up, in build/macos/SourcePackages.
-if [ -d macos ]; then
-  perl -pi -e 's/find \\"\$BUILD_DIR\\" \\"\$\{DERIVED_DATA_PATH\}\\"/find \\"\$BUILD_DIR\\" \\"\$BUILD_DIR\/..\/..\\" \\"\$\{DERIVED_DATA_PATH\}\\"/' \
-    macos/Runner.xcodeproj/project.pbxproj
-fi
 # Flutter keeps the Swift packages in build/ios/SourcePackages, which the
-# phase does not find from an archive, whose BUILD_DIR is in DerivedData.
+# Crashlytics phase flutterfire writes does not find from an archive, whose
+# BUILD_DIR is in DerivedData.
 perl -0777 -pi -e '
   my $run = q(\"$SRCROOT/../build/ios/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run\");
   /\Q$run\E/ or s/(?=elif \[ -n \\"\$BUILD_DIR\\" \])/elif [ -f $run ]; then\\n  # Swift Package Manager checkouts Flutter resolves for the app, which an\\n  # archive\x27s \\"\$BUILD_DIR\\" does not point at.\\n  PATH_TO_CRASHLYTICS_UPLOAD_SCRIPT=$run\\n/

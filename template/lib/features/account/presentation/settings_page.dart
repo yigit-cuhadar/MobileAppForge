@@ -5,18 +5,11 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/router.dart';
-// functions:start
 import 'delete_account.dart';
-// functions:end
 
 /// Settings: Help & feedback, the analytics consent switch and the privacy
-// functions:start
 /// policy, then deleting the account. Needs `ConsentCubit` and `AuthCubit`
 /// above it.
-// functions:end
-// no-functions:start
-/// policy. Needs `ConsentCubit` above it.
-// no-functions:end
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
@@ -41,7 +34,6 @@ class SettingsPage extends StatelessWidget {
                 // Placeholder until the app has its privacy policy.
                 onPolicy: () {},
               ),
-              // functions:start
               ListRowCard(
                 children: [
                   DeleteAccountRow(
@@ -49,7 +41,6 @@ class SettingsPage extends StatelessWidget {
                   ),
                 ],
               ),
-              // functions:end
             ],
           ),
         ],

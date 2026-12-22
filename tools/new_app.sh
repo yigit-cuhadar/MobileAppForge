@@ -1,29 +1,23 @@
 #!/usr/bin/env bash
 # Creates apps/<name> from the template.
 # Usage: tools/new_app.sh <name> <org> --team=<id> [--bundle-id=<id>]
-#          [--macos] [--local] [--no-functions] [--github]
+#          [--local] [--github]
 #   <name>     snake_case app name, e.g. habit_tracker
 #   <org>      reverse-domain prefix, e.g. com.yigitcuhadar
 #   --team=<id>  the Apple Developer team that signs the app (LOCAL.md);
 #              flutter create would take whatever team this Mac's keychain has
 #   --bundle-id=<id>  exact iOS bundle id / Android applicationId, when it
 #              should not be <org>.<name>. Permanent once published.
-#   --macos    add a macOS app with the iOS bundle id (one App ID, so one
-#              purchase covers both)
 #   --local    depend on packages by path instead of the latest forge tag
 #              (forge_functions by file:, built first)
-#   --no-functions  leave out functions/ (Cloud Functions on forge_functions)
-#              and with it account deletion; consent and feedback stay
 #   --github   create the private repo yigit-cuhadar/<name> and push
 set -euo pipefail
 name="${1:?app name}"; org="${2:?org, e.g. com.example}"; shift 2
-local=false; github=false; functions=true; macos=false; bundle=""; team=""
+local=false; github=false; bundle=""; team=""
 for arg in "$@"; do
   case "$arg" in
     --local) local=true ;;
-    --no-functions) functions=false ;;
     --github) github=true ;;
-    --macos) macos=true ;;
     --bundle-id=*) bundle="${arg#*=}" ;;
     --team=*) team="${arg#*=}" ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
@@ -46,37 +40,20 @@ if ! $local; then
   ref="$(git -C "$forge" rev-list -n1 "$tag")"
   url="https://github.com/yigit-cuhadar/MobileAppForge.git"
   asset="https://github.com/yigit-cuhadar/MobileAppForge/releases/download/$tag/forge_functions-${tag#v}.tgz"
-  if $functions && ! curl -fsIL -o /dev/null "$asset"; then
+  if ! curl -fsIL -o /dev/null "$asset"; then
     echo "tag $tag has no forge_functions asset yet ($asset); wait for the" \
       "Release workflow or use --local" >&2
     exit 1
   fi
 fi
 
-platforms=ios,android
-$macos && platforms+=,macos
-flutter create --org "$org" --project-name "$name" --platforms "$platforms" "$app" >/dev/null
+flutter create --org "$org" --project-name "$name" --platforms ios,android "$app" >/dev/null
 # From here a failure leaves a partial app: say where, and that it must go.
 set -E
 trap 'echo "new_app.sh failed at line $LINENO ($BASH_COMMAND); delete $app before trying again" >&2' ERR
 cd "$app"
 rm -f lib/main.dart test/widget_test.dart README.md
 cp -R "$forge/template/." .
-$macos || rm -rf macos
-# Lines between `functions:start` and `functions:end` comments exist only
-# with functions/, those between `no-functions:start` and `no-functions:end`
-# only without; the marker lines always go.
-marked="$(grep -rlE ' (no-)?functions:start' lib test .github AGENTS.md SPEC.md firestore.rules)"
-if $functions; then
-  sed -i.bak -e '/ no-functions:start/,/ no-functions:end/d' \
-    -e '/ functions:start/d' -e '/ functions:end/d' $marked
-else
-  sed -i.bak -e '/ functions:start/,/ functions:end/d' \
-    -e '/ no-functions:start/d' -e '/ no-functions:end/d' $marked
-  rm -rf functions lib/features/account/data \
-    lib/features/account/presentation/delete_account.dart
-  printf '{\n  "firestore": {\n    "rules": "firestore.rules"\n  }\n}\n' > firebase.json
-fi
 sed -i.bak "s/{{APP_NAME}}/$name/g" SPEC.md AGENTS.md \
   $(grep -rl '{{APP_NAME}}' test integration_test)
 find . -name '*.bak' -not -path './ios/*' -not -path './android/*' -delete
@@ -91,14 +68,6 @@ perl -pi -e 's/^(\s*)DEVELOPMENT_TEAM = [^;]*;\n//' ios/Runner.xcodeproj/project
 perl -pi -e "s|^(\\s*)(PRODUCT_BUNDLE_IDENTIFIER = )|\\1DEVELOPMENT_TEAM = $team;\\n\\1\\2|" \
   ios/Runner.xcodeproj/project.pbxproj
 
-if $macos; then
-  # The macOS Runner takes its team and bundle id from this file. Flutter
-  # signs it ad hoc, which its entitlements (Sign in with Apple, keychain)
-  # do not allow.
-  printf '\n// Signs with the given team, like the iOS app.\nDEVELOPMENT_TEAM = %s\nCODE_SIGN_IDENTITY = Apple Development\n' "$team" \
-    >> macos/Runner/Configs/AppInfo.xcconfig
-fi
-
 # Firebase needs iOS 15+.
 sed -i.bak 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/' \
   ios/Runner.xcodeproj/project.pbxproj
@@ -112,8 +81,6 @@ perl -0pi -e 'my ($d) = m|<key>CFBundleDisplayName</key>\s*<string>([^<]*)</stri
 
 # Analytics and Crashlytics start off natively; forge_firebase's Telemetry
 # turns them on for a user who agreed. Edited as text to keep comments.
-plists=(ios/Runner/Info.plist)
-$macos && plists+=(macos/Runner/Info.plist)
 perl -0pi -e 's|<dict>\n|<dict>
 \t<!-- Analytics and Crashlytics collect nothing until the user agrees;
 \t     the app turns them on (forge_firebase Telemetry). -->
@@ -130,7 +97,7 @@ perl -0pi -e 's|<dict>\n|<dict>
 \t     from the native view controller. -->
 \t<key>FirebaseAutomaticScreenReportingEnabled</key>
 \t<false/>
-|' "${plists[@]}"
+|' ios/Runner/Info.plist
 perl -0pi -e 's|(\n\s*</application>)|
         <!-- Analytics and Crashlytics collect nothing until the user agrees;
              the app turns them on (forge_firebase Telemetry). -->
@@ -166,13 +133,6 @@ if [ -n "$bundle" ]; then
     s/PRODUCT_BUNDLE_IDENTIFIER = [A-Za-z0-9._-]+\.RunnerTests;/PRODUCT_BUNDLE_IDENTIFIER = $bundle.RunnerTests;/" \
     ios/Runner.xcodeproj/project.pbxproj
   rm -f android/app/build.gradle.kts.bak ios/Runner.xcodeproj/project.pbxproj.bak
-  if $macos; then
-    sed -i.bak "s/^PRODUCT_BUNDLE_IDENTIFIER = .*/PRODUCT_BUNDLE_IDENTIFIER = $bundle/" \
-      macos/Runner/Configs/AppInfo.xcconfig
-    sed -i.bak -E "s/PRODUCT_BUNDLE_IDENTIFIER = [A-Za-z0-9._-]+\.RunnerTests;/PRODUCT_BUNDLE_IDENTIFIER = $bundle.RunnerTests;/" \
-      macos/Runner.xcodeproj/project.pbxproj
-    rm -f macos/Runner/Configs/AppInfo.xcconfig.bak macos/Runner.xcodeproj/project.pbxproj.bak
-  fi
 fi
 
 packages=(forge_core forge_ui forge_firebase forge_auth forge_account forge_support
@@ -193,24 +153,22 @@ flutter pub add "${deps[@]}" firebase_core flutter_bloc get_it go_router materia
 # Cloud Functions on forge_functions: the latest tag's release asset, or the
 # local package (built first) installed as a copy, so one firebase-admin and
 # firebase-functions is loaded.
-if $functions; then
-  if $local; then
-    (cd "$forge/packages/forge_functions" && npm ci && npm run build)
-    functions_dep="file:../../../packages/forge_functions"
-    printf 'install-links=true\n' > functions/.npmrc
-  else
-    functions_dep="$asset"
-  fi
-  sed -i.bak -e "s/{{APP_SLUG}}/${name//_/-}/" -e "s#{{FORGE_FUNCTIONS}}#$functions_dep#" \
-    functions/package.json
-  # The Sign in with Apple client deletion revokes: the iOS bundle id.
-  ios_bundle="$(sed -n -E '/RunnerTests;/!s/.*PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);.*/\1/p' \
-    ios/Runner.xcodeproj/project.pbxproj | head -1)"
-  sed -i.bak -e "s/{{BUNDLE_ID}}/$ios_bundle/" -e "s/FILL_IN_APPLE_TEAM_ID/$team/" \
-    functions/src/config.ts
-  rm functions/package.json.bak functions/src/config.ts.bak
-  (cd functions && npm install)
+if $local; then
+  (cd "$forge/packages/forge_functions" && npm ci && npm run build)
+  functions_dep="file:../../../packages/forge_functions"
+  printf 'install-links=true\n' > functions/.npmrc
+else
+  functions_dep="$asset"
 fi
+sed -i.bak -e "s/{{APP_SLUG}}/${name//_/-}/" -e "s#{{FORGE_FUNCTIONS}}#$functions_dep#" \
+  functions/package.json
+# The Sign in with Apple client deletion revokes: the iOS bundle id.
+ios_bundle="$(sed -n -E '/RunnerTests;/!s/.*PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);.*/\1/p' \
+  ios/Runner.xcodeproj/project.pbxproj | head -1)"
+sed -i.bak -e "s/{{BUNDLE_ID}}/$ios_bundle/" -e "s/FILL_IN_APPLE_TEAM_ID/$team/" \
+  functions/src/config.ts
+rm functions/package.json.bak functions/src/config.ts.bak
+(cd functions && npm install)
 
 git init -q -b main
 git add -A

@@ -1,9 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-// functions:start
 import 'package:{{APP_NAME}}/app/functions_region.dart';
-// functions:end
 import 'package:{{APP_NAME}}/features/feedback/feedback_module.dart';
 
 /// The values the app hands forge_support and forge_account, against the
@@ -27,7 +25,6 @@ void main() {
         quoted.trim().replaceAll("'", ''),
     ], FeedbackModule.sources);
   });
-  // functions:start
 
   test('Apple revocation uses the iOS bundle id as its client', () {
     final bundle = RegExp(r'PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);')
@@ -48,5 +45,4 @@ void main() {
       contains('export const REGION = "$functionsRegion";'),
     );
   });
-  // functions:end
 }
