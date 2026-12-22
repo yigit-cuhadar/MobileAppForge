@@ -7,21 +7,27 @@ decision on a later feature follows the same rules whenever it comes up.
 
 ## Order
 
-1. **UX pass**, when flows or structure need rework: walk every flow on the
-   simulator, list findings per flow (the user's own notes first), draw the
-   variants, ask, and build the picks with the default theme as in
-   `workflow/build.md`. Nothing is removed without the user saying so; say
-   where each moved thing lives.
-2. **Direction**: draw two or three directions on one key screen, then the
-   survivors on more screens; the pick becomes the app's studio and its theme.
-3. **Screens and components**: draw each screen and component in the studio,
-   ask what the drawing leaves open, then build it in code, with its
-   Widgetbook use cases. Presentation layer only.
+The Implementer draws every canvas and studio page from the Architect's
+brief; the Architect checks the drawing and asks the owner.
+
+1. **UX pass**, when flows or structure need rework: the Tester walks every
+   flow on the simulator and captures it; the Architect judges and
+   lists findings per flow (the user's own notes first). The Implementer
+   draws the variants, the Architect asks, and the picks are built with the
+   default theme as in `workflow/build.md`. Nothing is removed without the
+   user saying so; say where each moved thing lives.
+2. **Direction**: the Implementer draws two or three directions on one key
+   screen, then the survivors on more screens; the pick becomes the
+   app's studio and its theme.
+3. **Screens and components**: the Implementer draws each screen and
+   component in the studio, the Architect asks what the drawing leaves open,
+   then the Implementer builds it in code, with its Widgetbook use cases.
+   Presentation layer only.
 4. Add widget tests for the critical flows once the UI is stable.
 
 ## Drawing a decision, then asking
 
-Draw a question before asking it when the answer is about looks: a new
+A question is drawn before it is asked when the answer is about looks: a new
 screen, a layout, a colour, a component. Texts, behaviour and flows are asked
 straight in the question dialog, with the wording or the steps written out in
 the options; nothing is drawn for them.
@@ -40,10 +46,10 @@ the options; nothing is drawn for them.
   Exactly one option is the recommendation, with a green tag and border. Only
   the option's difference changes between columns; nothing is clipped.
 - Different states or aspects get separate rows, never rival bundles.
-- Then ask in canvas order, one decision per question (up to four per
-  dialog), recommendation first and labelled as recommended, naming the row.
-  Record each answer at once; an answer that adds something new becomes a
-  new drawn row before it is built.
+- Then the Architect asks in canvas order, one decision per question (up to
+  four per dialog), recommendation first and labelled as recommended, naming
+  the row, and records each answer at once; an answer that adds
+  something new becomes a new drawn row before it is built.
 - `apps/<name>/design/decisions.md` gets one row per batch: topic, the picks
   in a few words, the canvas file's path; a pick that a later one
   replaces leaves the row.

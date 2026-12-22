@@ -5,6 +5,10 @@ and account facts of this machine are in `LOCAL.md` at the forge root; the
 app's own targets, secrets and prerequisites are under Operations in its
 `SPEC.md`.
 
+The Architect asks the owner before anything public and then does that step
+itself: an App Store review submission or resubmission, a Google Play
+`production` upload, a `-prod` deploy.
+
 ## Credentials
 
 - Secrets live in the macOS Keychain behind `tools/secret.sh` (`set <NAME>`
@@ -34,7 +38,7 @@ permissions cannot be reset on the simulator.
 
 ## On the owner's phone
 
-In a worktree, one build at a time:
+The Tester installs, in a worktree, one build at a time:
 
 1. `flutter build ios --profile` (dev project), or `--release` for prod with
    the app's `--dart-define`s. Signing needs Xcode's account session alive;
@@ -53,6 +57,8 @@ the splash screen. Check an install with `devicectl device info apps
 `/usr/bin/log show <path>`.
 
 ## TestFlight
+
+The Scaffolder runs the upload:
 
 1. From the forge root, in an up-to-date checkout of the app's `main`:
    `tools/ios_upload.sh <app dir> <app dir>/ios/Firebase/prod/GoogleService-Info.plist <flutter build args>`.
@@ -189,6 +195,9 @@ An app's upload key is made once, straight into the Keychain:
 Signing holds the key the store signs with; the upload key's SHA is not the
 one Firebase needs for Google sign-in in release: that is the app signing
 key's, under Play Console › Test and release › App integrity.
+
+The Scaffolder runs the upload script, except to `production`, which the
+Architect runs:
 
 1. The owner creates the app in Play Console and invites the service
    account behind `PLAY_SERVICE_ACCOUNT_JSON` under Users and permissions.

@@ -57,9 +57,9 @@ any tool can run it.
 - **`SPEC.md` is the app's memory.** Decisions, what is open and what is next
   live in the app's repo beside notes per feature area, so work resumes from the files,
   never from a chat history.
-- **Roles, not one big prompt.** An architect plans and checks on the
-  device, implementers build one feature each in their own git worktree, a
-  reviewer reads every diff against the rules.
+- **Roles, not one big prompt.** An architect plans and briefs,
+  implementers build one feature each in their own git worktree, a reviewer
+  reads every diff against the rules, a tester checks on the simulator.
 - **Everything through pull requests.** CI formats, analyzes and tests each
   one, checks that the docs still match the repo, and merges it when green.
 - **Stores by script.** Builds, TestFlight, Google Play uploads and store
@@ -104,7 +104,7 @@ implementation.
 | `tools/` | Scripts: new app, Firebase setup, iOS and Android uploads, secrets, checks. |
 | `design/studio.html` | The design studio of the shared components. |
 | `widgetbook/` | The Widgetbook of the `forge_ui` components. |
-| `.claude/agents/` | The implementer, reviewer and scaffolder agents. |
+| `.claude/agents/` | The implementer, reviewer, tester and scaffolder agents. |
 | `AGENTS.md` | The rules every agent works by. |
 
 ## License
