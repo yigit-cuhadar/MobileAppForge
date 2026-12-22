@@ -49,7 +49,8 @@ ANSWER = re.compile(
     r"(?:\s*[\"“”](?P<note>[^\"“”]*)[\"“”])?"
     r"\s*(?:[·,;]\s*|$|(?<=\s))"
 )
-BLOCK = re.compile(r"<(style|script) data-canvas>.*?</\1>\n?", re.S)
+# A formatter or a browser's Save as writes a bare attribute with an empty value.
+BLOCK = re.compile(r"<(style|script) data-canvas(?:=\"\")?>.*?</\1>\n?", re.S)
 
 
 class CanvasError(Exception):
@@ -130,7 +131,8 @@ def build(page):
     page = BLOCK.sub("", page)
     _read(page)
     head = re.search(r"</head\s*>", page, re.I)
-    body = page.lower().rfind("</body")
+    # Not found in page.lower(): "İ" is two characters there.
+    body = max((match.start() for match in re.finditer("</body", page, re.I)), default=-1)
     if head is None or body < 0:
         raise CanvasError("the page needs a </head> and a </body>")
     # Before the page's own styles, so those win.
@@ -206,7 +208,7 @@ def _summary(page):
     """Every row with its options, the recommended one and the pick."""
     for row in _read(BLOCK.sub("", page)):
         names = [o["name"] + (" (recommended)" if o["rec"] else "") for o in row["options"]]
-        picked = [o["name"] for o in row["options"] if re.search(r"\sdata-pick(?=[\s/>])", o["tag"])]
+        picked = [o["name"] for o in row["options"] if re.search(r"\sdata-pick(?=[\s/>=])", o["tag"])]
         note = " and a note" if re.search(r"\sdata-note=", row["tag"]) else ""
         yield f"{row['code']}: {', '.join(names)} -> {picked[0] if picked else 'open'}{note}"
 

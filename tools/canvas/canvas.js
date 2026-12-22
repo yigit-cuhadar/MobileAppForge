@@ -4,11 +4,6 @@
 (() => {
   const el = (tag, className, props = {}) =>
     Object.assign(document.createElement(tag), { className, ...props });
-  // "4’ü": the accusative of a number's last spoken word.
-  const suffix = (n) =>
-    n % 10
-      ? ["", "i", "si", "ü", "ü", "i", "sı", "si", "i", "u"][n % 10]
-      : ["", "u", "si", "u", "ı", "si", "ı", "i", "i", "ı"][(n / 10) % 10];
   const key = `canvas:${location.pathname}`;
   let drafts = {};
   try {
@@ -101,7 +96,7 @@
         ? `${rows.length} soru, henüz seçim yok`
         : picked === rows.length
           ? `${rows.length} sorunun hepsi seçildi`
-          : `${rows.length} sorudan ${picked}’${suffix(picked)} seçildi`;
+          : `${picked}/${rows.length} seçildi`;
     line.textContent = rows.map(answer).filter(Boolean).join(" · ");
     copy.textContent = "Cevapları kopyala";
     copy.disabled = !line.textContent;

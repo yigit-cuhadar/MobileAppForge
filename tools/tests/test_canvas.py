@@ -10,7 +10,7 @@ PAGE = """<!doctype html>
 <html lang="tr"><head><meta charset="utf-8"><title>T</title>
 <style>.phone { color: red }</style></head><body>
 <!-- <section data-row="ZZ9"> is only a comment -->
-<section class="r" data-row="AB1"><h2>Soru?</h2><div class="cv-cols">
+<section class="r" data-row="AB1"><h2>İki İSİM, hangisi?</h2><div class="cv-cols">
 <div class="cv-col" data-option="Şimdi"><h3>Bugün</h3></div>
 <div class="cv-col" data-option="A" data-rec><h3>Yeni</h3></div>
 </div></section>
@@ -36,6 +36,12 @@ class Build(unittest.TestCase):
     def test_building_again_changes_nothing(self):
         page = canvas.build(PAGE)
         self.assertEqual(canvas.build(page), page)
+
+    def test_replaces_a_block_another_tool_wrote_out_again(self):
+        page = canvas.build(PAGE)
+        saved = page.replace(" data-canvas>", ' data-canvas="">')
+        self.assertNotEqual(saved, page)
+        self.assertEqual(canvas.build(saved), page)
 
     def test_refuses_a_page_with_a_wrong_row(self):
         for old, new, problem in (
@@ -70,6 +76,14 @@ class Pick(unittest.TestCase):
     def test_a_later_line_replaces_its_rows_and_leaves_the_others(self):
         page = canvas.pick(canvas.pick(PAGE, 'AB1 Şimdi "x > y" · AB2 B'), "AB1 A")
         self.assertEqual(page, canvas.pick(PAGE, "AB1 A · AB2 B"))
+
+    def test_reads_a_pick_another_tool_wrote_out_again(self):
+        page = body(canvas.pick(PAGE, "AB1 A · AB2 B")).replace("data-pick", 'data-pick=""')
+        self.assertEqual(
+            list(canvas._summary(page)),
+            ["AB1: Şimdi, A (recommended) -> A", "AB2: A, B (recommended) -> B"],
+        )
+        self.assertEqual(canvas.pick(page, "AB1 Şimdi · AB2 B"), canvas.pick(PAGE, "AB1 Şimdi · AB2 B"))
 
     def test_a_note_alone_leaves_the_row_open(self):
         page = canvas.pick(canvas.pick(PAGE, "AB1 A"), 'AB1 "neither"')
