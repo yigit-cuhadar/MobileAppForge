@@ -91,9 +91,9 @@ class ApplyAnalyticsConsent implements UseCase<void, StoredConsentAnswer> {
 ///
 /// Firebase ends the session of a deleted user itself, and the app may have
 /// started a guest since. Deleting again then clears the device of the user
-/// the deletion was begun for, if it was not yet, and asks the server
-/// nothing. The guest is signed out after it, as clearing may take what they
-/// have here too, and the app starts anew on a change of user.
+/// the deletion was begun for, again if it was, as that may have failed, and
+/// asks the server nothing. The guest is signed out after it, as clearing may
+/// take what they have here too, and the app starts anew on a change of user.
 class DeleteUserAccount implements UseCase<void, AccountDeletion> {
   const DeleteUserAccount(
     this._repository,
@@ -113,10 +113,8 @@ class DeleteUserAccount implements UseCase<void, AccountDeletion> {
     final uid = params.uid;
     final begun = _memory.begun;
     if (begun != null && begun.uid != uid) {
-      if (!begun.dataGone) {
-        await _clearDevice(begun.uid);
-        if (uid != null) _logLeftover(await _repository.signOut());
-      }
+      await _clearDevice(begun.uid);
+      if (uid != null) _logLeftover(await _repository.signOut());
       _memory.begun = null;
       return const Ok(null);
     }

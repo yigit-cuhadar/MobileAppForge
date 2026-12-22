@@ -256,16 +256,49 @@ void main() {
           verifyNoMoreInteractions(local);
         });
 
-        test('one whose data was known to be gone has cleared it', () async {
+        /// Trying again clears the device of u1 and ends the deletion.
+        Future<void> expectCleared() async {
+          clearInteractions(local);
+          when(() => local.clear(any()))
+              .thenAnswer((_) async => const Ok(null));
+          expect((await delete()((uid: next, appleCode: null))).isOk, isTrue);
+          expect(memory.begun, isNull);
+          verifyInOrder([
+            () => local.clear('u1'),
+            () => telemetry.forget('u1'),
+            if (next != null) () => account.signOut(),
+          ]);
+          verifyNoMoreInteractions(local);
+          verify(() => account.deleteAccount()).called(1);
+          if (next == null) verifyNever(() => account.signOut());
+        }
+
+        test('one whose data was known to be gone clears it again', () async {
           expect(
             await begin(const PartlyDeletedFailure()),
             isA<PartlyDeletedFailure>(),
           );
-          expect((await delete()((uid: next, appleCode: null))).isOk, isTrue);
-          expect(memory.begun, isNull);
           verify(() => local.clear('u1')).called(1);
-          verify(() => events.accountDelete()).called(1);
-          verifyNever(() => account.signOut());
+          await expectCleared();
+        });
+
+        test('one whose clean-up threw clears it now', () async {
+          when(() => local.clear(any())).thenThrow(StateError('clear'));
+          await expectLater(
+            begin(const PartlyDeletedFailure()),
+            throwsStateError,
+          );
+          await expectCleared();
+        });
+
+        test('one whose clean-up failed clears it now', () async {
+          when(() => local.clear(any()))
+              .thenAnswer((_) async => const Err(UnknownFailure()));
+          expect(
+            await begin(const PartlyDeletedFailure()),
+            isA<PartlyDeletedFailure>(),
+          );
+          await expectCleared();
         });
       });
     }
