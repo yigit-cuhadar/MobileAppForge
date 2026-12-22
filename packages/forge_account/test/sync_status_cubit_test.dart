@@ -110,6 +110,8 @@ void main() {
     when(() => auth.currentUser)
         .thenReturn(const AuthUser(id: 'u1', email: 'a@b.co'));
     when(() => local.holdWrites(any())).thenAnswer((_) => step('hold'));
+    when(() => account.reachServer(any()))
+        .thenAnswer((_) async => const Ok(null));
     when(() => account.deleteAccount()).thenAnswer((_) async {
       await step('delete');
       return const Ok(null);

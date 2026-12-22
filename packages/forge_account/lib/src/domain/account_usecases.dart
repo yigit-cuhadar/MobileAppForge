@@ -59,11 +59,12 @@ class ApplyAnalyticsConsent implements UseCase<void, StoredConsentAnswer> {
 }
 
 /// Holds this device's writes for the user, so none lands after the server
-/// deleted their data, and releases them if the deletion did not happen.
-/// Then deletes the account on the server, then, still signed in so
-/// nothing of the next user is touched, what this device keeps of them,
-/// and only then signs out. [AccountEvents.accountDelete] is logged once
-/// the server has deleted the data, before collection for the user stops.
+/// deleted their data, and releases them if the deletion did not happen, as
+/// when the device is offline from the start. Then deletes the account on
+/// the server, then, still signed in so nothing of the next user is
+/// touched, what this device keeps of them, and only then signs out.
+/// [AccountEvents.accountDelete] is logged once the server has deleted the
+/// data, before collection for the user stops.
 ///
 /// Once the server has deleted data the device is cleared even if the
 /// sign-in is left ([PartlyDeletedFailure], returned, without signing
@@ -93,11 +94,16 @@ class DeleteUserAccount implements UseCase<void, AccountDeletion> {
   @override
   Future<Result<void>> call(AccountDeletion params) async {
     final uid = params.uid;
-    await _local.holdWrites(uid);
-    final deleted = await _repository.deleteAccount(
-      appleCode: params.appleCode,
-    );
     final begun = _begun?.uid == uid ? _begun : null;
+    await _local.holdWrites(uid);
+    // Once begun, only the server's answer leads on, so nothing is asked
+    // before it.
+    final reached = begun == null
+        ? await _repository.reachServer(uid)
+        : const Ok<void>(null);
+    final deleted = reached.isOk
+        ? await _repository.deleteAccount(appleCode: params.appleCode)
+        : reached;
     final failure = _sinceBegun(begun, deleted.failureOrNull, params);
     switch (failure) {
       case null:

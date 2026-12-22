@@ -17,8 +17,9 @@ import 'presentation/sync_status_cubit.dart';
 /// Registers analytics consent, the sync status and account deletion.
 ///
 /// Consent is the boolean at the dotted [consentField] of
-/// `{consentCollection}/{uid}`. Deletion calls the callable [deleteFunction]
-/// in [functionsRegion] (see [CallableAccountRepository]).
+/// `{consentCollection}/{uid}`. Deletion reads that document to see that the
+/// server can be reached, then calls the callable [deleteFunction] in
+/// [functionsRegion] (see [CallableAccountRepository]).
 /// [collectUnanswered] is the value the app gave `initFirebase`, so the
 /// consent switch shows what applies to a user who never answered. Needs
 /// `AuthModule`, the [Telemetry] that `initFirebase` returned registered
@@ -54,6 +55,7 @@ class AccountModule implements FeatureModule {
           sl(),
           FirebaseFirestore.instance,
           function: deleteFunction,
+          userCollection: consentCollection,
         ),
       )
       ..registerLazySingleton<SyncRepository>(

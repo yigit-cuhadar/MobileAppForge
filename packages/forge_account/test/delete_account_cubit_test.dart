@@ -51,6 +51,8 @@ void main() {
     writes = [];
     heldAtCall = [];
     when(() => auth.currentUser).thenReturn(member);
+    when(() => account.reachServer(any()))
+        .thenAnswer((_) async => const Ok(null));
     when(() => account.deleteAccount(appleCode: any(named: 'appleCode')))
         .thenAnswer((_) async {
           heldAtCall.add(underway.value);

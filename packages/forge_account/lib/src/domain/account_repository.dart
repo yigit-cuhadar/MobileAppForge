@@ -50,6 +50,11 @@ final class AppleNotRevokedFailure extends Failure {
 
 /// The signed-in user's account on the server.
 abstract interface class AccountRepository {
+  /// Fails with [NetworkFailure] when the server cannot be reached, by one
+  /// read of [uid]'s own document. For before the first [deleteAccount]: a
+  /// call that never left cannot be told from one whose answer was lost.
+  Future<Result<void>> reachServer(String uid);
+
   /// Sends this device's pending writes first, failing with
   /// [NetworkFailure] when they cannot go (offline) and nothing was asked;
   /// then deletes the signed-in user's stored data and sign-in, guests

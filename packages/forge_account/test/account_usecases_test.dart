@@ -22,6 +22,8 @@ void main() {
     local = MockLocalAccountData();
     telemetry = MockTelemetry();
     events = MockAccountEvents();
+    when(() => account.reachServer(any()))
+        .thenAnswer((_) async => const Ok(null));
     when(() => account.deleteAccount(appleCode: any(named: 'appleCode')))
         .thenAnswer((_) async => const Ok(null));
     when(() => local.clear(any())).thenAnswer((_) async => const Ok(null));
@@ -44,6 +46,7 @@ void main() {
       expect((await delete()((uid: 'u1', appleCode: null))).isOk, isTrue);
       verifyInOrder([
         () => local.holdWrites('u1'),
+        () => account.reachServer('u1'),
         () => account.deleteAccount(),
         () => local.clear('u1'),
         () => telemetry.forget('u1'),

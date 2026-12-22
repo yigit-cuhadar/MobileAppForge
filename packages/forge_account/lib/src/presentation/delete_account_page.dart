@@ -87,17 +87,15 @@ class _DeleteAccountView extends StatelessWidget {
                   SettingsColumn(
                     children: [
                       if (begun != null)
-                        SectionCard.plain(
+                        _BegunCard(
+                          // A new one, scrolled to again, when it changes.
+                          key: ValueKey(begun),
                           title: begun == DeleteStatus.unknown
                               ? strings.unknown
                               : strings.almostDone,
-                          child: ForgeButton(
-                            label: strings.finish,
-                            loading: deleting,
-                            onPressed: context
-                                .read<DeleteAccountCubit>()
-                                .delete,
-                          ),
+                          retry: strings.finish,
+                          retrying: deleting,
+                          onRetry: context.read<DeleteAccountCubit>().delete,
                         ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(
@@ -244,6 +242,56 @@ class _DeleteAccountView extends StatelessWidget {
         AuthFailure(code: 'too-many-requests') => strings.tooManyRequests,
         _ => strings.failed,
       };
+}
+
+/// What a deletion begun and not finished is at, and the retry. The button
+/// that led here is at the page's end, so on a page longer than the screen
+/// the card scrolls itself into view.
+class _BegunCard extends StatefulWidget {
+  const _BegunCard({
+    super.key,
+    required this.title,
+    required this.retry,
+    required this.retrying,
+    required this.onRetry,
+  });
+
+  final String title;
+  final String retry;
+  final bool retrying;
+  final VoidCallback onRetry;
+
+  @override
+  State<_BegunCard> createState() => _BegunCardState();
+}
+
+class _BegunCardState extends State<_BegunCard> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          context,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 300),
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        ),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => SectionCard.plain(
+    title: widget.title,
+    child: ForgeButton(
+      label: widget.retry,
+      loading: widget.retrying,
+      onPressed: widget.onRetry,
+    ),
+  );
 }
 
 /// "Confirm it's you": the password field and Delete when the user has a

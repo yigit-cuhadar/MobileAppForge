@@ -47,6 +47,7 @@ void main() {
       auth,
       firestore,
       function: 'deleteAccount',
+      userCollection: 'users',
       pendingWritesWait: const Duration(milliseconds: 50),
       askAgainAfter: Duration.zero,
     );

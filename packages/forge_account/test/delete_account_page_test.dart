@@ -179,6 +179,31 @@ void main() {
     });
   }
 
+  testWidgets('on a screen shorter than the page, the card comes into view '
+      'when it appears and when it changes', (tester) async {
+    await pump(tester, member);
+    tester.view.physicalSize = const Size(320, 340);
+    await tester.pumpAndSettle();
+    final button = find.widgetWithText(ForgeButton, 'Delete account');
+    final retry = find.widgetWithText(ForgeButton, 'Try again');
+    for (final begun in [DeleteStatus.unknown, DeleteStatus.partlyDeleted]) {
+      await tester.scrollUntilVisible(
+        button,
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(retry.hitTestable(), findsNothing);
+      await emit(tester, DeleteAccountState(begun, begun: begun));
+      await tester.pumpAndSettle();
+      expect(retry.hitTestable(), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byType(SectionCard)).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(find.byType(ForgeAppBar)).dy),
+      );
+    }
+  });
+
   testWidgets('a deletion cannot be left while it runs', (tester) async {
     await pump(tester, member);
     await emit(tester, const DeleteAccountState(DeleteStatus.deleting));

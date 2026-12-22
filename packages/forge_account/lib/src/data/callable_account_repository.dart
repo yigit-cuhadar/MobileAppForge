@@ -25,6 +25,8 @@ class CallableAccountRepository implements AccountRepository {
     this._auth,
     this._firestore, {
     required this.function,
+    required this.userCollection,
+    this.reachWait = const Duration(seconds: 5),
     this.pendingWritesWait = const Duration(seconds: 10),
     this.askAgainAfter = const Duration(seconds: 2),
   });
@@ -33,6 +35,13 @@ class CallableAccountRepository implements AccountRepository {
   final AuthRepository _auth;
   final FirebaseFirestore _firestore;
   final String function;
+
+  /// Holds each user's own document, `{userCollection}/{uid}`, which they may
+  /// read.
+  final String userCollection;
+
+  /// How long [reachServer] may take; longer means offline.
+  final Duration reachWait;
 
   /// How long the device's pending writes may take to reach the server;
   /// longer means offline.
@@ -45,6 +54,22 @@ class CallableAccountRepository implements AccountRepository {
   static const _recentSignIn = 'recent-sign-in';
   static const _signInNotDeleted = 'sign-in-not-deleted';
   static const _appleRevokeFailed = 'apple-revoke-failed';
+
+  @override
+  Future<Result<void>> reachServer(String uid) => guard(() async {
+    try {
+      await _firestore
+          .collection(userCollection)
+          .doc(uid)
+          .get(const GetOptions(source: Source.server))
+          .timeout(reachWait);
+    } on TimeoutException catch (error) {
+      throw NetworkFailure('the server was not reached', error);
+    } on FirebaseException catch (error) {
+      // Any other refusal is the server's own.
+      if (mapFirebaseError(error) is NetworkFailure) rethrow;
+    }
+  }, mapper: mapFirebaseError);
 
   @override
   Future<Result<void>> deleteAccount({String? appleCode}) => guard(() async {
