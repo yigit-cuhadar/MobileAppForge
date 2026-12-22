@@ -238,6 +238,7 @@ final class NightSession {
 
   private func configureAudioSession() throws {
     let session = AVAudioSession.sharedInstance()
+    logAudioSession("found")
     // A restart or resume keeps what the start saved. After a media
     // services reset the session lost its configuration, but what the
     // night found before it began is still what to give back.
@@ -259,7 +260,26 @@ final class NightSession {
       log.error("Session not released: the night still records")
       return
     }
+    logAudioSession("held")
     previousSession.take()?.restore()
+    logAudioSession("given back")
+  }
+
+  /// The session as it stands, for a device check of how loud the app's
+  /// own sounds play in a night: measurement mode lowers the playback
+  /// level, and the receiver or another system volume would too.
+  private func logAudioSession(_ when: StaticString) {
+    let session = AVAudioSession.sharedInstance()
+    let route = session.currentRoute
+    let ports = (route.inputs + route.outputs).map(\.portType.rawValue).joined(separator: " > ")
+    log.notice(
+      """
+      Audio session \(when, privacy: .public): \(session.category.rawValue, privacy: .public) \
+      \(session.mode.rawValue, privacy: .public) \
+      options \(session.categoryOptions.rawValue), \(ports, privacy: .public), \
+      volume \(session.outputVolume), \(session.sampleRate) Hz, \
+      \(session.outputNumberOfChannels) out
+      """)
   }
 
   private func startEngine() throws {
@@ -285,6 +305,7 @@ final class NightSession {
     self.engine = engine
     anchor = elapsed
     frames = 0
+    logAudioSession("recording")
     engineObserver = NotificationCenter.default.addObserver(
       forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
     ) { [weak self] _ in
