@@ -20,7 +20,7 @@ import 'package:forge_core/forge_core.dart';
 /// line names (one a kill left half written).
 ///
 /// Lines, in the order they are written: `start`; then, while capture runs,
-/// `epoch`, `gap` and `sound` lines interleaved; `stop` once the microphone
+/// `epoch`, `gap`, `sound` and `note` lines interleaved; `stop` once the microphone
 /// is off; then the morning pass's `event` lines; `end` last. A night is
 /// complete only with its `end` line.
 ///
@@ -46,7 +46,9 @@ import 'package:forge_core/forge_core.dart';
 ///    - `"playing":true` only on an epoch in which the app played a sound of
 ///      its own, however briefly; other epochs have no such field. Its
 ///      levels hold that sound, and iOS measures them in another input mode,
-///      so they do not compare with the other epochs'.
+///      so they do not compare with the other epochs'. Where iOS could not
+///      change that mode back, later epochs are measured in it too: the
+///      `note` lines tell.
 ///    - Written to disk every minute (two epochs per append), so a kill loses
 ///      at most a minute.
 /// 3. `gap`, when capture was paused (a phone call, another app taking the
@@ -57,21 +59,28 @@ import 'package:forge_core/forge_core.dart';
 ///    `{"type":"sound","at":1229.5,"seconds":6.2,"peak":-31.2,"file":"night-20261205-231204-s0001.m4a"}`
 ///    - Cut by level alone: a buffer at least 15 dB above the noise floor
 ///      (the 10th percentile of the `levelMean` of the last 20 epochs not
-///      marked `playing`, or -60 dBFS until 10 exist) is loud. A segment opens after 0.2 s of loud
-///      audio and starts up to 1 s before it; it closes after 2 s without
-///      loud audio or at 15 s, and if still loud then, the next one starts
-///      at once. At most 2000 a night.
+///      marked `playing`, on iOS of those in the same input mode, or
+///      -60 dBFS until 10 exist) is loud. A segment opens after 0.2 s of
+///      loud audio and starts up to 1 s before it; it closes after 2 s
+///      without loud audio or at 15 s, and if still loud then, the next one
+///      starts at once. At most 2000 a night.
 ///    - `at`: seconds from `startedAt`, the segment's start including its
 ///      pre-roll; `seconds`: its length, pre-roll included; `peak`: its
 ///      loudest buffer in dBFS; `file`: its file beside the log.
-/// 5. `stop`, once, when capture stops (asked to, or at the limit), after the
+/// 5. `note` (iOS), what happened to the audio (the session's modes, routes
+///    and interruptions, the engine's stops), for a person looking into the
+///    night:
+///    `{"type":"note","at":3612.4,"text":"The audio engine stopped"}`
+///    - The same is in the device's log, which the phone does not keep for
+///      long. Its text is no interface: readers skip it.
+/// 6. `stop`, once, when capture stops (asked to, or at the limit), after the
 ///    microphone is off:
 ///    `{"type":"stop","i":960,"reason":"stopped","offset":"+03:00","battery":0.61,"charging":true}`
 ///    - Its fields are the `end` line's, taken at that moment; `end` repeats
 ///      them once the night's sounds are classified, which can be much later
 ///      (the classifier runs only while the app is in the foreground).
 ///      Readers need not read it.
-/// 6. `event`, one per `sound` line, written by the morning pass after
+/// 7. `event`, one per `sound` line, written by the morning pass after
 ///    `stop`, before `end`, in chunks of 25:
 ///    `{"type":"event","at":1229.5,"seconds":6.2,"kind":"snoring","label":"snoring","confidence":0.83,"peak":-31.2,"clip":"night-20261205-231204-s0001.m4a","model":"apple-sound-v1"}`
 ///    - `at`, `seconds`, `peak`: its `sound` line's, which it matches by
@@ -88,7 +97,7 @@ import 'package:forge_core/forge_core.dart';
 ///    - `model`: the id of the model that classified it (`apple-sound-v1`,
 ///      iOS's built-in one, or the one the app gave), noise included.
 ///      Logs written before it have none.
-/// 7. `end`, once, last:
+/// 8. `end`, once, last:
 ///    `{"type":"end","i":960,"reason":"stopped","offset":"+03:00","battery":0.61,"charging":true}`
 ///    - `i`: the number of epoch indexes the session covered (the next index
 ///      it would have written).

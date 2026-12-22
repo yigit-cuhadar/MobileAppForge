@@ -37,10 +37,11 @@
 ///   change, the session set back), the notification sounds instead, once: the tone itself when it is a notification sound
 ///   (PCM, IMA4, µ-law or a-law in WAV, CAF or AIFF, under 30 seconds),
 ///   otherwise the default sound, at the ringer's volume and muted by the
-///   silent switch. The tone is tried again, from the ramp's start, when
-///   the interruption ends, on a route change, every few seconds and
+///   silent switch. The tone is tried again, at the volume it had reached,
+///   when the interruption ends, on a route change, every few seconds and
 ///   shortly after the app becomes active (a Stop or Snooze that opened
 ///   it comes first); once it plays the notification is made silent again.
+///   A tone said to play whose position stands still counts as stopped.
 /// - Snooze works on a locked phone, until the snooze limit or the snooze
 ///   deadline; past either the notification offers Stop only, also when
 ///   the deadline passes while it rings, and a Snooze tapped late is

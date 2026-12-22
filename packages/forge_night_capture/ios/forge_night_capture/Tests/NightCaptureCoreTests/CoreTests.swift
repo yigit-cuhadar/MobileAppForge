@@ -79,6 +79,12 @@ final class NightLogTests: XCTestCase {
       #"{"type":"gap","fromI":120,"toI":131,"reason":"interruption"}"# + "\n")
   }
 
+  func testNoteLine() {
+    XCTAssertEqual(
+      NightLog.note(at: 12.34, #"Not resumed: "no""#),
+      #"{"type":"note","at":12.3,"text":"Not resumed: \"no\""}"# + "\n")
+  }
+
   func testEventLines() {
     XCTAssertEqual(
       NightLog.event(

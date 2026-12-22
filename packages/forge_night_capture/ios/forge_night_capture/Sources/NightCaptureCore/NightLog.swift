@@ -79,6 +79,11 @@ public enum NightLog {
     ])
   }
 
+  /// What happened to the audio, for whoever looks into the night later.
+  public static func note(at: Double, _ text: String) -> String {
+    line([("type", string("note")), ("at", number(at, 1)), ("text", string(text))])
+  }
+
   /// `"unclassified":true` only on an event whose classifying failed;
   /// other events, and logs from before it, have no such field.
   public static func event(_ event: SoundEvent, clip: String?) -> String {
@@ -132,7 +137,7 @@ public enum NightLog {
     "{" + fields.map { string($0.0) + ":" + $0.1 }.joined(separator: ",") + "}\n"
   }
 
-  static func number(_ value: Double, _ decimals: Int) -> String {
+  public static func number(_ value: Double, _ decimals: Int) -> String {
     let scale = pow(10, Double(decimals))
     var rounded = (value * scale).rounded() / scale
     if rounded == 0 { rounded = 0 }  // no "-0.0"

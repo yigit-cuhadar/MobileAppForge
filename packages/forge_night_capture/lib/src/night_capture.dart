@@ -155,10 +155,11 @@ class NightCapture {
   /// alarm: the session keeps measuring movement and sound level, but
   /// marks the epochs, whose levels hold that sound, and cuts no loud
   /// stretch; the one being cut ends at once. On iOS the session also
-  /// leaves measurement mode, so the sound plays at its full level.
-  /// Unmuted, cutting goes on from that moment, on iOS some seconds later,
-  /// back in measurement mode. Completes without waiting for the change of
-  /// mode. Without a running session, nothing.
+  /// leaves measurement mode, so the sound plays at its full level, unless
+  /// that could stop the recording while the app is in the background.
+  /// Unmuted, cutting goes on from that moment, on iOS some seconds later.
+  /// Completes without waiting for the change of mode. Without a running
+  /// session, nothing.
   Future<void> setSoundsMuted(bool muted) async {
     await _invoke<void>('setSoundsMuted', {'muted': muted});
   }

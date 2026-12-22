@@ -43,7 +43,8 @@ final class InAppAlarm {
   private var timer: DispatchSourceTimer?
   private var rampTimer: DispatchSourceTimer?
   private var player: AVAudioPlayer?
-  private var ringingSince: Date?
+  /// How far the ringing tone's volume has risen, in seconds of its ramp.
+  private var risen: TimeInterval = 0
   /// The session ringing replaced with `playback`, to give back after.
   private var loan = SessionLoan<ReplacedSession>()
   /// Whether ringing sent a `playAndRecord` session's output to the speaker.
@@ -281,16 +282,20 @@ final class InAppAlarm {
     timer.resume()
   }
 
-  /// While the alarm rings: a tone that does not play is started again,
-  /// or the notification sounds instead.
+  /// While the alarm rings: a tone that does not play, or stands still, is
+  /// started again, or the notification sounds instead.
   private func checkSound() {
     guard let record, record.phase == .alerting else { return }
-    let playing = player?.isPlaying == true
+    var playing = false
+    if let player, player.isPlaying {
+      playing = ringSound.moves(position: player.currentTime, at: Date())
+      if !playing { log.error("The tone stands still") }
+    }
     post(ringSound.check(playing: playing, at: Date()) { play(record.tone) }, record)
   }
 
-  /// Starts the tone from the ramp's start, whether it played before or
-  /// not; whether it started.
+  /// Starts the tone, at the volume this ring has reached, whether it played
+  /// before or not; whether it started.
   private func play(_ tone: AlarmTone) -> Bool {
     rampTimer?.cancel()
     rampTimer = nil
@@ -304,14 +309,13 @@ final class InAppAlarm {
       try activateSession()
       let player = try AVAudioPlayer(contentsOf: URL(fileURLWithPath: path))
       player.numberOfLoops = -1
-      player.volume = tone.volume(after: 0)
+      player.volume = tone.volume(after: risen)
       player.prepareToPlay()
       guard player.play() else {
         log.error("The tone did not start")
         return false
       }
       self.player = player
-      ringingSince = Date()
       rise(tone)
       return true
     } catch {
@@ -322,14 +326,15 @@ final class InAppAlarm {
 
   private func rise(_ tone: AlarmTone) {
     rampTimer?.cancel()
+    let since = Date() - risen
     let timer = DispatchSource.makeTimerSource(queue: .main)
     timer.schedule(deadline: .now() + Self.rampStep, repeating: Self.rampStep)
     timer.setEventHandler { [weak self] in
       MainActor.assumeIsolated {
-        guard let self, let player = self.player, let since = self.ringingSince else { return }
-        let elapsed = Date().timeIntervalSince(since)
-        player.volume = tone.volume(after: elapsed)
-        if elapsed >= tone.ramp {
+        guard let self, let player = self.player, player.isPlaying else { return }
+        self.risen = Date().timeIntervalSince(since)
+        player.volume = tone.volume(after: self.risen)
+        if self.risen >= tone.ramp {
           self.rampTimer?.cancel()
           self.rampTimer = nil
         }
@@ -375,7 +380,7 @@ final class InAppAlarm {
     ringSound = RingSound()
     player?.stop()
     player = nil
-    ringingSince = nil
+    risen = 0
     let session = AVAudioSession.sharedInstance()
     if overridesOutput {
       overridesOutput = false
