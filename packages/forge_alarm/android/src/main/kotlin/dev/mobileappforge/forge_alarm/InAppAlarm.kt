@@ -223,7 +223,7 @@ internal object InAppAlarm {
                 next.ring(now)
                 record = next
                 arm()
-                RingService.start(context)
+                RingService.start(context, next.look)
             }
         }
     }
