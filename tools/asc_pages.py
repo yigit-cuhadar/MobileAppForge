@@ -22,8 +22,7 @@ reported. Each locale's keywords become the JSON's: Apple accepts only
 terms of the live app version's keyword field in that locale, so a term
 that is not one yet is named and skipped, and an assigned term the JSON
 does not list is removed. A page with a version in review is left alone.
-Whether Apple takes a keyword change on an approved page without a new
-page version is not proven yet.
+Apple takes added keywords on an approved page without a new page version.
 
 Everything is read and checked before the first write: the run stops
 when a term to add stays assigned on another page of the app (one this
