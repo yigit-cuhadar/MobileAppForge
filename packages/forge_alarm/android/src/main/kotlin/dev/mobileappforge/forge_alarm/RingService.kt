@@ -17,6 +17,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import dev.mobileappforge.forge_alarm.core.AlarmLook
 import dev.mobileappforge.forge_alarm.core.AlarmPhase
 import dev.mobileappforge.forge_alarm.core.AlarmRecord
 import dev.mobileappforge.forge_alarm.core.AlarmTone
@@ -35,6 +36,11 @@ import dev.mobileappforge.forge_alarm.core.AlarmTone
  * ([AlarmTone.volume]); one that stops playing is started again, from the
  * ramp's start, at the next check. The system's alarm sound stands in for
  * a tone that cannot play.
+ *
+ * The system ends an app that stops a service it started in the foreground
+ * before the service called `startForeground`, so an alarm stopped or set
+ * again in between ([stop]) is left to [onStartCommand], which calls it for
+ * an alarm that no longer rings too.
  */
 class RingService : Service() {
     private val handler = Handler(Looper.getMainLooper())
@@ -44,19 +50,25 @@ class RingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        starts = maxOf(0, starts - 1)
         InAppAlarm.start(this)
-        val record = InAppAlarm.record
-        if (record?.phase != AlarmPhase.ALERTING) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
+        val record = InAppAlarm.record?.takeIf { it.phase == AlarmPhase.ALERTING }
         try {
-            startForeground(NOTIFICATION_ID, notification(this, record), ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
+            startForeground(
+                NOTIFICATION_ID,
+                if (record == null) endedNotification() else notification(this, record),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
+            )
         } catch (error: RuntimeException) {
             // A SecurityException, or ForegroundServiceStartNotAllowedException:
             // the alarm stays alerting, unheard, as on iOS a tone that fails.
             Log.e(TAG, "Not rung: ${error.message}")
-            stopSelf()
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        if (record == null) {
+            // By its id: a start still to come needs the service.
+            stopSelf(startId)
             return START_NOT_STICKY
         }
         handler.removeCallbacksAndMessages(null)
@@ -74,6 +86,15 @@ class RingService : Service() {
         player = null
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
+
+    /**
+     * For an alarm that no longer rings: gone before the system shows it,
+     * which it may put off ten seconds, and opening nothing.
+     */
+    private fun endedNotification(): Notification = Notification.Builder(this, CHANNEL_ID)
+        .setSmallIcon(applicationInfo.icon)
+        .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_DEFERRED)
+        .build()
 
     /** Starts the tone from the ramp's start, whether it played before or not. */
     private fun play(tone: AlarmTone) {
@@ -159,15 +180,29 @@ class RingService : Service() {
         private const val CHECK_EVERY = 5_000L
         private const val RAMP_STEP = 250L
 
-        fun start(context: Context) {
+        /** Starts of the service [onStartCommand] has not been called for yet. */
+        private var starts = 0
+
+        /** Rings [look]'s alarm. */
+        fun start(context: Context, look: AlarmLook) {
             try {
-                context.startForegroundService(Intent(context, RingService::class.java))
+                // Silent: the service plays the tone. High importance lets the
+                // full-screen intent open the app over the lock screen.
+                val channel = NotificationChannel(CHANNEL_ID, look.channel, NotificationManager.IMPORTANCE_HIGH)
+                channel.setSound(null, null)
+                channel.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+                val started = context.startForegroundService(Intent(context, RingService::class.java))
+                // Counted, it would keep [stop] from stopping any later ring.
+                if (started == null) Log.e(TAG, "Not rung: the service did not start") else starts++
             } catch (error: RuntimeException) {
                 Log.e(TAG, "Not rung: ${error.message}")
             }
         }
 
+        /** Ends the ringing; a service still starting ends itself. */
         fun stop(context: Context) {
+            if (starts > 0) return
             context.stopService(Intent(context, RingService::class.java))
         }
 
@@ -179,12 +214,6 @@ class RingService : Service() {
         }
 
         private fun notification(context: Context, record: AlarmRecord): Notification {
-            // Silent: the service plays the tone. High importance lets the
-            // full-screen intent open the app over the lock screen.
-            val channel = NotificationChannel(CHANNEL_ID, record.look.channel, NotificationManager.IMPORTANCE_HIGH)
-            channel.setSound(null, null)
-            channel.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-            context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
             val open = InAppAlarm.open(context)
             val builder = Notification.Builder(context, CHANNEL_ID)
                 // An update may have taken the scheduled icon away; the

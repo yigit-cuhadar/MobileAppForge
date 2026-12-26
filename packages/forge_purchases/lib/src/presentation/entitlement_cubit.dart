@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:forge_core/forge_core.dart';
 
@@ -35,6 +36,12 @@ final class EntitlementActive extends EntitlementState {
 /// App-wide entitlement state. Registered as a singleton; configures the
 /// store on creation. The app calls [identify] or [reset] at startup and on
 /// every session change, so purchases follow its account.
+///
+/// An entitlement counts until the store answers otherwise: one that ran
+/// out while the store cannot be reached stays [EntitlementActive], and the
+/// store is asked again. After a relaunch the store's own cache decides:
+/// RevenueCat's lets it count up to three days after its last answer, but
+/// a failed check at expiry has dropped it, and the state is then unknown.
 class EntitlementCubit extends Cubit<EntitlementState> {
   EntitlementCubit({
     required ConfigurePurchases configure,
@@ -59,6 +66,14 @@ class EntitlementCubit extends Cubit<EntitlementState> {
   final DateTime Function() _clock;
   late final StreamSubscription<Entitlement> _subscription;
   Timer? _expiryTimer;
+
+  /// Set while the entitlement ran out and the store has not answered since.
+  AppLifecycleListener? _expiryUnanswered;
+
+  /// The first wait after a failed check at expiry, doubled each time, and
+  /// how many times it is tried again before only a resume does.
+  static const _retryDelay = Duration(minutes: 1);
+  static const _retries = 5;
 
   /// Configure, then user switches, one at a time and in call order.
   late Future<void> _queue;
@@ -95,7 +110,7 @@ class EntitlementCubit extends Cubit<EntitlementState> {
       if (_resolved && userId == _userId) return const Ok(null);
       _resolved = false;
       _userId = userId;
-      _expiryTimer?.cancel();
+      _endExpiryCheck();
       if (!isClosed && state is! EntitlementUnknown) {
         emit(const EntitlementUnknown());
       }
@@ -122,16 +137,40 @@ class EntitlementCubit extends Cubit<EntitlementState> {
           : const EntitlementInactive(),
     );
     // Stores do not notify when a period simply runs out; check again then.
-    _expiryTimer?.cancel();
+    _endExpiryCheck();
     final expiresAt = entitlement.expiresAt;
     if (!entitlement.isActive || expiresAt == null) return;
     final wait = expiresAt.difference(_clock());
-    if (wait > Duration.zero) _expiryTimer = Timer(wait, _refresh.call);
+    if (wait > Duration.zero) _expiryTimer = Timer(wait, _checkExpiry);
+  }
+
+  /// Asks the store what came of the entitlement that ran out; its answer
+  /// comes through the stream.
+  Future<void> _checkExpiry([int retry = 0]) async {
+    _expiryTimer?.cancel();
+    final checked = state;
+    final result = await _refresh();
+    if (isClosed || result.isOk || state != checked) return;
+    // Only after a failure: a refresh drops the store's cached answer, which
+    // an offline user still needs at the next launch.
+    _expiryUnanswered ??= AppLifecycleListener(onResume: _checkExpiry);
+    _expiryTimer?.cancel();
+    if (retry == _retries) return;
+    _expiryTimer = Timer(
+      _retryDelay * (1 << retry),
+      () => _checkExpiry(retry + 1),
+    );
+  }
+
+  void _endExpiryCheck() {
+    _expiryTimer?.cancel();
+    _expiryUnanswered?.dispose();
+    _expiryUnanswered = null;
   }
 
   @override
   Future<void> close() async {
-    _expiryTimer?.cancel();
+    _endExpiryCheck();
     await _subscription.cancel();
     return super.close();
   }

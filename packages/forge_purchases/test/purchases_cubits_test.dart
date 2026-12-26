@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_core/forge_core.dart';
 import 'package:forge_purchases/forge_purchases.dart';
@@ -188,6 +189,133 @@ void main() {
         async.elapse(const Duration(days: 1));
         expect(cubit.state, const EntitlementInactive());
         unawaited(cubit.close());
+      });
+    });
+  });
+
+  group('EntitlementCubit when the check at expiry fails', () {
+    late MockPurchasesRepository repository;
+    late StreamController<Entitlement> entitlements;
+    late Result<Entitlement> refreshed;
+    final start = DateTime.utc(2026);
+    final expiring = Entitlement(
+      isActive: true,
+      productId: 'pro_monthly',
+      expiresAt: start.add(const Duration(days: 1)),
+    );
+
+    /// A cubit whose entitlement ran out while the store cannot be reached.
+    void run(void Function(FakeAsync async, EntitlementCubit cubit) body) =>
+        fakeAsync((async) {
+          repository = MockPurchasesRepository();
+          entitlements = StreamController.broadcast();
+          refreshed = const Err(NetworkFailure());
+          when(() => repository.watchEntitlement())
+              .thenAnswer((_) => entitlements.stream);
+          when(() => repository.configure())
+              .thenAnswer((_) async => const Ok(null));
+          when(() => repository.identify(any()))
+              .thenAnswer((_) async => Ok(expiring));
+          when(() => repository.refresh()).thenAnswer((_) async {
+            if (refreshed case Ok(:final value)) entitlements.add(value);
+            return refreshed;
+          });
+          final cubit = EntitlementCubit(
+            configure: ConfigurePurchases(repository),
+            watchEntitlement: WatchEntitlement(repository),
+            identify: IdentifyPurchaser(repository),
+            reset: ResetPurchaser(repository),
+            refresh: RefreshEntitlement(repository),
+            getManagementUrl: GetManagementUrl(repository),
+            presentCustomerCenter: PresentCustomerCenter(repository),
+            clock: () => start.add(async.elapsed),
+          );
+          unawaited(cubit.identify('a'));
+          async.elapse(const Duration(days: 1));
+          verify(() => repository.refresh()).called(1);
+          body(async, cubit);
+          unawaited(cubit.close());
+          async.flushMicrotasks();
+        });
+
+    void resume(FakeAsync async) {
+      for (final state in const [
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged(
+          state,
+        );
+      }
+      async.flushMicrotasks();
+    }
+
+    setUpAll(TestWidgetsFlutterBinding.ensureInitialized);
+
+    test('the user stays entitled, and it is tried again a few times', () {
+      run((async, cubit) {
+        async.elapse(const Duration(days: 1));
+        verify(() => repository.refresh()).called(5);
+        expect(cubit.state, EntitlementActive(expiring));
+      });
+    });
+
+    test('a retry that reaches the store ends it', () {
+      run((async, cubit) {
+        async.elapse(const Duration(minutes: 1));
+        refreshed = const Ok(Entitlement.none());
+        async.elapse(const Duration(minutes: 2));
+        expect(cubit.state, const EntitlementInactive());
+
+        clearInteractions(repository);
+        async.elapse(const Duration(days: 1));
+        resume(async);
+        verifyNever(() => repository.refresh());
+      });
+    });
+
+    test('a resume tries again, with the tries used up too', () {
+      run((async, cubit) {
+        async.elapse(const Duration(days: 1));
+        clearInteractions(repository);
+
+        resume(async);
+        verify(() => repository.refresh()).called(1);
+        expect(cubit.isActive, isTrue);
+
+        refreshed = const Ok(Entitlement.none());
+        resume(async);
+        expect(cubit.state, const EntitlementInactive());
+      });
+    });
+
+    test('a renewal the store tells of meanwhile ends it', () {
+      run((async, cubit) {
+        clearInteractions(repository);
+        final renewed = Entitlement(
+          isActive: true,
+          productId: 'pro_monthly',
+          expiresAt: start.add(const Duration(days: 32)),
+        );
+        entitlements.add(renewed);
+        async.elapse(const Duration(days: 30));
+        resume(async);
+        verifyNever(() => repository.refresh());
+
+        async.elapse(const Duration(days: 1));
+        verify(() => repository.refresh()).called(1);
+      });
+    });
+
+    test('another user is not checked for it', () {
+      run((async, cubit) {
+        clearInteractions(repository);
+        when(() => repository.identify('b'))
+            .thenAnswer((_) async => const Ok(active));
+        unawaited(cubit.identify('b'));
+        async.elapse(const Duration(days: 1));
+        resume(async);
+        verifyNever(() => repository.refresh());
       });
     });
   });

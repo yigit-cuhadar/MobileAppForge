@@ -2,6 +2,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:forge_core/forge_core.dart';
 import 'package:forge_notifications/forge_notifications.dart';
 import 'package:get_it/get_it.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/fcm_topic_repository.dart';
 import 'data/fcm_push_token_source.dart';
@@ -43,6 +44,7 @@ class MessagingModule implements FeatureModule {
           onMessageOpenedApp: FirebaseMessaging.onMessageOpenedApp,
           notifications: sl.getAsync<Notifications>(),
           taps: sl(),
+          preferences: SharedPreferencesAsync(),
         ),
       )
       ..registerLazySingleton<PushTokenSource>(

@@ -77,6 +77,46 @@ void main() {
       expect: () => const [Unauthenticated()],
     );
 
+    test('a guest sign-in that fails after a user arrived is not a sign-out, '
+        'whoever was signed in before', () async {
+      final guestSignIn = Completer<Result<AuthUser>>();
+      when(() => repository.signInAnonymously())
+          .thenAnswer((_) => guestSignIn.future);
+      final cubit = build(guestStart: true);
+      final states = <AuthState>[];
+      cubit.stream.listen(states.add);
+
+      users
+        ..add(guest)
+        ..add(null)
+        ..add(user);
+      await pumpEventQueue();
+      guestSignIn.complete(const Err(NetworkFailure()));
+      await pumpEventQueue();
+
+      expect(states, const [Authenticated(guest), Authenticated(user)]);
+      await cubit.close();
+    });
+
+    test('signed out, the old user stays until the guest is there or could '
+        'not be created', () async {
+      final guestSignIn = Completer<Result<AuthUser>>();
+      when(() => repository.signInAnonymously())
+          .thenAnswer((_) => guestSignIn.future);
+      final cubit = build(guestStart: true);
+
+      users
+        ..add(user)
+        ..add(null);
+      await pumpEventQueue();
+      expect(cubit.state, const Authenticated(user));
+
+      guestSignIn.complete(const Err(NetworkFailure()));
+      await pumpEventQueue();
+      expect(cubit.state, const Unauthenticated());
+      await cubit.close();
+    });
+
     blocTest<AuthCubit, AuthState>(
       'without guest start, never signs in anonymously',
       build: build,
@@ -349,6 +389,21 @@ void main() {
       verify: (_) =>
           verifyNever(() => repository.signInWithEmail(any(), any())),
     );
+
+    for (final (answer, act) in [
+      ('confirmed', (AuthFormCubit cubit) => cubit.confirmReplaceGuest()),
+      ('cancelled', (AuthFormCubit cubit) async => cubit.cancelReplaceGuest()),
+    ]) {
+      test('$answer after its page was closed does nothing', () async {
+        final cubit = build();
+        await cubit.signIn('a@b.co', 'secret1');
+        await cubit.close();
+
+        await act(cubit);
+
+        verifyNever(() => repository.signInWithEmail(any(), any()));
+      });
+    }
 
     blocTest<AuthFormCubit, AuthFormState>(
       'a signed-in user is not asked',

@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forge_auth/forge_auth.dart';
 import 'package:forge_core/forge_core.dart';
@@ -55,7 +56,8 @@ void main() {
     late MockRepository repository;
     final now = DateTime(2026, 11, 21, 12);
 
-    RecordDevice record() => RecordDevice(repository, () => now);
+    RecordDevice record() =>
+        RecordDevice(repository, () => now, paused: () => false);
 
     void lastRecord(DeviceRecord? record) =>
         when(() => repository.lastRecord()).thenAnswer((_) async => Ok(record));
@@ -261,13 +263,20 @@ void main() {
     late MockRepository repository;
     late StreamController<AuthUser?> users;
     late StreamController<void> tokenChanges;
+    late ValueNotifier<bool> paused;
+    AuthUser? current;
+
+    void signIn(AuthUser? user) => users.add(current = user);
 
     setUp(() {
+      current = null;
+      paused = ValueNotifier(false);
       repository = MockRepository();
       users = StreamController.broadcast(sync: true);
       tokenChanges = StreamController.broadcast(sync: true);
       final auth = MockAuthRepository();
       when(auth.watchUser).thenAnswer((_) => users.stream);
+      when(() => auth.currentUser).thenAnswer((_) => current);
       when(repository.pushTokenChanges).thenAnswer((_) => tokenChanges.stream);
       when(repository.current).thenAnswer((_) async => const Ok(_iphone));
       when(repository.lastRecord).thenAnswer((_) async => const Ok(null));
@@ -276,8 +285,14 @@ void main() {
       addTearDown(
         DeviceSession(
           watchAuthUser: WatchAuthUser(auth),
-          recordDevice: RecordDevice(repository, DateTime.now),
+          recordDevice: RecordDevice(
+            repository,
+            DateTime.now,
+            paused: () => paused.value,
+          ),
           watchPushTokenChanges: WatchPushTokenChanges(repository),
+          getCurrentUser: GetCurrentUser(auth),
+          paused: paused,
         ).cancel,
       );
     });
@@ -287,18 +302,73 @@ void main() {
       await pumpEventQueue();
       verifyNever(() => repository.record(any(), any(), any()));
 
-      users.add(const AuthUser(id: 'u1'));
+      signIn(const AuthUser(id: 'u1'));
       await pumpEventQueue();
       tokenChanges.add(null);
       await pumpEventQueue();
       verify(() => repository.record('u1', _iphone, any())).called(2);
 
-      users.add(null);
+      signIn(null);
       await pumpEventQueue();
       tokenChanges.add(null);
       await pumpEventQueue();
       verifyNever(() => repository.record(any(), any(), any()));
     });
+
+    test('paused, it records nothing, and what came meanwhile after', () async {
+      signIn(const AuthUser(id: 'u1'));
+      await pumpEventQueue();
+      clearInteractions(repository);
+
+      paused.value = true;
+      tokenChanges.add(null);
+      await pumpEventQueue();
+      verifyNever(() => repository.record(any(), any(), any()));
+
+      paused.value = false;
+      await pumpEventQueue();
+      verify(() => repository.record('u1', _iphone, any())).called(1);
+    });
+
+    test(
+      'a pause that begins while the push token is read stops the write',
+      () async {
+        final token = Completer<Result<Device>>();
+        when(repository.current).thenAnswer((_) => token.future);
+        signIn(const AuthUser(id: 'u1'));
+        await pumpEventQueue();
+
+        paused.value = true;
+        token.complete(const Ok(_iphone));
+        await pumpEventQueue();
+        verifyNever(() => repository.record(any(), any(), any()));
+      },
+    );
+
+    test(
+      'a user deleted in the pause is not recorded, the next one is',
+      () async {
+        signIn(const AuthUser(id: 'u1'));
+        await pumpEventQueue();
+        clearInteractions(repository);
+
+        paused.value = true;
+        // Firebase's current user goes before the stream tells of it.
+        current = null;
+        paused.value = false;
+        tokenChanges.add(null);
+        await pumpEventQueue();
+        verifyNever(() => repository.record(any(), any(), any()));
+
+        paused.value = true;
+        signIn(const AuthUser(id: 'guest'));
+        await pumpEventQueue();
+        paused.value = false;
+        await pumpEventQueue();
+        verify(() => repository.record('guest', _iphone, any())).called(1);
+        verifyNever(() => repository.record('u1', any(), any()));
+      },
+    );
   });
 
   group('ForgetPushToken', () {

@@ -9,11 +9,12 @@ import 'device_repository.dart';
 /// the user, the device's model, platform, OS version, app version or push
 /// token changed since this install last wrote, or that was [refreshAfter]
 /// ago or more, so "last seen" is right to the day without a write on
-/// every launch. True when it wrote.
+/// every launch. Nothing is written while [_paused]. True when it wrote.
 class RecordDevice implements UseCase<bool, String> {
-  const RecordDevice(this._repository, this._now);
+  const RecordDevice(this._repository, this._now, {required this._paused});
   final DeviceRepository _repository;
   final DateTime Function() _now;
+  final bool Function() _paused;
 
   static const refreshAfter = Duration(hours: 24);
 
@@ -35,6 +36,8 @@ class RecordDevice implements UseCase<bool, String> {
         now.difference(last.at) < refreshAfter) {
       return const Ok(false);
     }
+    // Last: reading the push token above can take seconds.
+    if (_paused()) return const Ok(false);
     return (await _repository.record(params, device, now)).map((_) => true);
   }
 }
