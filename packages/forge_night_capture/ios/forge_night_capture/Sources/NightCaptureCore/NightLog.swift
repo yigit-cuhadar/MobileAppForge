@@ -46,16 +46,17 @@ public enum NightLog {
   }
 
   public static func epoch(
-    i: Int, activity: Double, moves: Int, levelMean: Double, levelPeak: Double
+    i: Int, activity: Double, moves: Int, levelMean: Double, levelPeak: Double, playing: Bool
   ) -> String {
-    line([
-      ("type", string("epoch")),
-      ("i", String(i)),
-      ("activity", number(activity, 4)),
-      ("moves", String(moves)),
-      ("levelMean", number(levelMean, 1)),
-      ("levelPeak", number(levelPeak, 1)),
-    ])
+    line(
+      [
+        ("type", string("epoch")),
+        ("i", String(i)),
+        ("activity", number(activity, 4)),
+        ("moves", String(moves)),
+        ("levelMean", number(levelMean, 1)),
+        ("levelPeak", number(levelPeak, 1)),
+      ] + (playing ? [("playing", "true")] : []))
   }
 
   /// Epochs [fromI] to [toI] - 1 are missing.
@@ -76,6 +77,11 @@ public enum NightLog {
       ("peak", number(segment.peak, 1)),
       ("file", string(file)),
     ])
+  }
+
+  /// What happened to the audio, for whoever looks into the night later.
+  public static func note(at: Double, _ text: String) -> String {
+    line([("type", string("note")), ("at", number(at, 1)), ("text", string(text))])
   }
 
   /// `"unclassified":true` only on an event whose classifying failed;
@@ -131,7 +137,7 @@ public enum NightLog {
     "{" + fields.map { string($0.0) + ":" + $0.1 }.joined(separator: ",") + "}\n"
   }
 
-  static func number(_ value: Double, _ decimals: Int) -> String {
+  public static func number(_ value: Double, _ decimals: Int) -> String {
     let scale = pow(10, Double(decimals))
     var rounded = (value * scale).rounded() / scale
     if rounded == 0 { rounded = 0 }  // no "-0.0"

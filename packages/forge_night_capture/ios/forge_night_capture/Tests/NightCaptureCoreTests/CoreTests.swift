@@ -67,12 +67,22 @@ final class NightLogTests: XCTestCase {
       Epoch(i: 0, activity: 0.01234, moves: 0, levelMean: -62.44, levelPeak: -48.06).line,
       #"{"type":"epoch","i":0,"activity":0.0123,"moves":0,"levelMean":-62.4,"levelPeak":-48.1}"#
         + "\n")
+    XCTAssertEqual(
+      Epoch(i: 1, activity: 0, moves: 0, levelMean: -40, levelPeak: -30, playing: true).line,
+      #"{"type":"epoch","i":1,"activity":0.0,"moves":0,"levelMean":-40.0,"levelPeak":-30.0,"playing":true}"#
+        + "\n")
   }
 
   func testGapLine() {
     XCTAssertEqual(
       NightLog.gap(fromI: 120, toI: 131),
       #"{"type":"gap","fromI":120,"toI":131,"reason":"interruption"}"# + "\n")
+  }
+
+  func testNoteLine() {
+    XCTAssertEqual(
+      NightLog.note(at: 12.34, #"Not resumed: "no""#),
+      #"{"type":"note","at":12.3,"text":"Not resumed: \"no\""}"# + "\n")
   }
 
   func testEventLines() {
@@ -154,6 +164,33 @@ final class NightLogTests: XCTestCase {
     XCTAssertEqual(NightLog.limitEpochs, 1680)
     XCTAssertEqual(Epoch.index(elapsed: 59.9), 1)
     XCTAssertEqual(Epoch.index(elapsed: 60), 2)
+  }
+}
+
+final class EpochBuilderTests: XCTestCase {
+  func testMarksEveryEpochTheAppPlayedIn() {
+    var builder = EpochBuilder()
+    XCTAssertFalse(builder.take(i: 0).playing)
+    builder.playing = true
+    builder.playing = false
+    XCTAssertTrue(builder.take(i: 1).playing)
+    XCTAssertFalse(builder.take(i: 2).playing)
+    builder.playing = true
+    XCTAssertTrue(builder.take(i: 3).playing)
+    XCTAssertTrue(builder.take(i: 4).playing)
+  }
+
+  func testTellsHowMuchOfAnEpochArrived() {
+    var builder = EpochBuilder()
+    XCTAssertEqual(builder.coverage, .nothing)
+    builder.addBuffer(meanSquare: 0)
+    XCTAssertEqual(builder.coverage, .some, "a silent buffer is one too")
+    _ = builder.take(i: 0)
+    XCTAssertEqual(builder.coverage, .nothing)
+    for _ in 0..<599 { builder.addAcceleration(x: 0, y: 0, z: 1) }
+    XCTAssertEqual(builder.coverage, .some)
+    builder.addAcceleration(x: 0, y: 0, z: 1)
+    XCTAssertEqual(builder.coverage, .movement)
   }
 }
 

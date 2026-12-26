@@ -167,9 +167,11 @@ internal class NightSession(
         out = null
     }
 
-    /** While the app plays a sound of its own: the epochs go on, but no loud stretch is cut. */
+    /** While the app plays a sound of its own: the epochs go on, marked, but no loud stretch is cut. */
     fun setSoundsMuted(muted: Boolean) {
-        if (running) handle(segmenter.setMuted(muted, audioNow))
+        if (!running) return
+        builder.playing = muted
+        handle(segmenter.setMuted(muted, audioNow))
     }
 
     // Epochs
@@ -186,7 +188,7 @@ internal class NightSession(
         val ended = nextBoundary - 1
         if (ledger.counts(ended)) {
             val epoch = builder.take(ended)
-            floor.add(epoch.levelMean)
+            if (!epoch.playing) floor.add(epoch.levelMean)
             pending += epoch.line
             if (pending.size == 2) flush()
         } else {

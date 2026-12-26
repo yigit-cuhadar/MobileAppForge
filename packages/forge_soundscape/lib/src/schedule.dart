@@ -5,7 +5,7 @@ abstract final class SoundscapeTiming {
   /// How long the sleep timer's fade lasts before playback stops.
   static const timerFade = Duration(seconds: 30);
 
-  /// A stop that is not the timer's.
+  /// A stop that is not the timer's, unless it asks for a longer one.
   static const stopFade = Duration(seconds: 1);
 }
 

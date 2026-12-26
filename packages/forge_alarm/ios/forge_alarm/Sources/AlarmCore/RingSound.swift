@@ -14,6 +14,9 @@ import Foundation
 public struct RingSound: Equatable, Sendable {
   /// Seconds between checks while the alarm rings.
   public static let checkEvery: TimeInterval = 5
+  /// Seconds between two looks at the tone's position that tell whether it
+  /// moves.
+  static let moveAfter: TimeInterval = 1
   /// Seconds the tone waits after the app becomes active.
   public static let hold: TimeInterval = 2
 
@@ -26,6 +29,13 @@ public struct RingSound: Equatable, Sendable {
   public private(set) var fallback = false
   /// Until when the tone is not started again.
   public private(set) var heldUntil: Date?
+  /// Where the tone was at an earlier check, and when.
+  private var seen: Position?
+
+  private struct Position: Equatable {
+    let position: TimeInterval
+    let at: Date
+  }
 
   public init() {}
 
@@ -53,6 +63,14 @@ public struct RingSound: Equatable, Sendable {
     heldUntil.map { now < $0 } ?? false
   }
 
+  /// Whether the tone moves on: a player can say it plays while its
+  /// [position] in the tone stands still, and then nothing is heard.
+  public mutating func moves(position: TimeInterval, at now: Date) -> Bool {
+    if let seen, now.timeIntervalSince(seen.at) < Self.moveAfter { return true }
+    defer { seen = Position(position: position, at: now) }
+    return position != seen?.position
+  }
+
   /// With the tone [playing] or not at [now]: one that does not play is
   /// started again with [restart] (whether it started). While held,
   /// nothing changes: the notification stays as it is until the hold
@@ -60,6 +78,7 @@ public struct RingSound: Equatable, Sendable {
   public mutating func check(playing: Bool, at now: Date, restart: () -> Bool) -> Notification? {
     if playing { return toneStarted() }
     if held(at: now) { return nil }
+    seen = nil
     return restart() ? toneStarted() : toneStopped()
   }
 }

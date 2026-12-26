@@ -50,7 +50,8 @@ final class CaptureStatus {
   /// Loud stretches cut so far (`sound` lines).
   final int sounds;
 
-  /// In an interruption (a call, another app's audio).
+  /// Without the microphone: in an interruption (a call, another app's
+  /// audio), or as it could not be started again.
   final bool paused;
 
   /// [NightCapture.listen] is on, so no night starts and nothing is
@@ -151,10 +152,15 @@ class NightCapture {
     await _invoke<void>('stop');
   }
 
-  /// While the app plays a sound of its own, such as an alarm: the
-  /// session keeps measuring movement and sound level, but cuts no loud
-  /// stretch, and the one being cut ends at once. Unmuted, cutting goes
-  /// on from that moment. Without a running session, nothing.
+  /// While the app plays a sound of its own from the speaker, such as an
+  /// alarm: the session keeps measuring movement and sound level, but
+  /// marks the epochs, whose levels hold that sound, and cuts no loud
+  /// stretch; the one being cut ends at once. On iOS the session also
+  /// leaves measurement mode, so the sound plays at its full level, unless
+  /// that could stop the recording while the app is in the background.
+  /// Unmuted, cutting goes on from that moment, on iOS some seconds later.
+  /// Completes without waiting for the change of mode. Without a running
+  /// session, nothing.
   Future<void> setSoundsMuted(bool muted) async {
     await _invoke<void>('setSoundsMuted', {'muted': muted});
   }

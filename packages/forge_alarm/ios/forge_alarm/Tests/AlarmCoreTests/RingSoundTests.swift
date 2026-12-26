@@ -51,6 +51,25 @@ final class RingSoundTests: XCTestCase {
     XCTAssertEqual(sound.check(playing: true, at: now) { false }, .silent)
   }
 
+  /// A player can say it plays while nothing is heard.
+  func testAToneThatStandsStillDoesNotMove() {
+    var sound = RingSound()
+    XCTAssertTrue(sound.moves(position: 0, at: now), "the first look tells nothing")
+    XCTAssertTrue(sound.moves(position: 5, at: now + 5))
+    XCTAssertTrue(sound.moves(position: 5, at: now + 5.2), "too soon to tell")
+    XCTAssertFalse(sound.moves(position: 5, at: now + 10))
+    XCTAssertFalse(sound.moves(position: 5, at: now + 15))
+    XCTAssertTrue(sound.moves(position: 2, at: now + 20), "looped")
+  }
+
+  func testAToneStartedAgainIsLookedAtAfresh() {
+    var sound = RingSound()
+    _ = sound.moves(position: 0, at: now)
+    XCTAssertFalse(sound.moves(position: 0, at: now + 5))
+    XCTAssertNil(sound.check(playing: false, at: now + 5) { true })
+    XCTAssertTrue(sound.moves(position: 0, at: now + 6.5))
+  }
+
   /// Opening the app for the notification's Stop or Snooze must not start
   /// the tone first.
   func testTheToneWaitsAfterTheAppBecomesActive() {

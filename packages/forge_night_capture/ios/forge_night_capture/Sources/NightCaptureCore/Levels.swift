@@ -24,7 +24,7 @@ public enum Level {
 /// loudest one.
 public struct LevelAccumulator {
   private var sum = 0.0
-  private var count = 0
+  private(set) var count = 0
   private var peak = 0.0
 
   public init() {}
@@ -48,7 +48,8 @@ public struct LevelAccumulator {
 }
 
 /// The night's noise floor: the 10th percentile (nearest rank) of the
-/// last 20 epochs' `levelMean`, or -60 dBFS until 10 epochs exist.
+/// last 20 epochs' `levelMean`, or -60 dBFS until 10 exist. Its caller
+/// leaves out those marked `playing` and keeps one for each [SessionMode].
 public struct NoiseFloor {
   static let window = 20
   static let needed = 10

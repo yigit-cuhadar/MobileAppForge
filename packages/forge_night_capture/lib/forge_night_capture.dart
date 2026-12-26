@@ -27,14 +27,33 @@
 ///   writes a file it failed to classify, so training learns nothing from
 ///   it; each keeps its clip. The start line's `platform` is `android` and
 ///   its `device` the maker and model.
-/// - The audio session (iOS): play-and-record in measurement mode while the
-///   night records. When it ends (stop, the 14-hour limit, or a start that
+/// - The audio session (iOS): play-and-record while the night records, in
+///   measurement mode except while the app plays a sound of its own
+///   ([NightCapture.setSoundsMuted]), which that mode would play far below
+///   its level. The recording comes first, as a change of mode may stop it
+///   and iOS may refuse to start it again in the background. So a mode
+///   refused is tried again at later epochs, and in the background the
+///   mode changes only in a direction the recording was seen to run on
+///   through, on the present audio route; else the session keeps its mode
+///   until the app is in front. To see both, a night goes to the default
+///   mode and back in its first seconds, and a sound playing then is quiet
+///   for one of them.
+/// - Where the microphone cannot be started again in the background, silence
+///   plays until it is back or the app is in front, except in an
+///   interruption (iOS): without either, iOS would suspend the app, and an
+///   alarm that rings from its process would not ring. The epochs go on
+///   with their movement meanwhile, as in an interruption; only those the
+///   process was suspended in are a gap.
+/// - What happened to the audio is told in the night log's `note` lines and
+///   in the device's log (iOS, subsystem `forge_night_capture`).
+/// - When the night ends (stop, the 14-hour limit, or a start that
 ///   fails) the session is set back as the night found it at its start,
 ///   whatever interruptions, route changes or media services resets came
 ///   between. Only a session the app had not set (`soloAmbient`) is
 ///   deactivated, so other apps' audio resumes; one the app had set stays
-///   active, as something of the app's may still play through it. An interruption only pauses the
-///   night; recovery runs in a new process, whose session was never set.
+///   active, as something of the app's may still play through it. An
+///   interruption only pauses the night; recovery runs in a new process,
+///   whose session was never set.
 /// - Android: the session runs in a microphone foreground service with its
 ///   notification ([CaptureNotification]), started from the visible app,
 ///   and records at 16 kHz. No wake lock: the recording keeps the CPU

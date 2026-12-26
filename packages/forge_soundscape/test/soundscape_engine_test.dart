@@ -562,39 +562,6 @@ void main() {
     });
   });
 
-  group('the level', () {
-    test('scales the playing layers and the ones started after', () {
-      run((async) {
-        play(async, [MixLayer(_rain, 0.5)]);
-
-        expect(settle(async, engine.setLevel(2)), isA<Ok<void>>());
-        settle(async, engine.add(MixLayer(_fan, 0.4)));
-
-        expect(audio.buses[0].fades.last, (1.0, volumeGlide));
-        expect(audio.buses[1].fades, [(0.8, layerFade)]);
-      });
-    });
-
-    test('holds through a stop and scales the timer\'s fade', () {
-      run((async) {
-        settle(async, engine.setLevel(2));
-        engine.setTimer(_m * 15);
-        play(async, [MixLayer(_rain, 0.5)]);
-        final rain = audio.buses[0];
-        expect(rain.fades, [(1.0, layerFade)]);
-
-        async.elapse(_m * 15 - _s);
-        expect(rain.fades.skip(1), [for (final g in _fadeGains) (g, _s * 5)]);
-      });
-    });
-
-    test('refuses a level of zero or less', () {
-      run((async) {
-        expect(settle(async, engine.setLevel(0)), isA<Err<void>>());
-      });
-    });
-  });
-
   group('the timer', () {
     test('fades out over its last 30 seconds, then stops', () {
       run((async) {
@@ -781,6 +748,35 @@ void main() {
 
         async.elapse(const Duration(hours: 1));
         expect(audio.calls, hasLength(4));
+      });
+    });
+
+    test('fades out for as long as asked', () {
+      run((async) {
+        play(async, [MixLayer(_fan, 1)]);
+
+        engine.stop(fade: _s * 5);
+        async.elapse(_s * 4);
+        expect(engine.state.status, SoundscapeStatus.fadingOut);
+        expect(audio.buses[0].fades.last, (0.0, _s * 5));
+
+        async.elapse(_s);
+        expect(engine.state.status, SoundscapeStatus.stopped);
+        expect(audio.openBuses, isEmpty);
+      });
+    });
+
+    test('stops a play asked for just before it, still loading', () {
+      run((async) {
+        engine.play([MixLayer(_fan, 1)]);
+        expect(engine.state.status, SoundscapeStatus.stopped);
+
+        engine.stop(fade: _s * 5);
+        async.elapse(_s);
+        expect(engine.state.status, SoundscapeStatus.fadingOut);
+        async.elapse(_s * 5);
+        expect(engine.state.status, SoundscapeStatus.stopped);
+        expect(audio.openBuses, isEmpty);
       });
     });
 

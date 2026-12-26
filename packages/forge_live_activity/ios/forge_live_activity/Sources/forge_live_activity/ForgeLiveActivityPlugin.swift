@@ -1,6 +1,9 @@
 import ActivityKit
 import Flutter
 import UIKit
+import os
+
+private let log = OSLog(subsystem: "forge_live_activity", category: "presses")
 
 /// The app's Live Activities, driven from Dart (`LiveActivity`), at most
 /// one per id the app names.
@@ -140,6 +143,7 @@ public class ForgeLiveActivityPlugin: NSObject, FlutterPlugin, FlutterSceneLifeC
       await Activities.update(id: id) { contentAfterPress(id, action, $0) }
     }
     guard let presses else {
+      os_log("%{public}@ on %{public}@ kept: Flutter does not run", log: log, action, id)
       KeptPresses.keep(action, of: id, at: at)
       return
     }
@@ -151,6 +155,10 @@ public class ForgeLiveActivityPlugin: NSObject, FlutterPlugin, FlutterSceneLifeC
         )
       }
     }
+    os_log(
+      "%{public}@ on %{public}@ %{public}@ after %.0f ms", log: log, action, id,
+      taken ? "answered" : "kept, as nobody listens,",
+      Date().timeIntervalSince1970 * 1000 - Double(at))
     if !taken {
       KeptPresses.keep(action, of: id, at: at)
     }

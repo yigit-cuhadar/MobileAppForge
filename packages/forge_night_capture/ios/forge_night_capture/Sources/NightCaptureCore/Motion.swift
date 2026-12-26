@@ -8,12 +8,15 @@ public struct MotionCounter {
   static let moveThreshold = 0.015
   /// One second at 25 Hz.
   static let quietSamples = 25
+  static let epochSamples = quietSamples * NightLog.epochSeconds
 
   private var previous: (x: Double, y: Double, z: Double)?
   private var filtered = (x: 0.0, y: 0.0, z: 0.0)
   /// Consecutive samples not above the threshold. It starts at 0, so the
   /// first second of a session counts no move.
   private var quietRun = 0
+  /// The epoch's samples so far.
+  private(set) var samples = 0
   private var activity = 0.0
   private var moves = 0
 
@@ -28,6 +31,7 @@ public struct MotionCounter {
       )
     }
     previous = (x, y, z)
+    samples += 1
     let magnitude = (filtered.x * filtered.x + filtered.y * filtered.y
       + filtered.z * filtered.z).squareRoot()
     activity += magnitude
@@ -42,6 +46,7 @@ public struct MotionCounter {
   /// The epoch's activity and moves; the next epoch starts from zero.
   public mutating func takeEpoch() -> (activity: Double, moves: Int) {
     defer {
+      samples = 0
       activity = 0
       moves = 0
     }

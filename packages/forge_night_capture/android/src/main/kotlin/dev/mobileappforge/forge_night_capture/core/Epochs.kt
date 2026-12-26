@@ -9,8 +9,10 @@ internal data class Epoch(
     val moves: Int,
     val levelMean: Double,
     val levelPeak: Double,
+    /** The app played a sound of its own in it, so its levels do not compare with the others'. */
+    val playing: Boolean = false,
 ) {
-    val line: String get() = NightLog.epoch(i, activity, moves, levelMean, levelPeak)
+    val line: String get() = NightLog.epoch(i, activity, moves, levelMean, levelPeak, playing)
 
     companion object {
         /** The index of the epoch running [elapsed] seconds after the start. */
@@ -22,6 +24,14 @@ internal data class Epoch(
 internal class EpochBuilder {
     private val motion = MotionCounter()
     private val levels = LevelAccumulator()
+    private var played = false
+
+    /** Whether the app plays a sound of its own; every epoch it did so in, however briefly, is marked. */
+    var playing = false
+        set(value) {
+            field = value
+            played = played || value
+        }
 
     fun addAcceleration(x: Double, y: Double, z: Double) = motion.add(x, y, z)
 
@@ -31,7 +41,7 @@ internal class EpochBuilder {
     fun take(i: Int): Epoch {
         val (activity, moves) = motion.takeEpoch()
         val (mean, peak) = levels.takeEpoch()
-        return Epoch(i, activity, moves, mean, peak)
+        return Epoch(i, activity, moves, mean, peak, played).also { played = playing }
     }
 
     /** Drops what was added since the last take; the movement state carries on. */

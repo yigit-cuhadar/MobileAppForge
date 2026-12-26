@@ -50,7 +50,8 @@ internal class LevelAccumulator {
 
 /**
  * The night's noise floor: the 10th percentile (nearest rank) of the last
- * 20 epochs' `levelMean`, or -60 dBFS until 10 epochs exist.
+ * 20 epochs' `levelMean`, those marked `playing` left out, or -60 dBFS
+ * until 10 exist.
  */
 internal class NoiseFloor {
     private val levels = ArrayDeque<Double>()

@@ -1,36 +1,38 @@
-/// Which epochs a session counts, and the gaps a pause leaves. `current`
-/// is always the index of the epoch running now.
+/// Which epochs a session writes, and the gaps between them.
+///
+/// Movement goes on without the microphone, as long as the process lives.
+/// So an epoch the microphone was off in is written if its movement is
+/// whole, and a pause costs only what the process was suspended in.
 public struct EpochLedger {
-  /// Epochs before it are written or covered by a gap.
-  public private(set) var firstCounted = 0
-  private var gapFrom: Int?
+  public private(set) var paused = false
+  /// Whether the running epoch may lack a part: a pause touched it, or it
+  /// follows one that nothing reached.
+  private var cut = false
+  /// The first epoch neither written nor covered by a gap.
+  private var next = 0
 
   public init() {}
 
-  public var paused: Bool { gapFrom != nil }
-
-  /// Whether epoch [i], just ended, is written.
-  public func counts(_ i: Int) -> Bool { !paused && i >= firstCounted }
-
-  public mutating func pause(current: Int) {
-    guard gapFrom == nil else { return }
-    gapFrom = max(current, firstCounted)
+  public mutating func pause() {
+    paused = true
+    cut = true
   }
 
-  /// Capture goes on from the next epoch; the gap to write, if any epoch
-  /// is missing.
-  public mutating func resume(current: Int) -> (fromI: Int, toI: Int)? {
-    guard let from = gapFrom else { return nil }
-    gapFrom = nil
-    let to = max(current + 1, firstCounted)
-    firstCounted = to
-    return to > from ? (from, to) : nil
+  public mutating func resume() { paused = false }
+
+  /// Epoch [i] ended: whether it is written, and the gap before it, if any.
+  public mutating func ended(
+    _ i: Int, _ coverage: Coverage
+  ) -> (written: Bool, gap: (fromI: Int, toI: Int)?) {
+    let written = coverage == .movement || (coverage == .some && !cut)
+    cut = paused || coverage == .nothing
+    guard written else { return (false, nil) }
+    defer { next = i + 1 }
+    return (true, next < i ? (next, i) : nil)
   }
 
-  /// At the end: a gap still open, and the `end` line's `i`.
-  public func end(current: Int) -> (gap: (fromI: Int, toI: Int)?, i: Int) {
-    guard let from = gapFrom else { return (nil, max(current, firstCounted)) }
-    let to = max(current, from)
-    return (to > from ? (from, to) : nil, to)
+  /// The gap still open at the end, in epoch [current].
+  public func end(current: Int) -> (fromI: Int, toI: Int)? {
+    next < current ? (next, current) : nil
   }
 }

@@ -5,70 +5,76 @@ import XCTest
 @testable import NightCaptureCore
 
 final class EpochLedgerTests: XCTestCase {
-  func testCountsEveryEpochWithoutPauses() {
-    let ledger = EpochLedger()
-    XCTAssertTrue(ledger.counts(0))
-    XCTAssertEqual(ledger.end(current: 7).i, 7)
-    XCTAssertNil(ledger.end(current: 7).gap)
+  private var ledger = EpochLedger()
+
+  /// Ends epochs [range] with [coverage]; the indexes written, and the gaps
+  /// between them as "from-to".
+  private func end(_ range: ClosedRange<Int>, _ coverage: Coverage) -> [String] {
+    range.flatMap { i -> [String] in
+      let (written, gap) = ledger.ended(i, coverage)
+      return (gap.map { ["\($0.fromI)-\($0.toI)"] } ?? []) + (written ? ["\(i)"] : [])
+    }
   }
 
-  func testAPauseLeavesAGapToTheNextEpoch() {
-    var ledger = EpochLedger()
-    ledger.pause(current: 120)
-    XCTAssertFalse(ledger.counts(120))
-    let gap = ledger.resume(current: 130)
-    XCTAssertEqual(gap?.fromI, 120)
-    XCTAssertEqual(gap?.toI, 131)
-    // Epoch 130 resumed partway: not counted; 131 is.
-    XCTAssertFalse(ledger.counts(130))
-    XCTAssertTrue(ledger.counts(131))
+  func testWritesEveryEpochWithoutPauses() {
+    XCTAssertEqual(end(0...2, .movement), ["0", "1", "2"])
+    XCTAssertEqual(end(3...4, .some), ["3", "4"], "without an accelerometer too")
+    XCTAssertNil(ledger.end(current: 5))
   }
 
-  func testTwoPausesInOneEpochNeverRepeatAnIndex() {
-    var ledger = EpochLedger()
-    ledger.pause(current: 5)
-    let first = ledger.resume(current: 5)
-    XCTAssertEqual(first?.fromI, 5)
-    XCTAssertEqual(first?.toI, 6)
-    ledger.pause(current: 5)
-    XCTAssertNil(ledger.resume(current: 5))
-    ledger.pause(current: 5)
-    let third = ledger.resume(current: 6)
-    XCTAssertEqual(third?.fromI, 6)
-    XCTAssertEqual(third?.toI, 7)
-    XCTAssertTrue(ledger.counts(7))
+  /// The microphone refused behind the lock, the process alive.
+  func testMovementGoesOnThroughAPause() {
+    XCTAssertEqual(end(0...9, .movement).count, 10)
+    ledger.pause()
+    XCTAssertEqual(end(10...12, .movement), ["10", "11", "12"])
+    ledger.resume()
+    XCTAssertEqual(end(13...13, .movement), ["13"])
+    XCTAssertNil(ledger.end(current: 14))
   }
 
-  func testASecondPauseKeepsTheFirstStart() {
-    var ledger = EpochLedger()
-    ledger.pause(current: 3)
-    ledger.pause(current: 9)
-    XCTAssertEqual(ledger.resume(current: 9)?.fromI, 3)
+  /// An engine that starts at each epoch's end and stops at once.
+  func testMovementGoesOnThroughManyPauses() {
+    for i in 0..<100 {
+      ledger.pause()
+      XCTAssertEqual(end(i...i, .movement), ["\(i)"])
+      ledger.resume()
+    }
+  }
+
+  func testASuspendedProcessLeavesAGap() {
+    XCTAssertEqual(end(0...4, .movement).count, 5)
+    ledger.pause()
+    XCTAssertEqual(end(5...5, .some), [], "suspended partway")
+    XCTAssertEqual(end(6...9, .nothing), [])
+    ledger.resume()
+    XCTAssertEqual(end(10...10, .some), [], "awake again partway")
+    XCTAssertEqual(end(11...12, .movement), ["5-11", "11", "12"])
+  }
+
+  /// Never written as epochs without a movement: they would be deep sleep.
+  func testEpochsNothingReachedAreNeverWritten() {
+    XCTAssertEqual(end(0...4, .movement).count, 5)
+    XCTAssertEqual(end(5...8, .nothing), [])
+    XCTAssertEqual(end(9...9, .some), [])
+    XCTAssertEqual(end(10...10, .some), ["5-10", "10"])
+  }
+
+  func testWithoutAnAccelerometerAPauseCostsWhatItTouched() {
+    XCTAssertEqual(end(0...4, .some).count, 5)
+    ledger.pause()
+    XCTAssertEqual(end(5...5, .some), [])
+    XCTAssertEqual(end(6...7, .nothing), [])
+    ledger.resume()
+    XCTAssertEqual(end(8...8, .some), [])
+    XCTAssertEqual(end(9...9, .some), ["5-9", "9"])
   }
 
   func testEndingWhilePausedClosesTheGap() {
-    var ledger = EpochLedger()
-    ledger.pause(current: 10)
-    let end = ledger.end(current: 14)
-    XCTAssertEqual(end.gap?.fromI, 10)
-    XCTAssertEqual(end.gap?.toI, 14)
-    XCTAssertEqual(end.i, 14)
-  }
-
-  func testEndingWhilePausedInTheResumedEpoch() {
-    var ledger = EpochLedger()
-    ledger.pause(current: 4)
-    _ = ledger.resume(current: 4)
-    ledger.pause(current: 4)
-    let end = ledger.end(current: 4)
-    XCTAssertNil(end.gap)
-    XCTAssertEqual(end.i, 5)
-  }
-
-  func testEndingRightAfterAResume() {
-    var ledger = EpochLedger()
-    ledger.pause(current: 4)
-    _ = ledger.resume(current: 4)
-    XCTAssertEqual(ledger.end(current: 4).i, 5)
+    XCTAssertEqual(end(0...9, .movement).count, 10)
+    ledger.pause()
+    _ = end(10...13, .nothing)
+    let gap = ledger.end(current: 14)
+    XCTAssertEqual(gap?.fromI, 10)
+    XCTAssertEqual(gap?.toI, 14)
   }
 }
