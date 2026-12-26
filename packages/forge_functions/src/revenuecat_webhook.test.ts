@@ -14,6 +14,7 @@ import {
   isUid,
   parseEvent,
   planSync,
+  planUpdate,
   revenueCatWebhookOf,
   sameSecret,
   targetUid,
@@ -75,6 +76,9 @@ function fakeStore(
     async delete(uid) {
       deleted.push(uid);
       docs.delete(uid);
+    },
+    async deleteIfStill() {
+      assert.fail("the panel's, not the webhook's");
     },
     async record(id, record) {
       if (options.failing === "record") throw new Error("write failed");
@@ -718,6 +722,9 @@ describe("TRANSFER", () => {
   });
 });
 
+/** When the tests read RevenueCat's customers: after the samples' events. */
+const readAt = Date.UTC(2026, 0, 1);
+
 /** A store subscription, as RevenueCat's API lists it. */
 const subscription = (
   productId: string,
@@ -817,7 +824,8 @@ describe("a promotional grant next to a store subscription", () => {
     assert.equal(doc(fake)?.premium, false);
   });
 
-  test("from RevenueCat: the grant's end leaves the subscription's Premium", async () => {
+  test("from RevenueCat: the grant's end leaves the subscription's Premium", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: readAt });
     const fake = fakeStore();
     const revenueCat = customersOf({
       u1: {
@@ -833,6 +841,7 @@ describe("a promotional grant next to a store subscription", () => {
       premium: true,
       expiresAtMs: subscriptionEnds,
       productId: purchase.product_id,
+      readAtMs: readAt,
       lastEventMs: promoExpiration.event_timestamp_ms,
       lastEventIds: [promoExpiration.id],
     });
@@ -877,6 +886,12 @@ async function expect200With(
   assert.deepEqual(response, { status: 200, body: { reason } });
 }
 
+/** Delivers [payload] while RevenueCat cannot be read: a retry is asked. */
+async function expectRetry(fake: Fake, payload: Event) {
+  const response = await deliverWith(fake, failingCustomers, payload);
+  assert.deepEqual(response, { status: 500, body: { reason: Reason.retry } });
+}
+
 describe("with RevenueCat's customer", () => {
   const purchase = samples.INITIAL_PURCHASE;
   const until = purchase.expiration_at_ms + 30 * day;
@@ -885,7 +900,8 @@ describe("with RevenueCat's customer", () => {
     subscriptions: [subscription("com.subscription.yearly", until)],
   };
 
-  test("the record is the customer's, not the payload's", async () => {
+  test("the record is the customer's, not the payload's", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: readAt });
     const fake = fakeStore();
     const revenueCat = customersOf({ u1: premiumCustomer });
     await expect200With(fake, revenueCat, purchase, Reason.applied);
@@ -894,12 +910,14 @@ describe("with RevenueCat's customer", () => {
       premium: true,
       expiresAtMs: until,
       productId: "com.subscription.yearly",
+      readAtMs: readAt,
       lastEventMs: purchase.event_timestamp_ms,
       lastEventIds: [purchase.id],
     });
   });
 
-  test("a late event still writes the customer's state, keeping the latest event", async () => {
+  test("a late event still writes the customer's state, keeping the latest event", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: readAt });
     const fake = fakeStore();
     const revenueCat = customersOf({ u1: premiumCustomer });
     await expect200With(fake, revenueCat, samples.RENEWAL, Reason.applied);
@@ -910,26 +928,189 @@ describe("with RevenueCat's customer", () => {
     assert.deepEqual(doc(fake), {
       premium: false,
       expiresAtMs: late.event_timestamp_ms,
+      readAtMs: readAt,
       lastEventMs: samples.RENEWAL.event_timestamp_ms,
       lastEventIds: [samples.RENEWAL.id],
     });
   });
 
-  test("no Premium and no record writes nothing", async () => {
+  test("a read begun before the one stored changes nothing but the event order", async (t) => {
+    const start = readAt;
+    t.mock.timers.enable({ apis: ["Date"], now: start });
     const fake = fakeStore();
+    const before = event(purchase, {
+      id: "before",
+      type: "EXPIRATION",
+      event_timestamp_ms: start - 1000,
+    });
+    const bought = event(purchase, {
+      id: "bought",
+      event_timestamp_ms: start + 1000,
+    });
+    // A reads the customer before the purchase; B reads and writes after
+    // it, while A's answer is on its way.
+    const slow: CustomerSource = {
+      async customer() {
+        t.mock.timers.setTime(start + 2000);
+        const fresh = customersOf({ u1: premiumCustomer });
+        await expect200With(fake, fresh, bought, Reason.applied);
+        return null;
+      },
+    };
+    await expect200With(fake, slow, before, Reason.applied);
+    assert.deepEqual(doc(fake), {
+      premium: true,
+      expiresAtMs: until,
+      productId: "com.subscription.yearly",
+      readAtMs: start + 2000,
+      lastEventMs: start + 1000,
+      lastEventIds: ["bought"],
+    });
+  });
+
+  test("a read begun before an event applied from its payload does not undo it", async (t) => {
+    const start = readAt;
+    t.mock.timers.enable({ apis: ["Date"], now: start });
+    const fake = fakeStore();
+    const bought = event(purchase, {
+      id: "bought",
+      event_timestamp_ms: start + 1000,
+      expiration_at_ms: start + 30 * day,
+    });
+    const slow: CustomerSource = {
+      async customer() {
+        t.mock.timers.setTime(start + 2000);
+        await expectRetry(fake, bought);
+        return null;
+      },
+    };
     await expect200With(
       fake,
-      customersOf({}),
-      samples.EXPIRATION,
-      Reason.noPremium,
+      slow,
+      event(purchase, { id: "before", event_timestamp_ms: start - 1000 }),
+      Reason.applied,
     );
+    assert.equal(doc(fake)?.premium, true);
+    assert.equal(doc(fake)?.expiresAtMs, start + 30 * day);
+  });
+
+  test("no Premium and no record writes nothing", async () => {
+    const fake = fakeStore();
+    await expect200With(fake, customersOf({}), purchase, Reason.noPremium);
     assert.equal(fake.docs.size, 0);
   });
 
-  test("RevenueCat failing applies the payload", async () => {
+  for (const [name, changes] of [
+    ["refund", { type: "CANCELLATION", cancel_reason: "CUSTOMER_SUPPORT" }],
+    ["expiration", { type: "EXPIRATION" }],
+    [
+      "transfer",
+      { type: "TRANSFER", transferred_from: ["u1"], transferred_to: ["u2"] },
+    ],
+  ] as const) {
+    test(`${name}: read before the older purchase's read is written, it still ends Premium`, async (t) => {
+      const start = readAt;
+      t.mock.timers.enable({ apis: ["Date"], now: start });
+      const fake = fakeStore();
+      const ended = event(purchase, {
+        ...changes,
+        id: "ended",
+        event_timestamp_ms: start + 1000,
+      });
+      const ends: StoredEntitlement = {
+        premium: false,
+        expiresAtMs: start + 1000,
+        readAtMs: start + 2000,
+        lastEventMs: start + 1000,
+        lastEventIds: ["ended"],
+      };
+      // The purchase's read has its answer when the Premium ends, and is
+      // written only after that.
+      const slow: CustomerSource = {
+        async customer() {
+          t.mock.timers.setTime(start + 2000);
+          await expect200With(fake, customersOf({}), ended, Reason.applied);
+          assert.deepEqual(doc(fake), ends);
+          return premiumCustomer;
+        },
+      };
+      await expect200With(
+        fake,
+        slow,
+        event(purchase, { id: "bought", event_timestamp_ms: start - 1000 }),
+        Reason.applied,
+      );
+      assert.deepEqual(doc(fake), ends);
+      // Nor does a transfer's new owner get a record without Premium.
+      assert.equal(fake.docs.size, 1);
+    });
+  }
+
+  test("a cancellation that is no refund writes nothing without Premium and a record", async () => {
     const fake = fakeStore();
-    await expect200With(fake, failingCustomers, purchase, Reason.applied);
-    assert.equal(doc(fake)?.expiresAtMs, purchase.expiration_at_ms);
+    const cancelled = event(purchase, {
+      type: "CANCELLATION",
+      cancel_reason: "UNSUBSCRIBE",
+    });
+    await expect200With(fake, customersOf({}), cancelled, Reason.noPremium);
+    assert.equal(fake.docs.size, 0);
+  });
+
+  test("RevenueCat failing applies the payload until the retry has read it", async () => {
+    const fake = fakeStore();
+    // Every delivery again of the same event leaves the same behind.
+    for (let delivery = 0; delivery < 6; delivery++) {
+      await expectRetry(fake, purchase);
+      assert.equal(doc(fake)?.expiresAtMs, purchase.expiration_at_ms);
+      assert.deepEqual(doc(fake)?.lastEventIds, [purchase.id]);
+      assert.equal(fake.records.size, 1);
+    }
+    const revenueCat = customersOf({ u1: premiumCustomer });
+    await expect200With(fake, revenueCat, purchase, Reason.applied);
+    assert.equal(doc(fake)?.expiresAtMs, until);
+    assert.equal(fake.records.size, 1);
+  });
+
+  test("a plan change read slowly beside the old plan's end keeps Premium", async (t) => {
+    const start = readAt;
+    t.mock.timers.enable({ apis: ["Date"], now: start });
+    const fake = fakeStore();
+    fake.docs.set("u1", {
+      premium: true,
+      expiresAtMs: start + 500,
+      productId: "com.subscription.monthly",
+      lastEventMs: start - 30 * day,
+      lastEventIds: ["monthly"],
+    });
+    const yearly = event(purchase, {
+      id: "yearly",
+      product_id: "com.subscription.yearly",
+      event_timestamp_ms: start - 1000,
+    });
+    const ended = event(samples.EXPIRATION, {
+      id: "ended",
+      app_user_id: "u1",
+      product_id: "com.subscription.monthly",
+      event_timestamp_ms: start + 500,
+      expiration_at_ms: start + 500,
+    });
+    // The purchase's read is on its way when the old plan ends, and the
+    // read for that fails.
+    const slow: CustomerSource = {
+      async customer() {
+        t.mock.timers.setTime(start + 1000);
+        await expectRetry(fake, ended);
+        return premiumCustomer;
+      },
+    };
+    await expect200With(fake, slow, yearly, Reason.applied);
+    // The ended plan's payload held meanwhile; its retry reads the truth.
+    t.mock.timers.setTime(start + 150_000);
+    const revenueCat = customersOf({ u1: premiumCustomer });
+    await expect200With(fake, revenueCat, ended, Reason.applied);
+    assert.equal(doc(fake)?.premium, true);
+    assert.equal(doc(fake)?.expiresAtMs, until);
+    assert.equal(doc(fake)?.productId, "com.subscription.yearly");
   });
 
   test("TRANSFER rewrites both owners from RevenueCat", async () => {
@@ -1008,30 +1189,65 @@ describe("planSync", () => {
 
   test("without an event the stored order stays; ended Premium keeps its earlier end", () => {
     const plan = planSync(
-      new Map([["u1", null]]),
+      { customers: new Map([["u1", null]]), atMs: at },
       new Map([["u1", { ...stored, expiresAtMs: at - hour }]]),
       at,
     );
     assert.deepEqual(plan.writes.get("u1"), {
       premium: false,
       expiresAtMs: at - hour,
+      readAtMs: at,
       lastEventMs: at - day,
       lastEventIds: ["e1"],
     });
   });
 
   test("a first sync without an event has no event time", () => {
+    const customer = {
+      premium: { expiresAtMillis: at + day },
+      subscriptions: [],
+    };
     const plan = planSync(
-      new Map([["u1", { premium: { expiresAtMillis: at + day }, subscriptions: [] }]]),
+      { customers: new Map([["u1", customer]]), atMs: at },
       new Map(),
       at,
     );
     assert.deepEqual(plan.writes.get("u1"), {
       premium: true,
       expiresAtMs: at + day,
+      readAtMs: at,
       lastEventMs: 0,
       lastEventIds: [],
     });
+  });
+
+  test("only a later read, or an event that happened later, outlives a read", () => {
+    const premiumAfter = (changes: Partial<StoredEntitlement>) =>
+      planSync(
+        { customers: new Map([["u1", null]]), atMs: at },
+        new Map([["u1", { ...stored, ...changes }]]),
+        at,
+      ).writes.get("u1")?.premium;
+    // As every record was before the time of the read was kept.
+    assert.equal(premiumAfter({}), false);
+    assert.equal(premiumAfter({ readAtMs: at }), false);
+    assert.equal(premiumAfter({ readAtMs: at + 1 }), true);
+    assert.equal(premiumAfter({ lastEventMs: at + 1 }), true);
+    // Not a time an event can have happened at: it must not hold for good.
+    assert.equal(premiumAfter({ lastEventMs: Date.now() + day }), false);
+  });
+
+  test("an event applied from its payload keeps the time of the read", () => {
+    const parsed = parseEvent(webhookBody(samples.RENEWAL));
+    assert.ok(parsed);
+    for (const lastEventMs of [parsed.timestampMs - 1, parsed.timestampMs]) {
+      const { writes } = planUpdate(parsed, "u1", {
+        ...stored,
+        readAtMs: at,
+        lastEventMs,
+      });
+      assert.equal(writes.get("u1")?.readAtMs, at);
+    }
   });
 });
 
@@ -1119,11 +1335,49 @@ describe("revenueEvents", () => {
     assert.equal(fake.records.get(samples.CANCELLATION.id)?.appUserId, "u1");
   });
 
-  test("events that change nothing are recorded too; redelivery rewrites", async () => {
+  test("a deleted user's events are recorded without their uid; redelivery rewrites", async () => {
     const fake = fakeStore({ users: [] });
-    await expect200(fake, samples.INITIAL_PURCHASE, Reason.deletedUser);
-    await expect200(fake, samples.INITIAL_PURCHASE, Reason.deletedUser);
+    const renewal = event(samples.RENEWAL, { price: 9.99 });
+    await expect200(fake, renewal, Reason.deletedUser);
+    await expect200(fake, renewal, Reason.deletedUser);
     assert.equal(fake.records.size, 1);
+    const record = fake.records.get(samples.RENEWAL.id);
+    assert.equal(record?.appUserId, null);
+    assert.equal(record?.priceUsd, 9.99);
+    // Named only among the aliases.
+    await expect200(fake, samples.CANCELLATION, Reason.deletedUser);
+    assert.ok(!JSON.stringify([...fake.records.values()]).includes("u1"));
+  });
+
+  test("an account deleted while its event was recorded leaves no uid", async () => {
+    const fake = fakeStore();
+    const { record } = fake.store;
+    fake.store.record = async (id, value) => {
+      // `deleteAccount` clears the uid from what it finds, then the write
+      // of it lands: the user was still there when it was decided.
+      if (value.appUserId !== null) fake.users.delete("u1");
+      await record(id, value);
+    };
+    await expect200(fake, samples.INITIAL_PURCHASE, Reason.deletedUser);
+    assert.equal(
+      fake.records.get(samples.INITIAL_PURCHASE.id)?.appUserId,
+      null,
+    );
+  });
+
+  test("while Auth cannot tell, the event is kept without the uid until the retry", async () => {
+    const fake = fakeStore();
+    const { userExists } = fake.store;
+    fake.store.userExists = async () => {
+      throw new Error("auth down");
+    };
+    const request = post(webhookBody(samples.INITIAL_PURCHASE));
+    assert.equal((await deliver(fake, request)).status, 500);
+    const { id } = samples.INITIAL_PURCHASE;
+    assert.equal(fake.records.get(id)?.appUserId, null);
+    fake.store.userExists = userExists;
+    await expect200(fake, samples.INITIAL_PURCHASE, Reason.applied);
+    assert.equal(fake.records.get(id)?.appUserId, "u1");
   });
 
   test("ignored types and refused requests record nothing", async () => {

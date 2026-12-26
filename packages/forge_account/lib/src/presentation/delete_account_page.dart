@@ -38,31 +38,42 @@ class _DeleteAccountView extends StatelessWidget {
       listenWhen: (previous, current) => previous != current,
       listener: (context, state) {
         if (state.status == DeleteStatus.needsSignIn) {
-          unawaited(_askSignIn(context, state.failure));
-        } else if (state case DeleteAccountState(
-          status: DeleteStatus.failed,
-          :final failure?,
-        )) {
-          showForgeSnackbar(
-            context,
-            message: _failureText(strings, failure),
-            error: true,
-          );
+          unawaited(_askSignIn(context, state));
+          return;
+        }
+        final message = switch (state) {
+          DeleteAccountState(status: DeleteStatus.failed, :final failure?) =>
+            _failureText(strings, failure),
+          // Only a retry has a cause that is a failure of its own; the card
+          // says the rest.
+          DeleteAccountState(
+            status: DeleteStatus.partlyDeleted,
+            failure: PartlyDeletedFailure(
+              cause: NetworkFailure() || DeletionUnknownFailure(),
+            ),
+          ) =>
+            strings.finishOffline,
+          _ => null,
+        };
+        if (message != null) {
+          showForgeSnackbar(context, message: message, error: true);
         }
       },
-      // Half deleted, the user may only finish; the account is unusable.
+      // A deletion begun, the user may only finish it: the account is
+      // unusable, or may be.
       builder: (context, state) {
-        final partly = state.status == DeleteStatus.partlyDeleted;
+        final begun = state.begun;
+        final deleting = state.status == DeleteStatus.deleting;
         final colors = ForgeStyle.of(context).colors;
         final text = Theme.of(context).textTheme;
         final strong = text.bodyMedium!.copyWith(fontWeight: FontWeight.w600);
         final muted = text.bodySmall!.copyWith(color: colors.inkMuted);
         return PopScope(
-          canPop: !partly,
+          canPop: state.canLeave,
           child: Scaffold(
             appBar: ForgeAppBar(
               title: email == null ? strings.guestTitle : strings.title,
-              back: !partly,
+              back: state.canLeave,
             ),
             body: PageBody(
               child: ListView(
@@ -75,15 +86,16 @@ class _DeleteAccountView extends StatelessWidget {
                 children: [
                   SettingsColumn(
                     children: [
-                      if (partly)
-                        SectionCard.plain(
-                          title: strings.almostDone,
-                          child: ForgeButton(
-                            label: strings.finish,
-                            onPressed: context
-                                .read<DeleteAccountCubit>()
-                                .delete,
-                          ),
+                      if (begun != null)
+                        _BegunCard(
+                          // A new one, scrolled to again, when it changes.
+                          key: ValueKey(begun),
+                          title: begun == DeleteStatus.unknown
+                              ? strings.unknown
+                              : strings.almostDone,
+                          retry: strings.finish,
+                          retrying: deleting,
+                          onRetry: context.read<DeleteAccountCubit>().delete,
                         ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(
@@ -120,8 +132,10 @@ class _DeleteAccountView extends StatelessWidget {
                             ? strings.guestTitle
                             : strings.title,
                         variant: ForgeButtonVariant.danger,
-                        loading: state.status == DeleteStatus.deleting,
-                        onPressed: partly ? null : () => _confirm(context),
+                        loading: deleting && begun == null,
+                        onPressed: begun == null
+                            ? () => _confirm(context)
+                            : null,
                       ),
                     ],
                   ),
@@ -176,22 +190,38 @@ class _DeleteAccountView extends StatelessWidget {
 
   /// Asks for the password, the linked providers, or both. A user with
   /// neither known is asked for the password, as before sign-in methods.
-  Future<void> _askSignIn(BuildContext context, Failure? failure) async {
+  /// While nobody can tell whether the account is deleted, one with Apple
+  /// linked is asked for Apple only: any other sign-in would delete it
+  /// without revoking Apple's (App Store rule).
+  Future<void> _askSignIn(
+    BuildContext context,
+    DeleteAccountState state,
+  ) async {
     final cubit = context.read<DeleteAccountCubit>();
     final methods =
         context.read<AuthCubit>().user?.signInMethods ?? const <SignInMethod>{};
+    final apple = methods.contains(SignInMethod.apple);
+    final onlyApple = apple && state.begun == DeleteStatus.unknown;
     final providers = {
-      if (methods.contains(SignInMethod.google)) SocialProvider.google,
-      if (methods.contains(SignInMethod.apple)) SocialProvider.apple,
+      if (methods.contains(SignInMethod.google) && !onlyApple)
+        SocialProvider.google,
+      if (apple) SocialProvider.apple,
     };
     // A String is a password, a SocialProvider a provider to sign in with.
     final answer = await showForgeDialog<Object>(
       context: context,
       builder: (context) => _SignInDialog(
         strings: strings,
-        password: methods.contains(SignInMethod.email) || providers.isEmpty,
+        password:
+            (methods.contains(SignInMethod.email) && !onlyApple) ||
+            providers.isEmpty,
         providers: providers,
-        error: failure == null ? null : _failureText(strings, failure),
+        error: switch (state) {
+          DeleteAccountState(failure: null) => null,
+          DeleteAccountState(failure: NetworkFailure(), begun: _?) =>
+            strings.finishOffline,
+          DeleteAccountState(:final failure?) => _failureText(strings, failure),
+        },
       ),
     );
     switch (answer) {
@@ -220,6 +250,56 @@ class _DeleteAccountView extends StatelessWidget {
         AuthFailure(code: 'too-many-requests') => strings.tooManyRequests,
         _ => strings.failed,
       };
+}
+
+/// What a deletion begun and not finished is at, and the retry. The button
+/// that led here is at the page's end, so on a page longer than the screen
+/// the card scrolls itself into view.
+class _BegunCard extends StatefulWidget {
+  const _BegunCard({
+    super.key,
+    required this.title,
+    required this.retry,
+    required this.retrying,
+    required this.onRetry,
+  });
+
+  final String title;
+  final String retry;
+  final bool retrying;
+  final VoidCallback onRetry;
+
+  @override
+  State<_BegunCard> createState() => _BegunCardState();
+}
+
+class _BegunCardState extends State<_BegunCard> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          context,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 300),
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        ),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => SectionCard.plain(
+    title: widget.title,
+    child: ForgeButton(
+      label: widget.retry,
+      loading: widget.retrying,
+      onPressed: widget.onRetry,
+    ),
+  );
 }
 
 /// "Confirm it's you": the password field and Delete when the user has a

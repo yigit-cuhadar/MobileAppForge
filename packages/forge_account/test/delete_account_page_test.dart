@@ -123,6 +123,61 @@ void main() {
     verify(() => delete.confirmPassword('secret')).called(1);
   });
 
+  for (final (begun, others) in [
+    (null, true),
+    (DeleteStatus.partlyDeleted, true),
+    (DeleteStatus.unknown, false),
+  ]) {
+    testWidgets('with Apple linked and $begun, the sign-in asked for '
+        '${others ? 'may be any' : "is Apple's alone"}', (tester) async {
+      await pump(
+        tester,
+        const AuthUser(
+          id: 'u1',
+          email: 'a@b.co',
+          signInMethods: {
+            SignInMethod.email,
+            SignInMethod.google,
+            SignInMethod.apple,
+          },
+        ),
+      );
+      await emit(
+        tester,
+        DeleteAccountState(DeleteStatus.needsSignIn, begun: begun),
+      );
+      await tester.pumpAndSettle();
+      final count = others ? findsOneWidget : findsNothing;
+      expect(find.byType(EditableText), count);
+      expect(find.text('Continue with Google'), count);
+      await tester.tap(find.text('Continue with Apple'));
+      await tester.pumpAndSettle();
+      verify(() => delete.confirmWithProvider(SocialProvider.apple)).called(1);
+    });
+  }
+
+  testWidgets('while nobody can tell, a user without Apple signs in as '
+      'before', (tester) async {
+    await pump(
+      tester,
+      const AuthUser(
+        id: 'u1',
+        email: 'a@b.co',
+        signInMethods: {SignInMethod.email, SignInMethod.google},
+      ),
+    );
+    await emit(
+      tester,
+      const DeleteAccountState(
+        DeleteStatus.needsSignIn,
+        begun: DeleteStatus.unknown,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(EditableText), findsOneWidget);
+    expect(find.text('Continue with Google'), findsOneWidget);
+  });
+
   testWidgets('a failure is named', (tester) async {
     await pump(tester, member);
     await emit(
@@ -140,16 +195,121 @@ void main() {
     );
   });
 
-  testWidgets('with only the sign-in left, only finishing is offered', (
+  /// Whether the page can be left, by its back button and the system's.
+  (bool, bool) leaves(WidgetTester tester) => (
+    tester.widget<ForgeAppBar>(find.byType(ForgeAppBar)).back,
+    tester
+        .widget<PopScope>(find.byWidgetPredicate((w) => w is PopScope))
+        .canPop,
+  );
+
+  for (final (begun, title) in [
+    (
+      DeleteStatus.partlyDeleted,
+      'Almost done: your data is deleted, but your sign-in is not yet. '
+          'Try again to finish.',
+    ),
+    (
+      DeleteStatus.unknown,
+      "The connection was lost, so we can't tell whether your account is "
+          'deleted. Connect to the internet and try again.',
+    ),
+  ]) {
+    testWidgets('$begun: only trying again is offered, and the page stays '
+        'while it does', (tester) async {
+      await pump(tester, member);
+      expect(leaves(tester), (true, true));
+      for (final status in [begun, DeleteStatus.deleting, begun]) {
+        await emit(tester, DeleteAccountState(status, begun: begun));
+        expect(find.text(title), findsOneWidget);
+        expect(leaves(tester), (false, false));
+        final button = tester.widget<ForgeButton>(
+          find.widgetWithText(ForgeButton, 'Delete account'),
+        );
+        expect(button.onPressed, isNull);
+        expect(button.loading, isFalse);
+      }
+      await tester.tap(find.widgetWithText(ForgeButton, 'Try again'));
+      verify(() => delete.delete()).called(1);
+    });
+  }
+
+  testWidgets('on a screen shorter than the page, the card comes into view '
+      'when it appears and when it changes', (tester) async {
+    await pump(tester, member);
+    tester.view.physicalSize = const Size(320, 340);
+    await tester.pumpAndSettle();
+    final button = find.widgetWithText(ForgeButton, 'Delete account');
+    final retry = find.widgetWithText(ForgeButton, 'Try again');
+    for (final begun in [DeleteStatus.unknown, DeleteStatus.partlyDeleted]) {
+      await tester.scrollUntilVisible(
+        button,
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(retry.hitTestable(), findsNothing);
+      await emit(tester, DeleteAccountState(begun, begun: begun));
+      await tester.pumpAndSettle();
+      expect(retry.hitTestable(), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byType(SectionCard)).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(find.byType(ForgeAppBar)).dy),
+      );
+    }
+  });
+
+  testWidgets('a deletion cannot be left while it runs', (tester) async {
+    await pump(tester, member);
+    await emit(tester, const DeleteAccountState(DeleteStatus.deleting));
+    expect(leaves(tester), (false, false));
+    await emit(tester, const DeleteAccountState(DeleteStatus.idle));
+    expect(leaves(tester), (true, true));
+  });
+
+  testWidgets('finishing without a connection says why it did not', (
     tester,
   ) async {
+    const reason =
+        "Couldn't finish. Check your internet connection and try again.";
     await pump(tester, member);
-    await emit(tester, const DeleteAccountState(DeleteStatus.partlyDeleted));
-    final button = tester.widget<ForgeButton>(
-      find.widgetWithText(ForgeButton, 'Delete account'),
+    await emit(
+      tester,
+      const DeleteAccountState(
+        DeleteStatus.partlyDeleted,
+        failure: PartlyDeletedFailure(),
+        begun: DeleteStatus.partlyDeleted,
+      ),
     );
-    expect(button.onPressed, isNull);
-    await tester.tap(find.widgetWithText(ForgeButton, 'Try again'));
-    verify(() => delete.delete()).called(1);
+    expect(find.text(reason), findsNothing);
+    for (final cause in const [NetworkFailure(), DeletionUnknownFailure()]) {
+      await emit(
+        tester,
+        DeleteAccountState(
+          DeleteStatus.partlyDeleted,
+          failure: PartlyDeletedFailure('offline', cause),
+          begun: DeleteStatus.partlyDeleted,
+        ),
+      );
+      expect(find.text(reason), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+    }
+    // Nor does the sign-in it asks for claim that nothing was deleted.
+    await emit(
+      tester,
+      const DeleteAccountState(
+        DeleteStatus.needsSignIn,
+        failure: NetworkFailure(),
+        begun: DeleteStatus.partlyDeleted,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(ForgeDialog),
+        matching: find.text(reason),
+      ),
+      findsOneWidget,
+    );
   });
 }

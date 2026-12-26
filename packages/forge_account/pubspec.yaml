@@ -10,7 +10,6 @@ environment:
 dependencies:
   cloud_firestore: ^7.1.0
   cloud_functions: ^7.0.1
-  firebase_auth: ^7.0.1
   flutter:
     sdk: flutter
   flutter_bloc: ^9.1.1

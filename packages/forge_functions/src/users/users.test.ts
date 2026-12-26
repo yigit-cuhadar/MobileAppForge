@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 
 import { HttpsError } from "firebase-functions/v2/https";
 
@@ -114,6 +115,7 @@ function fakeDeps(
     changes.push(`${name} ${uid}`);
   };
   const account: AccountStore = {
+    userExists: async (uid) => byUid.has(uid),
     deleteUserDocuments: step("documents"),
     deleteEntitlement: step("entitlement"),
     unlinkRevenueEvents: step("revenue"),
@@ -140,6 +142,9 @@ function fakeDeps(
       return plan;
     },
     delete: async (uid) => void stored.delete(uid),
+    async deleteIfStill(uid, written) {
+      if (isDeepStrictEqual(stored.get(uid), written)) stored.delete(uid);
+    },
     record: async () => {},
   };
   const deps: UsersDeps = {
@@ -364,7 +369,8 @@ describe("grantPremium and revokePremium", () => {
     ]);
   });
 
-  test("write the server's record from RevenueCat at once", async () => {
+  test("write the server's record from RevenueCat at once", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now });
     let premium: Customer["premium"] = { expiresAtMillis: now + 30 * day };
     const { deps, stored } = fakeDeps([user("u1")], {
       customer: async () => ({ premium, subscriptions: [] }),
@@ -373,6 +379,7 @@ describe("grantPremium and revokePremium", () => {
     assert.deepEqual(stored.get("u1"), {
       premium: true,
       expiresAtMs: now + 30 * day,
+      readAtMs: now,
       lastEventMs: 0,
       lastEventIds: [],
     });
@@ -381,7 +388,8 @@ describe("grantPremium and revokePremium", () => {
     assert.equal(stored.get("u1")?.premium, false);
   });
 
-  test("revoke for a user RevenueCat has never seen ends the record's Premium", async () => {
+  test("revoke for a user RevenueCat has never seen ends the record's Premium", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now });
     const { deps, stored } = fakeDeps([user("u1")], {
       customer: async () => null,
       stored: new Map([
@@ -400,6 +408,7 @@ describe("grantPremium and revokePremium", () => {
     assert.deepEqual(stored.get("u1"), {
       premium: false,
       expiresAtMs: now,
+      readAtMs: now,
       lastEventMs: 0,
       lastEventIds: [],
     });
@@ -520,6 +529,84 @@ describe("syncPremium", () => {
       server: null,
     });
     assert.equal(stored.size, 0);
+  });
+
+  test("a read begun before the record's does not replace it", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now });
+    const newer: StoredEntitlement = {
+      premium: true,
+      expiresAtMs: now + day,
+      productId: "monthly",
+      readAtMs: now + 1000,
+      lastEventMs: now - day,
+      lastEventIds: ["e1"],
+    };
+    const { deps, stored } = fakeDeps([user("u1")], {
+      customer: async () => {
+        // The webhook writes a purchase while this read is on its way.
+        stored.set("u1", newer);
+        return null;
+      },
+    });
+    const { server } = await syncPremium(caller(), { uid: "u1" }, deps);
+    assert.equal(server?.premium, true);
+    assert.deepEqual(stored.get("u1"), newer);
+  });
+
+  test("an account deleted meanwhile gets no record", async () => {
+    const { deps, stored } = fakeDeps([user("u1")], {
+      customer: async () => {
+        deps.entitlements.userExists = async () => false;
+        return customer;
+      },
+    });
+    assert.deepEqual(await syncPremium(caller(), { uid: "u1" }, deps), {
+      server: null,
+    });
+    assert.equal(stored.size, 0);
+  });
+
+  test("Auth failing after the write leaves no new record, and keeps an old one", async () => {
+    const before: StoredEntitlement = {
+      premium: true,
+      expiresAtMs: now + day,
+      productId: "monthly",
+      lastEventMs: now - day,
+      lastEventIds: ["e1"],
+    };
+    for (const old of [undefined, before]) {
+      const { deps, stored } = fakeDeps([user("u1")], {
+        stored: new Map(old ? [["u1", old]] : []),
+      });
+      deps.entitlements.userExists = async () => {
+        throw new Error("auth down");
+      };
+      await assert.rejects(syncPremium(caller(), { uid: "u1" }, deps), {
+        message: "auth down",
+      });
+      assert.equal(stored.has("u1"), old !== undefined);
+    }
+  });
+
+  test("Auth failing after the write keeps what the webhook wrote since", async () => {
+    const { deps, stored } = fakeDeps([user("u1")]);
+    const bought: StoredEntitlement = {
+      premium: true,
+      expiresAtMs: now + 365 * day,
+      productId: "yearly",
+      readAtMs: now + 1000,
+      lastEventMs: now + 500,
+      lastEventIds: ["bought"],
+    };
+    deps.entitlements.userExists = async () => {
+      assert.equal(stored.has("u1"), true);
+      stored.set("u1", bought);
+      throw new Error("auth down");
+    };
+    await assert.rejects(syncPremium(caller(), { uid: "u1" }, deps), {
+      message: "auth down",
+    });
+    assert.deepEqual(stored.get("u1"), bought);
   });
 
   test("refuses an unknown user; RevenueCat failing writes nothing", async () => {

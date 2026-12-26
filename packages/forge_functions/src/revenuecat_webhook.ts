@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 
 import { Auth, getAuth } from "firebase-admin/auth";
 import {
@@ -86,13 +87,14 @@ export const Reason = {
   /** An event already applied, delivered again. */
   duplicate: "duplicate",
   /**
-   * RevenueCat grants no Premium and none was stored: nothing written, so
-   * a guest without Premium stays one the guest cleanup deletes.
+   * RevenueCat grants no Premium, none was stored and the event did not end
+   * any: nothing written, so a guest who never had Premium stays one the
+   * guest cleanup deletes.
    */
   noPremium: "no-premium",
   /** A transfer with nothing known to move. */
   nothingToTransfer: "nothing-to-transfer",
-  /** Firestore or Auth failed; RevenueCat retries. */
+  /** Firestore, Auth or reading RevenueCat failed; RevenueCat retries. */
   retry: "retry",
 } as const;
 
@@ -133,7 +135,10 @@ export interface RevenueEventRecord {
   type: string;
   periodType: string | null;
   isTrialConversion?: boolean;
-  /** The uid the event is about ([targetUid]), null when none. */
+  /**
+   * The uid the event is about ([targetUid]); null when none, or when Auth
+   * no longer has it: `deleteAccount` promises the uid is gone.
+   */
   appUserId: string | null;
   productId: string | null;
   store: string | null;
@@ -150,6 +155,11 @@ export interface StoredEntitlement {
   expiresAtMs: number;
   /** Absent when no event named a product for the user. */
   productId?: string;
+  /**
+   * When the latest RevenueCat read written began; absent when none was,
+   * or it was written before this was kept.
+   */
+  readAtMs?: number;
   /** `event_timestamp_ms` of the latest event applied. */
   lastEventMs: number;
   /** Ids of the events applied at [lastEventMs], at most [KEPT_EVENT_IDS]. */
@@ -184,6 +194,8 @@ export interface EntitlementStore {
   ): Promise<Plan>;
   /** Deletes `entitlements/{uid}`; nothing to delete is fine. */
   delete(uid: string): Promise<void>;
+  /** Deletes `entitlements/{uid}` only while it is still [written]. */
+  deleteIfStill(uid: string, written: StoredEntitlement): Promise<void>;
   /** Sets `revenueEvents/{id}`; a redelivery writes the same again. */
   record(id: string, record: RevenueEventRecord): Promise<void>;
 }
@@ -290,6 +302,14 @@ export function parseEvent(body: unknown): RevenueCatEvent | null {
 const isRefund = (event: RevenueCatEvent) =>
   event.type === "CANCELLATION" && event.cancelReason === REFUND;
 
+/** Whether [event] ends the Premium of the product it is about. */
+const endsPremium = (event: RevenueCatEvent) =>
+  event.type === "EXPIRATION" || isRefund(event);
+
+/** Whether [event] ends [uid]'s Premium, a TRANSFER its old owner's. */
+const endsPremiumOf = (event: RevenueCatEvent, uid: string) =>
+  endsPremium(event) || event.transferredFrom.includes(uid);
+
 const billingProblemOf = (
   event: RevenueCatEvent,
 ): BillingProblem | undefined =>
@@ -299,16 +319,17 @@ const billingProblemOf = (
       ? "billing-issue"
       : undefined;
 
-/** What `revenueEvents/{id}` holds for [event]. */
-export const revenueEventRecord = (
+/** What `revenueEvents/{id}` holds for [event] about [uid]. */
+const revenueEventRecord = (
   event: RevenueCatEvent,
+  uid: string | null,
 ): RevenueEventRecord => ({
   type: event.type,
   periodType: event.periodType ?? null,
   ...(event.isTrialConversion === undefined
     ? {}
     : { isTrialConversion: event.isTrialConversion }),
-  appUserId: targetUid(event) ?? null,
+  appUserId: uid,
   productId: event.productId ?? null,
   store: event.store ?? null,
   environment: event.environment ?? null,
@@ -353,6 +374,9 @@ const isPremiumEvent = (event: RevenueCatEvent, entitlement: string) =>
 const optionalProduct = (productId: string | undefined) =>
   productId === undefined ? {} : { productId };
 
+const optionalReadAt = (readAtMs: number | undefined) =>
+  readAtMs === undefined ? {} : { readAtMs };
+
 /** The expiry of Premium [stored] still grants, else 0. */
 const premiumUntil = (stored: StoredEntitlement | undefined) =>
   stored?.premium ? stored.expiresAtMs : 0;
@@ -373,8 +397,7 @@ export function outcomeOf(
   const { type, timestampMs, expirationMs } = event;
   const productId = event.store === PROMOTIONAL ? undefined : event.productId;
   const until = premiumUntil(stored);
-  const revokes = type === "EXPIRATION" || isRefund(event);
-  if (revokes) {
+  if (endsPremium(event)) {
     const otherProduct =
       stored?.productId !== undefined &&
       event.productId !== undefined &&
@@ -453,7 +476,12 @@ export function settle(
   outcome: Outcome,
 ): StoredEntitlement | ReasonValue {
   const { premium, expiresAtMs, productId } = outcome;
-  const state = { premium, expiresAtMs, ...optionalProduct(productId) };
+  const state = {
+    premium,
+    expiresAtMs,
+    ...optionalProduct(productId),
+    ...optionalReadAt(stored?.readAtMs),
+  };
   if (stored === undefined || event.timestampMs > stored.lastEventMs) {
     const { timestampMs: lastEventMs, id } = event;
     return { ...state, lastEventMs, lastEventIds: [id] };
@@ -514,24 +542,43 @@ export function customerPremium(
 }
 
 /**
- * What RevenueCat's [customers], read at [atMs], write by uid: each
- * customer's Premium as it is ([customerPremium]), whatever was stored or
- * the event says; nothing for a customer without Premium and without a
- * record. [event], when one led to the read, is noted as applied.
+ * Whether what [stored] holds is newer than a read begun at [readAtMs]:
+ * from a read begun later, or from the payload of an event that happened
+ * later. An event dated in the future says nothing of when it happened.
+ */
+const newerThanRead = (stored: StoredEntitlement, readAtMs: number) =>
+  readAtMs < (stored.readAtMs ?? 0) ||
+  (readAtMs < stored.lastEventMs && stored.lastEventMs <= Date.now());
+
+/**
+ * What RevenueCat's customers, as [read], write by uid: each customer's
+ * Premium as it is ([customerPremium]), whatever was stored or the event
+ * says, ending at [atMs] when it ended. A customer without Premium and
+ * without a record gets one only from an [event] that ends their Premium,
+ * so that a purchase read before it, and written after, finds a newer
+ * state. A read that took long keeps the newer state stored meanwhile
+ * ([newerThanRead]). Every change at RevenueCat sends an event, whose read
+ * begins after it, so the latest begun has it. [event], when one led to the
+ * read, is noted as applied.
  */
 export function planSync(
-  customers: Map<string, Customer | null>,
+  read: CustomersRead,
   stored: Map<string, StoredEntitlement | undefined>,
   atMs: number,
   event?: RevenueCatEvent,
 ): Plan {
   const writes = new Map<string, StoredEntitlement>();
-  for (const [uid, customer] of customers) {
+  for (const [uid, customer] of read.customers) {
     const before = stored.get(uid);
-    const state = customerPremium(customer, atMs);
-    if (!state.premium) {
-      if (!before) continue;
-      state.expiresAtMs = Math.min(before.expiresAtMs, atMs);
+    let state: Omit<StoredEntitlement, "lastEventMs" | "lastEventIds">;
+    if (before && newerThanRead(before, read.atMs)) {
+      state = before;
+    } else {
+      state = { ...customerPremium(customer, atMs), readAtMs: read.atMs };
+      if (!state.premium) {
+        if (!before && !(event && endsPremiumOf(event, uid))) continue;
+        state.expiresAtMs = Math.min(before?.expiresAtMs ?? atMs, atMs);
+      }
     }
     let order = {
       lastEventMs: before?.lastEventMs ?? 0,
@@ -628,19 +675,47 @@ async function existing(
   return uids.filter((_, i) => exists[i]);
 }
 
-/** Reads RevenueCat's customers of [uids]; throws when any read fails. */
-const readCustomers = async (
-  revenueCat: CustomerSource,
-  uids: string[],
-): Promise<Map<string, Customer | null>> =>
-  new Map(
-    await Promise.all(
-      uids.map(async (uid) => [uid, await revenueCat.customer(uid)] as const),
-    ),
-  );
+/**
+ * Keeps [event] in `revenueEvents`, with its uid only while Auth has the
+ * user: a store subscription outlives the account and its events still
+ * name it. First without the uid, so the revenue is kept even when Auth
+ * cannot tell; last checked again, as `deleteAccount` clears only the
+ * uids it finds.
+ */
+async function keepEvent(
+  event: RevenueCatEvent,
+  store: EntitlementStore,
+): Promise<void> {
+  const record = (uid: string | null) =>
+    store.record(event.id, revenueEventRecord(event, uid));
+  await record(null);
+  const uid = targetUid(event);
+  if (uid === undefined || !(await store.userExists(uid))) return;
+  await record(uid);
+  if (!(await store.userExists(uid))) await record(null);
+}
 
 /** RevenueCat's customers by uid, read through the API. */
 export type CustomerSource = Pick<PremiumGrants, "customer">;
+
+/** RevenueCat's customers by uid, as they were at [atMs] or later. */
+export interface CustomersRead {
+  customers: Map<string, Customer | null>;
+  /** When the read began. */
+  atMs: number;
+}
+
+/** Reads RevenueCat's customers of [uids]; throws when any read fails. */
+export async function readCustomers(
+  revenueCat: CustomerSource,
+  uids: string[],
+): Promise<CustomersRead> {
+  const atMs = Date.now();
+  const customers = await Promise.all(
+    uids.map(async (uid) => [uid, await revenueCat.customer(uid)] as const),
+  );
+  return { customers: new Map(customers), atMs };
+}
 
 /**
  * Applies [event] to `entitlements/{uid}`; the response says why when
@@ -648,8 +723,9 @@ export type CustomerSource = Pick<PremiumGrants, "customer">;
  * from RevenueCat's customers, so they hold the customer's whole state
  * (every subscription and promotional grant), whatever the event's
  * payload says or the order events arrive in. When RevenueCat cannot be
- * read, an event other than TRANSFER is applied from its payload, and a
- * TRANSFER, whose payload names no entitlement, fails to be retried.
+ * read, an event other than TRANSFER is applied from its payload, a TRANSFER,
+ * whose payload names no entitlement, not at all; either is then retried, so
+ * a payload, which knows one subscription only, never has the last word.
  */
 async function applyEvent(
   event: RevenueCatEvent,
@@ -688,10 +764,10 @@ async function applyEvent(
     uids = [uid];
     fromPayload = (stored) => planUpdate(event, uid, stored.get(uid));
   }
-  let customers: Map<string, Customer | null> | undefined;
+  let read: CustomersRead | undefined;
   if (revenueCat) {
     try {
-      customers = await readCustomers(revenueCat, uids);
+      read = await readCustomers(revenueCat, uids);
     } catch (error) {
       if (event.type === "TRANSFER") throw error;
       logger.error("revenuecat customer not read; applying the payload", {
@@ -703,8 +779,8 @@ async function applyEvent(
     }
   }
   const plan = await store.apply(uids, (stored) =>
-    customers
-      ? planSync(customers, stored, event.timestampMs, event)
+    read
+      ? planSync(read, stored, event.timestampMs, event)
       : fromPayload(stored),
   );
   // An account deleted while this was written: `deleteAccount` deletes
@@ -716,18 +792,21 @@ async function applyEvent(
     environment: event.environment,
     uids: [...plan.writes.keys()],
     reason: plan.reason,
-    synced: customers !== undefined,
+    synced: read !== undefined,
   });
-  return respond(200, plan.reason);
+  return revenueCat && !read
+    ? respond(500, Reason.retry)
+    : respond(200, plan.reason);
 }
 
 /**
  * Handles one webhook delivery. RevenueCat counts only 200 as delivered
- * and retries anything else, so every event handled or deliberately
- * ignored answers 200, a request that is not RevenueCat's 4xx, and only a
- * failure a retry may fix 500. Sandbox and production events are treated
- * alike: with a release build only testers and App Review can buy in the
- * sandbox, and their purchases must unlock what they paid for. Every
+ * and retries anything else, 5 times over some 80 minutes, so every event
+ * handled or deliberately ignored answers 200, a request that is not
+ * RevenueCat's 4xx, and only a failure a retry may fix 500. A retry has the
+ * event's id, so nothing is counted twice. Sandbox and production events are
+ * treated alike: with a release build only testers and App Review can buy
+ * in the sandbox, and their purchases must unlock what they paid for. Every
  * event read is also kept in `revenueEvents` before it is applied.
  */
 export async function revenueCatWebhookOf(
@@ -762,7 +841,7 @@ export async function revenueCatWebhookOf(
     return respond(400, Reason.invalidEvent);
   }
   try {
-    await deps.store.record(event.id, revenueEventRecord(event));
+    await keepEvent(event, deps.store);
     return await applyEvent(
       event,
       deps.entitlement,
@@ -785,6 +864,9 @@ const toStored = (data: DocumentData): StoredEntitlement => ({
     data.expiresAt instanceof Timestamp ? data.expiresAt.toMillis() : 0,
   ...optionalProduct(
     typeof data.productId === "string" ? data.productId : undefined,
+  ),
+  ...optionalReadAt(
+    typeof data.readAtMs === "number" ? data.readAtMs : undefined,
   ),
   lastEventMs: typeof data.lastEventMs === "number" ? data.lastEventMs : 0,
   lastEventIds: strings(data.lastEventIds),
@@ -835,6 +917,14 @@ export const firebaseEntitlementStore = (
     async delete(uid) {
       await entitlements.doc(uid).delete();
     },
+    deleteIfStill: (uid, written) =>
+      db.runTransaction(async (transaction) => {
+        const ref = entitlements.doc(uid);
+        const data = (await transaction.get(ref)).data();
+        if (data !== undefined && isDeepStrictEqual(toStored(data), written)) {
+          transaction.delete(ref);
+        }
+      }),
     async record(id, record) {
       await db.collection(data.revenueEvents).doc(id).set(record);
     },

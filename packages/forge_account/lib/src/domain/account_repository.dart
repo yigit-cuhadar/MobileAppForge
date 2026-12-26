@@ -14,8 +14,9 @@ final class DeletionUnavailableFailure extends Failure {
   ]) : super(cause: cause);
 }
 
-/// The server deleted the data but not the sign-in; deleting again
-/// finishes it. Until then the user must not carry on with the account.
+/// The server deleted data but not the sign-in, the last to go; deleting
+/// again finishes it. Until then the user must not carry on with the
+/// account.
 final class PartlyDeletedFailure extends Failure {
   const PartlyDeletedFailure([
     super.message = 'sign-in not deleted',
@@ -23,29 +24,51 @@ final class PartlyDeletedFailure extends Failure {
   ]) : super(cause: cause);
 }
 
-/// The server could not revoke the app's Apple sign-in at Apple, so it
-/// deleted nothing; deleting again with a fresh Apple code may succeed.
-final class AppleNotRevokedFailure extends Failure {
-  const AppleNotRevokedFailure([
-    super.message = 'Apple sign-in not revoked',
+/// The server's answers were lost, so nobody here can tell whether it
+/// deleted the account; deleting again tells. Until then nothing may be
+/// sent for the user, nor anything of theirs cleared from the device.
+final class DeletionUnknownFailure extends Failure {
+  const DeletionUnknownFailure([
+    super.message = 'the answer to the deletion was lost',
     Object? cause,
   ]) : super(cause: cause);
 }
 
+/// The server could not revoke the app's Apple sign-in at Apple, so this
+/// call deleted nothing; deleting again with a fresh Apple code may succeed.
+final class AppleNotRevokedFailure extends Failure {
+  const AppleNotRevokedFailure([
+    super.message = 'Apple sign-in not revoked',
+    Object? cause,
+    this.codeUsed = false,
+  ]) : super(cause: cause);
+
+  /// Apple refused the code itself: used before, or expired.
+  final bool codeUsed;
+}
+
 /// The signed-in user's account on the server.
 abstract interface class AccountRepository {
+  /// Fails with [NetworkFailure] when the server cannot be reached, by one
+  /// read of [uid]'s own document. For before the first [deleteAccount]: a
+  /// call that never left cannot be told from one whose answer was lost.
+  Future<Result<void>> reachServer(String uid);
+
   /// Sends this device's pending writes first, failing with
   /// [NetworkFailure] when they cannot go (offline) and nothing was asked;
   /// then deletes the signed-in user's stored data and sign-in, guests
   /// included. With an [appleCode] (`forge_auth`'s
   /// `ReauthenticateWithAppleCode`) the server first revokes the app's
-  /// Apple sign-in with it. Fails with [DeletionUnavailableFailure] while
-  /// the server cannot, [recentLoginRequiredCode] when the sign-in is too
-  /// old, [AppleNotRevokedFailure] when Apple refused and
-  /// [PartlyDeletedFailure] when only the sign-in is left.
+  /// Apple sign-in with it. When the server's answer is lost, asks once
+  /// more, and fails with [DeletionUnknownFailure] unless that says how it
+  /// went. Else fails with [DeletionUnavailableFailure] while the server
+  /// cannot, [recentLoginRequiredCode] when the sign-in is too old,
+  /// [AppleNotRevokedFailure] when Apple refused and [PartlyDeletedFailure]
+  /// when it did not finish.
   Future<Result<void>> deleteAccount({String? appleCode});
 
-  /// Ends the session on this device.
+  /// Ends the session on this device, with all `forge_auth` remembers of
+  /// it (the chosen Google account, the password).
   Future<Result<void>> signOut();
 }
 

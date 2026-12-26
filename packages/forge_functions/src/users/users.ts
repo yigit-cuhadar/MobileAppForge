@@ -9,10 +9,12 @@ import {
   RevenueCatError,
 } from "../revenuecat_customers";
 import {
+  CustomersRead,
   EntitlementStore,
   NEVER_EXPIRES_MS,
   StoredEntitlement,
   planSync,
+  readCustomers,
 } from "../revenuecat_webhook";
 
 /** `details.reason` of a refusal, which the panel maps on. */
@@ -373,19 +375,38 @@ const serverPremiumOf = (stored: StoredEntitlement): ServerPremium => ({
 });
 
 /**
- * Rewrites `entitlements/{uid}` from RevenueCat's [customer]; the record,
- * none when neither has Premium.
+ * Rewrites `entitlements/{uid}` from RevenueCat's customer, as [read]; the
+ * record, none when neither has Premium or the account was deleted
+ * meanwhile, which must leave none behind.
  */
 const writeSynced = async (
   deps: UsersDeps,
   uid: string,
-  customer: Customer | null,
+  read: CustomersRead,
 ): Promise<ServerPremium | null> => {
-  const plan = await deps.entitlements.apply([uid], (stored) =>
-    planSync(new Map([[uid, customer]]), stored, deps.nowMillis),
-  );
+  let isNew = false;
+  const plan = await deps.entitlements.apply([uid], (stored) => {
+    isNew = stored.get(uid) === undefined;
+    return planSync(read, stored, deps.nowMillis);
+  });
   const written = plan.writes.get(uid);
-  return written ? serverPremiumOf(written) : null;
+  if (!written) return null;
+  let exists: boolean;
+  try {
+    exists = await deps.entitlements.userExists(uid);
+  } catch (error) {
+    // The user may be gone, and a record made only now would stay behind. One
+    // that was there before, or that the webhook wrote since, stays: the
+    // deletion has yet to delete it, and without a deletion it may be a
+    // payer's.
+    if (isNew) await deps.entitlements.deleteIfStill(uid, written);
+    throw error;
+  }
+  if (!exists) {
+    await deps.entitlements.delete(uid);
+    return null;
+  }
+  return serverPremiumOf(written);
 };
 
 /**
@@ -395,7 +416,7 @@ const writeSynced = async (
  */
 const syncAfter = async (deps: UsersDeps, grants: PremiumGrants, uid: string) => {
   try {
-    await writeSynced(deps, uid, await grants.customer(uid));
+    await writeSynced(deps, uid, await readCustomers(grants, [uid]));
   } catch (error) {
     logRevenueCat("record sync after a change failed", uid, error);
   }
@@ -415,10 +436,10 @@ export async function syncPremium(
   const uid = uidOf(input(data));
   const grants = grantsOf(deps);
   await existing(deps, uid);
-  const customer = await throughRevenueCat(uid, "sync", () =>
-    grants.customer(uid),
+  const read = await throughRevenueCat(uid, "sync", () =>
+    readCustomers(grants, [uid]),
   );
-  const server = await writeSynced(deps, uid, customer);
+  const server = await writeSynced(deps, uid, read);
   logger.info("premium synced from revenuecat", { uid, by, server });
   return { server };
 }

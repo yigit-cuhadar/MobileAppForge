@@ -44,8 +44,14 @@ function fakeFirestore(failingPath?: string) {
     async runTransaction<T>(
       run: (transaction: unknown) => Promise<T>,
     ): Promise<T> {
-      const pending = new Map<string, DocumentData>();
+      const pending = new Map<string, DocumentData | undefined>();
       const result = await run({
+        async get(r: Ref) {
+          return { data: () => data.get(r.path) };
+        },
+        delete(r: Ref) {
+          pending.set(r.path, undefined);
+        },
         async getAll(...refs: Ref[]) {
           reads.push(refs.map((r) => r.path));
           return refs.map((r) => ({ data: () => data.get(r.path) }));
@@ -55,7 +61,10 @@ function fakeFirestore(failingPath?: string) {
           pending.set(r.path, document);
         },
       });
-      for (const [path, document] of pending) data.set(path, document);
+      for (const [path, document] of pending) {
+        if (document) data.set(path, document);
+        else data.delete(path);
+      }
       return result;
     },
   };
@@ -94,7 +103,7 @@ describe("firebaseEntitlementStore", () => {
   test("writes expiresAt as a timestamp and reads it back the same", async () => {
     const { db, data, reads } = fakeFirestore();
     const store = firebaseEntitlementStore(db, fakeAuth([]), premiumData);
-    const written = entitlement();
+    const written = entitlement({ readAtMs: 1_690_000_000_500 });
     await store.apply(["u1"], writing([["u1", written]]));
     const stored = data.get("entitlements/u1");
     assert.ok(stored?.expiresAt instanceof Timestamp);
@@ -172,6 +181,29 @@ describe("firebaseEntitlementStore", () => {
     await store.delete("u1");
     await store.delete("u1");
     assert.equal(data.size, 0);
+  });
+
+  test("deleteIfStill deletes the record it is given, and no other", async () => {
+    const { db, data } = fakeFirestore();
+    const store = firebaseEntitlementStore(db, fakeAuth([]), premiumData);
+    const written = entitlement({ readAtMs: 1_690_000_000_500 });
+    await store.deleteIfStill("u1", written);
+    for (const since of [
+      { ...written, readAtMs: 1_690_000_000_501 },
+      { ...written, lastEventIds: ["evt-1", "evt-2"] },
+      { ...written, premium: false },
+    ]) {
+      await store.apply(["u1"], writing([["u1", since]]));
+      await store.deleteIfStill("u1", written);
+      assert.equal(data.size, 1);
+    }
+    const { productId, ...withoutProduct } = written;
+    assert.ok(productId);
+    for (const record of [written, withoutProduct]) {
+      await store.apply(["u1"], writing([["u1", record]]));
+      await store.deleteIfStill("u1", record);
+      assert.equal(data.size, 0);
+    }
   });
 
   test("record sets revenueEvents/{id}", async () => {

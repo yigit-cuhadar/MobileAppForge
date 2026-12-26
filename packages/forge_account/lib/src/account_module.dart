@@ -1,6 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:forge_core/forge_core.dart';
 import 'package:get_it/get_it.dart';
 
@@ -18,8 +17,9 @@ import 'presentation/sync_status_cubit.dart';
 /// Registers analytics consent, the sync status and account deletion.
 ///
 /// Consent is the boolean at the dotted [consentField] of
-/// `{consentCollection}/{uid}`. Deletion calls the callable [deleteFunction]
-/// in [functionsRegion] (see [CallableAccountRepository]).
+/// `{consentCollection}/{uid}`. Deletion reads that document to see that the
+/// server can be reached, then calls the callable [deleteFunction] in
+/// [functionsRegion] (see [CallableAccountRepository]).
 /// [collectUnanswered] is the value the app gave `initFirebase`, so the
 /// consent switch shows what applies to a user who never answered. Needs
 /// `AuthModule`, the [Telemetry] that `initFirebase` returned registered
@@ -52,22 +52,30 @@ class AccountModule implements FeatureModule {
       ..registerLazySingleton<AccountRepository>(
         () => CallableAccountRepository(
           FirebaseFunctions.instanceFor(region: functionsRegion),
-          FirebaseAuth.instance,
+          sl(),
           FirebaseFirestore.instance,
           function: deleteFunction,
+          userCollection: consentCollection,
         ),
       )
       ..registerLazySingleton<SyncRepository>(
         () => FirestoreSyncRepository(FirebaseFirestore.instance),
       )
       ..registerFactory(() => WatchBackedUp(sl()))
-      ..registerFactory(() => SyncStatusCubit(watchBackedUp: sl()))
+      ..registerFactory(
+        () => SyncStatusCubit(
+          watchBackedUp: sl(),
+          deletionUnderway: sl<DeletionUnderway>(),
+        ),
+      )
       ..registerFactory(() => WatchAnalyticsConsent(sl()))
       ..registerFactory(() => SaveAnalyticsConsent(sl()))
       ..registerFactory(() => FollowAnalyticsUser(sl()))
       ..registerFactory(() => ApplyAnalyticsConsent(sl()))
       ..registerLazySingleton(DeletionUnderway.new)
-      ..registerFactory(() => DeleteUserAccount(sl(), sl(), sl(), sl()))
+      ..registerFactory(
+        () => DeleteUserAccount(sl(), sl(), sl(), sl(), sl<DeletionUnderway>()),
+      )
       ..registerLazySingleton(
         () => ConsentCubit(
           watchAuthUser: sl(),
